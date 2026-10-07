@@ -1,0 +1,895 @@
+====================================================================================================
+                        DICCIONARIO DE DATOS TÉCNICO Y EXPLICATIVO
+                                 EMPRESA: STARLIFE S.A.C.
+           SISTEMA WEB DE GESTIÓN COMERCIAL B2B, LOGÍSTICA DE REPARTO,
+                 CONTROL DE CAJA Y BALANCE DE ENVASES RETORNABLES
+====================================================================================================
+Empresa:       StarLife S.A.C.
+Giro Negocio:  Planta de purificación, envasado y distribución mayorista (B2B) de agua de mesa en
+               bidones de 20 litros (policarbonato retornable).
+Ubicación:     Chimbote / Nuevo Chimbote, Áncash, Perú.
+Documento:     Diccionario de Datos Normalizado (Tercera Forma Normal - 3FN).
+Arquitectura:  Base de Datos Relacional (RDBMS ANSI SQL compatible con MySQL 8.0, PostgreSQL 16 y SQL Server).
+Total Tablas:  18 entidades relacionales organizadas en 5 módulos operativos interconectados.
+Fecha:         Septiembre 2026
+====================================================================================================
+
+====================================================================================================
+                       ÍNDICE GENERAL DEL DICCIONARIO DE DATOS
+====================================================================================================
+I.   INTRODUCCIÓN Y ARQUITECTURA DE DATOS DE STARLIFE S.A.C.
+II.  JUSTIFICACIÓN GENERAL DEL DISEÑO RELACIONAL Y TIPOS DE DATOS
+III. MÓDULO 1: SEGURIDAD, AUTENTICACIÓN Y ROLES DE ACCESO
+     1.1 Tabla: ROL
+     1.2 Tabla: USUARIO
+IV.  MÓDULO 2: GESTIÓN COMERCIAL, CLIENTES B2B Y VENTAS
+     2.1 Tabla: CLIENTE
+     2.2 Tabla: DIRECCION_ENTREGA
+     2.3 Tabla: PRODUCTO
+     2.4 Tabla: PEDIDO
+     2.5 Tabla: DETALLE_PEDIDO
+     2.6 Tabla: INTERCAMBIO_ENVASES
+V.   MÓDULO 3: GESTIÓN FINANCIERA, CAJA Y LIQUIDACIÓN
+     3.1 Tabla: CAJA_TURNO
+     3.2 Tabla: GASTO_OPERATIVO
+     3.3 Tabla: PAGO
+VI.  MÓDULO 4: LOGÍSTICA, RUTAS Y TRANSPORTE
+     4.1 Tabla: VEHICULO
+     4.2 Tabla: HOJA_RUTA
+     4.3 Tabla: PARADA_RUTA
+     4.4 Tabla: REGISTRO_MERMA
+VII. MÓDULO 5: CONTROL DE INVENTARIO, PLANTA Y AUDITORÍA DE ENVASES
+     5.1 Tabla: INVENTARIO_BIDON
+     5.2 Tabla: CUADRE_DIARIO_INVENTARIO
+     5.3 Tabla: MOVIMIENTO_INVENTARIO
+VIII. MATRIZ DE INTEGRIDAD REFERENCIAL Y REGLAS DE NEGOCIO GLOBALES
+====================================================================================================
+
+====================================================================================================
+I. INTRODUCCIÓN Y ARQUITECTURA DE DATOS DE STARLIFE S.A.C.
+====================================================================================================
+El presente diccionario de datos documenta en forma exhaustiva cada uno de los elementos que integran
+la base de datos relacional del sistema web de StarLife S.A.C. 
+
+La empresa opera bajo un modelo estrictamente B2B (Business-to-Business), atendiendo a distribuidores
+independientes, gimnasios, colegios, bodegas y oficinas en el ámbito geográfico de Chimbote y Nuevo
+Chimbote. En este modelo, el activo más vulnerable y de mayor impacto económico no es solo el líquido
+purificado, sino el parque de envases retornables de 20 litros (bidones de policarbonato rígido). 
+
+La base de datos ha sido estructurada siguiendo las pautas de normalización hasta la Tercera Forma
+Normal (3FN), garantizando:
+  1. Cero redundancia de datos operativos.
+  2. Integridad referencial estricta mediante claves primarias (PK) y foráneas (FK).
+  3. Trazabilidad total de cada bidón desde que sale de la máquina llenadora, sube al camión de
+     reparto, ingresa en custodia del cliente y retorna vacío a la planta.
+  4. Conciliación financiera de pagos en tiempo real (efectivo, billeteras digitales Yape/Plin y
+     transferencias interbancarias) vinculada a turnos de caja auditables.
+
+====================================================================================================
+II. JUSTIFICACIÓN GENERAL DEL DISEÑO RELACIONAL Y TIPOS DE DATOS
+====================================================================================================
+A continuación se detallan los principios técnicos universales aplicados en la selección de tipos de
+datos en todas las tablas del sistema:
+
+1. INTEGER (Enteros de 4 bytes con AUTO_INCREMENT):
+   - ¿Por qué?: Se utiliza en todas las Claves Primarias artificiales (Surrogate Keys) y Claves Foráneas.
+     Proporciona un rango de más de 2,147 millones de registros positivos, optimizando el rendimiento
+     de los índices B-Tree en el motor de base de datos. Las uniones (JOINs) entre enteros son
+     computacionalmente órdenes de magnitud más veloces que sobre claves compuestas de texto.
+
+2. DECIMAL(10, 2) (Coma fija de alta precisión):
+   - ¿Por qué?: Empleado obligatoriamente en todos los campos monetarios (precios, subtotales, totales,
+     pagos, aperturas y cierres de caja). En sistemas financieros NUNCA se debe utilizar FLOAT ni DOUBLE,
+     ya que los tipos de coma flotante de IEEE 754 sufren de imprecisiones de redondeo binario que
+     provocan descuadres de centavos acumulativos. DECIMAL(10,2) asegura exactitud matemática absoluta
+     (hasta 99,999,999.99 soles con precisión exacta de dos dígitos decimales).
+
+3. VARCHAR(N) (Cadenas de longitud variable):
+   - ¿Por qué?: Almacena textos con longitudes dinámicas evitando el desperdicio de almacenamiento en disco
+     que provocaría el tipo CHAR. Cada límite 'N' ha sido dimensionado según la realidad de la información
+     (e.g., VARCHAR(100) para nombres y correos, VARCHAR(15) para placas de rodaje, VARCHAR(200) para
+     direcciones y observaciones).
+
+4. VARCHAR(255) para password_hash:
+   - ¿Por qué?: Las contraseñas nunca se almacenan en texto claro. Se utiliza VARCHAR(255) para albergar
+     cadenas criptográficas generadas por algoritmos modernos de hashing como Bcrypt (60 caracteres),
+     Argon2id (96 a 128 caracteres) o PBKDF2 con salting seguro.
+
+5. DATETIME vs. DATE vs. TIME:
+   - DATETIME: Se usa en auditorías, registros de transacciones, aperturas de caja y emisión de pedidos
+     donde se requiere precisión de día, hora, minuto y segundo (YYYY-MM-DD HH:MM:SS).
+   - DATE: Se usa cuando la hora es irrelevante y solo importa la fecha de calendario (YYYY-MM-DD),
+     como la fecha de despacho o la fecha programada de entrega.
+   - TIME: Se usa en paradas de ruta para controlar exclusivamente el horario programado y real
+     (HH:MM:SS), facilitando el cálculo de desviaciones e impuntualidades de reparto.
+
+6. BOOLEAN (TINYINT(1) en motores como MySQL):
+   - ¿Por qué?: Banderas binarias (1/0 o TRUE/FALSE) que representan estados activos, retornos y
+     prioridad de direcciones con consumo mínimo de 1 byte de memoria.
+
+
+====================================================================================================
+III. MÓDULO 1: SEGURIDAD, AUTENTICACIÓN Y ROLES DE ACCESO
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+3.1 TABLA: ROL
+----------------------------------------------------------------------------------------------------
+* Módulo:          Seguridad y Control de Acceso
+* Nombre Técnico:  ROL
+* Descripción:     Catálogo de perfiles o niveles de autorización dentro del sistema web.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+StarLife maneja diferentes tipos de usuarios que interactúan con el sistema: el Administrador general,
+el Cajero/Liquidador, el Chofer/Repartidor, el Supervisor de Planta y los Clientes B2B. Si los permisos
+se quemaran directamente en el código o en la tabla de usuarios, cualquier cambio en las políticas de
+seguridad exigiría modificar filas masivas o refactorizar software. La tabla ROL desacopla los privilegios
+de los usuarios, permitiendo el modelo de Control de Acceso Basado en Roles (RBAC).
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| id_rol          | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador único del rol      |
+| nombre_rol      | VARCHAR(50)   | NOT NULL      |       | Ninguno | Nombre del rol (Admin, Chofer...) |
+| descripcion     | VARCHAR(150)  | NULL          |       | Ninguno | Detalle de funciones y alcance   |
+| nivel_acceso    | INTEGER       | NOT NULL      |       | 1       | Nivel jerárquico numérico (1 a 5)|
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_rol (INTEGER, PK): Clave subrogada autoincremental para indexación eficiente en memoria RAM.
+- nombre_rol (VARCHAR(50), NOT NULL, UNIQUE): Nombre unívoco del perfil (e.g. 'ADMINISTRADOR', 'CAJERO',
+  'CHOFER', 'CLIENTE_B2B', 'SUPERVISOR_PLANTA'). 50 caracteres son suficientes para cualquier denominación
+  corporativa sin truncamiento.
+- descripcion (VARCHAR(150)): Breve explicación funcional para el administrador del sistema sobre los
+  módulos a los que este rol puede ingresar.
+- nivel_acceso (INTEGER, NOT NULL): Número entero (1 a 5) que simplifica la validación en middlewares de
+  seguridad (e.g. 5: Control total, 4: Finanzas y Auditoría, 3: Logística y Planta, 2: Chofer, 1: Cliente).
+
+REGLAS E INTEGRIDAD REFERENCIAL:
+- Es tabla padre de USUARIO. Una eliminación de un ROL con usuarios asignados debe estar RESTRINGIDA
+  (ON DELETE RESTRICT) para evitar cuentas huérfanas sin permisos.
+
+----------------------------------------------------------------------------------------------------
+3.2 TABLA: USUARIO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Seguridad y Control de Acceso
+* Nombre Técnico:  USUARIO
+* Descripción:     Cuentas de acceso e identidad digital de todo el personal y clientes del sistema.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Constituye el punto único de autenticación (Single Point of Authentication). En lugar de crear tablas
+dispersas como "empleados", "choferes" o "administradores", StarLife centraliza todas las identidades en
+esta tabla. De este modo, un chofer, un cajero o el dueño de una bodega asociada inician sesión mediante
+el mismo mecanismo seguro, y el sistema sabe exactamente qué pantalla mostrar según su rol asignado.
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| id_usuario      | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador único de usuario   |
+| id_rol          | INTEGER       | NOT NULL      | FK    | Ninguno | Rol asignado (FK a ROL)          |
+| email           | VARCHAR(100)  | NOT NULL      |       | Ninguno | Correo electrónico institucional |
+| password_hash   | VARCHAR(255)  | NOT NULL      |       | Ninguno | Hash de contraseña con salt      |
+| nombre_completo | VARCHAR(100)  | NOT NULL      |       | Ninguno | Nombres y apellidos completos    |
+| telefono        | VARCHAR(20)   | NULL          |       | Ninguno | Teléfono o celular de contacto   |
+| estado_activo   | BOOLEAN       | NOT NULL      |       | TRUE    | Indica si la cuenta está activa  |
+| fecha_registro  | DATETIME      | NOT NULL      |       | NOW()   | Fecha y hora de alta en sistema  |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_usuario (INTEGER, PK): Llave primaria que servirá como clave foránea en CLIENTE, CAJA_TURNO,
+  HOJA_RUTA, CUADRE_DIARIO_INVENTARIO y PAGO.
+- id_rol (INTEGER, FK): Vincula al usuario con su rol operativo. NOT NULL para asegurar que ningún
+  usuario carezca de privilegios definidos.
+- email (VARCHAR(100), NOT NULL, UNIQUE): Credencial de inicio de sesión. 100 caracteres albergan
+  cualquier dirección de correo moderna y estándar RFC 5322. El índice UNIQUE previene cuentas duplicadas.
+- password_hash (VARCHAR(255), NOT NULL): Almacena la clave procesada mediante Bcrypt / Argon2id. Jamás
+  se guarda la clave en texto plano. 255 caracteres garantizan compatibilidad ante futuros cambios de algoritmo.
+- nombre_completo (VARCHAR(100), NOT NULL): Permite personalizar los saludos en las interfaces gráficas y
+  generar reportes firmados de choferes, cajeros y auditores.
+- telefono (VARCHAR(20)): Permite guardar números locales (+51 987654321) para notificaciones por WhatsApp
+  o coordinación de rutas.
+- estado_activo (BOOLEAN, DEFAULT TRUE): Soft-delete (borrado lógico). Cuando un empleado se retira o se
+  bloquea a un cliente moroso, no se borra la fila para no romper la integridad de auditorías pasadas,
+  sino que se cambia este campo a FALSE.
+- fecha_registro (DATETIME, DEFAULT CURRENT_TIMESTAMP): Marca temporal exacta de cuándo se dio de alta
+  la cuenta en la plataforma.
+
+REGLAS E INTEGRIDAD REFERENCIAL:
+- Clave foránea: `FOREIGN KEY (id_rol) REFERENCES ROL(id_rol) ON UPDATE CASCADE ON DELETE RESTRICT`.
+
+
+====================================================================================================
+IV. MÓDULO 2: GESTIÓN COMERCIAL, CLIENTES B2B Y VENTAS
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+4.1 TABLA: CLIENTE
+----------------------------------------------------------------------------------------------------
+* Módulo:          Comercial y Ventas B2B
+* Nombre Técnico:  CLIENTE
+* Descripción:     Perfil corporativo, fiscal y saldo de custodia de envases de los clientes B2B.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+StarLife no vende al por menor a personas naturales de a pie; atiende a clientes empresariales
+(gimnasios, distribuidoras, bodegas, empresas). La tabla CLIENTE separa los datos puramente comerciales,
+fiscales (RUC/DNI, Razón Social) y patrimoniales (saldo de bidones en préstamo) de la tabla de credenciales
+de acceso (USUARIO). Esto respeta el principio de responsabilidad única (SRP) y la 3FN.
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna       | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_cliente            | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador único del cliente  |
+| id_usuario            | INTEGER       | NOT NULL      | FK,UQ | Ninguno | Cuenta de usuario vinculada      |
+| tipo_documento        | VARCHAR(10)   | NOT NULL      |       | 'RUC'   | Tipo de doc. fiscal ('RUC','DNI')|
+| numero_documento      | VARCHAR(15)   | NOT NULL      |       | Ninguno | Nro RUC (11 dígitos) o DNI (8)   |
+| razon_social          | VARCHAR(120)  | NOT NULL      |       | Ninguno | Nombre comercial o razón social  |
+| contacto_encargado    | VARCHAR(80)   | NOT NULL      |       | Ninguno | Persona responsable de compras   |
+| saldo_envases_custodia| INTEGER       | NOT NULL      |       | 0       | Bidones de 20L en poder del neg. |
+| fecha_registro        | DATETIME      | NOT NULL      |       | NOW()   | Fecha de suscripción B2B         |
++-----------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_cliente (INTEGER, PK): Llave primaria relacional.
+- id_usuario (INTEGER, FK, UNIQUE): Relación 1 a 1 obligatoria con USUARIO. Garantiza que cada cliente
+  tenga exactamente una credencial de acceso para ingresar al portal B2B.
+- tipo_documento (VARCHAR(10), CHECK IN ('RUC', 'DNI')): Restringe a los documentos oficiales de SUNAT.
+- numero_documento (VARCHAR(15), NOT NULL, UNIQUE): 15 caracteres bastan para los 11 dígitos del RUC peruano
+  o los 8 dígitos del DNI, permitiendo espacio para futuros carnets de extranjería. Es UNIQUE para impedir
+  doble registro de un mismo negocio.
+- razon_social (VARCHAR(120), NOT NULL): Nombre legal del negocio cliente (e.g. "GIMNASIO SPORT FIT S.A.C.",
+  "BODEGA DON PEPE"). 120 caracteres evitan que los nombres largos queden cortados en comprobantes.
+- contacto_encargado (VARCHAR(80), NOT NULL): Nombre del gerente de compras o bodeguero con quien el chofer
+  se comunica al momento de la entrega.
+- saldo_envases_custodia (INTEGER, NOT NULL, DEFAULT 0, CHECK >= 0): ATRIBUTO CLAVE DE NEGOCIO. Representa la
+  cantidad física de bidones vacíos de StarLife que el cliente tiene en su local pendientes de devolución.
+  Si el cliente tiene 10 bidones en custodia, al hacer un nuevo pedido debe devolver 10 vacíos para recibir
+  10 llenos, manteniendo el equilibrio sin pagar por el envase.
+- fecha_registro (DATETIME, DEFAULT CURRENT_TIMESTAMP): Antigüedad del socio comercial para planes de fidelización.
+
+REGLAS E INTEGRIDAD REFERENCIAL:
+- `FOREIGN KEY (id_usuario) REFERENCES USUARIO(id_usuario) ON UPDATE CASCADE ON DELETE RESTRICT`.
+
+----------------------------------------------------------------------------------------------------
+4.2 TABLA: DIRECCION_ENTREGA
+----------------------------------------------------------------------------------------------------
+* Módulo:          Comercial y Ventas B2B
+* Nombre Técnico:  DIRECCION_ENTREGA
+* Descripción:     Puntos físicos de entrega de agua, sucursales y geolocalización de cada cliente.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Un cliente corporativo (como una cadena de gimnasios, una distribuidora con varios almacenes o un negocio
+con sucursal en Chimbote y otra en Nuevo Chimbote) posee MÚLTIPLES puntos de entrega. Si la dirección se
+colocara en la tabla CLIENTE, se violaría la Segunda Forma Normal (1FN/2FN) o se obligaría al cliente a
+crear cuentas falsas. Esta tabla permite la relación 1 a N (un cliente tiene una o más sedes de entrega).
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| id_direccion    | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la sede/direc.  |
+| id_cliente      | INTEGER       | NOT NULL      | FK    | Ninguno | Cliente propietario de la sede   |
+| direccion_texto | VARCHAR(200)  | NOT NULL      |       | Ninguno | Dirección postal física completa |
+| referencia      | VARCHAR(150)  | NULL          |       | Ninguno | Punto de referencia visual       |
+| distrito        | VARCHAR(50)   | NOT NULL      |       | Ninguno | Distrito ('Chimbote'/'N.Chimbote')|
+| coordenadas_gps | VARCHAR(60)   | NULL          |       | Ninguno | Latitud y Longitud para el mapa  |
+| es_principal    | BOOLEAN       | NOT NULL      |       | TRUE    | Dirección por defecto del pedido |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_direccion (INTEGER, PK): Identificador unívoco de la dirección física.
+- id_cliente (INTEGER, FK): Clave foránea que asocia la dirección a su cliente correspondiente.
+- direccion_texto (VARCHAR(200), NOT NULL): Almacena Jr., Av., Manzana, Lote y Urbanización con suficiente holgura.
+- referencia (VARCHAR(150)): Indispensable para los repartidores en zonas con señalización deficiente
+  (e.g., "Frente al Polideportivo de Casuarinas", "A media cuadra del Mercado Central").
+- distrito (VARCHAR(50), NOT NULL): Delimita la zona de despacho entre Chimbote y Nuevo Chimbote.
+- coordenadas_gps (VARCHAR(60)): Formato "latitud,longitud" (e.g. "-9.123456,-78.567890"). Permite enviar
+  la ubicación directa a Google Maps / Waze al chofer desde la hoja de ruta.
+- es_principal (BOOLEAN, DEFAULT TRUE): Flag para autocompletar la sede en pedidos rápidos.
+
+REGLAS E INTEGRIDAD REFERENCIAL:
+- `FOREIGN KEY (id_cliente) REFERENCES CLIENTE(id_cliente) ON UPDATE CASCADE ON DELETE CASCADE`.
+  Si un cliente es eliminado (en pruebas o descarte), sus sedes se eliminan en cascada.
+
+----------------------------------------------------------------------------------------------------
+4.3 TABLA: PRODUCTO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Comercial y Ventas B2B
+* Nombre Técnico:  PRODUCTO
+* Descripción:     Catálogo de presentaciones de bidones de agua y artículos complementarios.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Centraliza la oferta comercial de la planta: bidón de 20L estándar de agua purificada con ozono/UV,
+bidón de 20L alcalina, o dispensadores y caños de repuesto. Evita colocar precios fijos en los pedidos
+y permite ajustar la tarifa mayorista B2B desde un único lugar.
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| id_producto     | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador único del producto |
+| codigo_producto | VARCHAR(20)   | NOT NULL      |       | Ninguno | Código SKU (e.g. 'BID-20L-OZ')   |
+| nombre_producto | VARCHAR(100)  | NOT NULL      |       | Ninguno | Denominación del producto        |
+| descripcion     | VARCHAR(200)  | NULL          |       | Ninguno | Especificación de purificación   |
+| precio_base_b2b | DECIMAL(10,2) | NOT NULL      |       | Ninguno | Tarifa base mayorista (S/.)      |
+| es_retornable   | BOOLEAN       | NOT NULL      |       | TRUE    | Indica si exige canje de envase  |
+| estado_activo   | BOOLEAN       | NOT NULL      |       | TRUE    | Si está disponible en catálogo   |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_producto (INTEGER, PK): Llave primaria.
+- codigo_producto (VARCHAR(20), NOT NULL, UNIQUE): Código interno de referencia para almacén y facturación.
+- nombre_producto (VARCHAR(100), NOT NULL): e.g. "Bidón 20L Agua Purificada StarLife", "Bidón 20L Agua Alcalina".
+- descripcion (VARCHAR(200)): Describe el proceso de triple filtración, ósmosis inversa, ozonizado y sellado térmico.
+- precio_base_b2b (DECIMAL(10,2), NOT NULL, CHECK > 0): Precio mayorista en Soles (e.g. 12.00, 15.00).
+- es_retornable (BOOLEAN, DEFAULT TRUE): ATRIBUTO VITAL. Si es TRUE, el sistema sabe que este producto
+  impacta en el conteo de envases y activa la lógica de intercambio de bidones vacíos.
+- estado_activo (BOOLEAN, DEFAULT TRUE): Permite descontinuar un producto sin borrarlo de las ventas históricas.
+
+----------------------------------------------------------------------------------------------------
+4.4 TABLA: PEDIDO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Comercial y Ventas B2B
+* Nombre Técnico:  PEDIDO
+* Descripción:     Cabecera de órdenes de compra solicitadas por los clientes B2B.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Representa la transacción comercial en su nivel cabecera. Consolida la fecha de emisión, el cliente que
+ordena, la sede exacta donde debe entregarse, la fecha programada de despacho, el turno deseado y el
+importe total a cobrar. Sin esta entidad, no se podría planificar la carga de los camiones ni emitir facturación.
+
+ESTRUCTURA DE ATRIBUTOS:
++------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna  | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_pedido        | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la orden        |
+| codigo_pedido    | VARCHAR(20)   | NOT NULL      |       | Ninguno | Código legible (e.g. 'PED-2026-1')|
+| id_cliente       | INTEGER       | NOT NULL      | FK    | Ninguno | Cliente que emitió el pedido     |
+| id_direccion     | INTEGER       | NOT NULL      | FK    | Ninguno | Sede de entrega seleccionada     |
+| fecha_emision    | DATETIME      | NOT NULL      |       | NOW()   | Momento de creación del pedido   |
+| fecha_programada | DATE          | NOT NULL      |       | Ninguno | Día en que se debe entregar      |
+| turno_entrega    | VARCHAR(30)   | NOT NULL      |       | Ninguno | Ventana horaria de despacho      |
+| monto_total      | DECIMAL(10,2) | NOT NULL      |       | 0.00    | Total monetario de la orden (S/.)|
+| estado_pedido    | VARCHAR(30)   | NOT NULL      |       |'Pendiente'| Ciclo de vida de la orden      |
+| observaciones    | VARCHAR(200)  | NULL          |       | Ninguno | Instrucciones de descarga        |
++------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_pedido (INTEGER, PK): Llave primaria.
+- codigo_pedido (VARCHAR(20), NOT NULL, UNIQUE): Formato amigable para el cliente y chofer (e.g., "PED-00124").
+- id_cliente e id_direccion (INTEGER, FK): Vinculan qué empresa compra y en cuál de sus locales se entrega.
+- fecha_emision (DATETIME, DEFAULT CURRENT_TIMESTAMP): Momento exacto de registro en el servidor.
+- fecha_programada (DATE, NOT NULL): Solo fecha (año-mes-día) para agrupar pedidos por jornada logística.
+- turno_entrega (VARCHAR(30), NOT NULL): Turnos de StarLife: 'Mañana (08:00 - 12:00)' o 'Tarde (14:00 - 18:00)'.
+- monto_total (DECIMAL(10,2), NOT NULL, CHECK >= 0): Suma exacta de los subtotales de la orden.
+- estado_pedido (VARCHAR(30), DEFAULT 'Pendiente'): Ciclo de vida: 'Pendiente', 'Aprobado', 'En Ruta',
+  'Entregado', 'Cancelado'.
+- observaciones (VARCHAR(200)): Indicaciones como "Entregar por la puerta posterior", "Llevar cambio de S/. 100".
+
+REGLAS E INTEGRIDAD REFERENCIAL:
+- `FOREIGN KEY (id_cliente) REFERENCES CLIENTE(id_cliente) ON UPDATE CASCADE ON DELETE RESTRICT`.
+- `FOREIGN KEY (id_direccion) REFERENCES DIRECCION_ENTREGA(id_direccion) ON UPDATE CASCADE ON DELETE RESTRICT`.
+
+----------------------------------------------------------------------------------------------------
+4.5 TABLA: DETALLE_PEDIDO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Comercial y Ventas B2B
+* Nombre Técnico:  DETALLE_PEDIDO
+* Descripción:     Líneas de productos, cantidades y precios específicos de cada pedido.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Un pedido puede contener múltiples ítems (e.g., 20 bidones de agua purificada, 5 bidones de agua alcalina
+y 2 caños dispensadores). En bases de datos relacionales, una relación N a M entre PEDIDO y PRODUCTO se
+resuelve con una entidad débil asociativa: DETALLE_PEDIDO.
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+| id_detalle      | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de línea de detalle|
+| id_pedido       | INTEGER       | NOT NULL      | FK    | Ninguno | Orden a la que pertenece         |
+| id_producto     | INTEGER       | NOT NULL      | FK    | Ninguno | Producto seleccionado            |
+| cantidad        | INTEGER       | NOT NULL      |       | Ninguno | Nro de unidades (mínimo 5 B2B)   |
+| precio_unitario | DECIMAL(10,2) | NOT NULL      |       | Ninguno | Precio congelado al comprar (S/.)|
+| subtotal        | DECIMAL(10,2) | NOT NULL      |       | Ninguno | cantidad * precio_unitario (S/.) |
++-----------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_detalle (INTEGER, PK): Llave primaria técnica.
+- id_pedido e id_producto (INTEGER, FK): Uniones relacionales.
+- cantidad (INTEGER, NOT NULL, CHECK >= 5): Número entero de bidones solicitados. Por regla de negocio
+  B2B de StarLife, el pedido mínimo por despacho para clientes mayoristas es de 5 bidones de 20L.
+- precio_unitario (DECIMAL(10,2), NOT NULL): Se guarda una copia histórica del precio del producto al momento
+  de la compra. Si el precio en la tabla PRODUCTO sube el próximo mes, los pedidos pasados no deben alterarse.
+- subtotal (DECIMAL(10,2), NOT NULL): Resultado exacto de `cantidad * precio_unitario`.
+
+REGLAS E INTEGRIDAD REFERENCIAL:
+- `FOREIGN KEY (id_pedido) REFERENCES PEDIDO(id_pedido) ON UPDATE CASCADE ON DELETE CASCADE`.
+- `FOREIGN KEY (id_producto) REFERENCES PRODUCTO(id_producto) ON UPDATE CASCADE ON DELETE RESTRICT`.
+
+----------------------------------------------------------------------------------------------------
+4.6 TABLA: INTERCAMBIO_ENVASES
+----------------------------------------------------------------------------------------------------
+* Módulo:          Comercial y Control de Envases
+* Nombre Técnico:  INTERCAMBIO_ENVASES
+* Descripción:     Control del canje físico 1x1 de bidones llenos entregados vs. vacíos retornados.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+ES LA TABLA NEURÁLGICA PARA DETENER LA FUGA DE ACTIVOS DE LA EMPRESA. StarLife aplica una política de
+canje 1x1 multimarca: si un cliente pide 15 bidones llenos, debe entregar 15 bidones vacíos. Si solo
+entrega 10 vacíos, queda una diferencia de 5 bidones; el cliente tiene la opción de comprarlos nuevos como
+alta de envase o quedar debiéndolos en su saldo de custodia. Sin esta tabla, el chofer entregaría agua
+sin rendir cuentas de los envases que dejó o recogió, generando pérdidas masivas de bidones.
+
+ESTRUCTURA DE ATRIBUTOS:
++--------------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna          | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++--------------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_intercambio           | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la liquidación  |
+| id_pedido                | INTEGER       | NOT NULL      | FK,UQ | Ninguno | Pedido al que liquida el canje   |
+| bidones_entregados_llenos| INTEGER       | NOT NULL      |       | Ninguno | Total llenos dejados al cliente  |
+| bidones_recibidos_vacios | INTEGER       | NOT NULL      |       | 0       | Vacíos recogidos por el chofer   |
+| bidones_nuevos_comprados | INTEGER       | NOT NULL      |       | 0       | Envases nuevos pagados (sin canje)|
+| diferencia_canje         | INTEGER       | NOT NULL      |       | Ninguno | Llenos - (Vacíos + Nuevos)       |
++--------------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_intercambio (INTEGER, PK): Llave primaria.
+- id_pedido (INTEGER, FK, UNIQUE): Relación 1 a 1 con el pedido. Cada orden tiene exactamente una hoja de
+  balance físico de envases ejecutada en el punto de entrega.
+- bidones_entregados_llenos (INTEGER, NOT NULL): Cantidad de bidones con agua entregados al cliente.
+- bidones_recibidos_vacios (INTEGER, NOT NULL, DEFAULT 0): Envases vacíos de policarbonato que el chofer
+  recibió en canje y subió al vehículo de regreso a la planta.
+- bidones_nuevos_comprados (INTEGER, NOT NULL, DEFAULT 0): Cuando el cliente amplía su negocio y no tiene
+  vacíos para canjear, compra el envase nuevo (costo del líquido + costo del bidón).
+- diferencia_canje (INTEGER, NOT NULL): Fórmula: `bidones_entregados_llenos - (bidones_recibidos_vacios +
+  bidones_nuevos_comprados)`. Si el resultado es mayor a cero, este valor incrementa automáticamente el
+  `saldo_envases_custodia` del CLIENTE.
+
+
+====================================================================================================
+V. MÓDULO 3: GESTIÓN FINANCIERA, CAJA Y LIQUIDACIÓN
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+5.1 TABLA: CAJA_TURNO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Financiero y Caja
+* Nombre Técnico:  CAJA_TURNO
+* Descripción:     Control de sesiones de caja chica, turnos de apertura, ingresos, egresos y cierre.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+En la planta embotelladora de Chimbote se maneja dinero físico continuo por cobranzas de choferes,
+ventas de mostrador y gastos operativos diarios (combustible, almuerzos, peajes). Para evitar faltantes
+o mezclas de dinero entre turnos, se crea una sesión de CAJA_TURNO por cajero y por horario (Mañana/Tarde).
+Garantiza el arqueo ciego y la rendición de cuentas individualizada.
+
+ESTRUCTURA DE ATRIBUTOS:
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna        | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_caja_turno          | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador del turno de caja  |
+| id_usuario_cajero      | INTEGER       | NOT NULL      | FK    | Ninguno | Empleado responsable del turno   |
+| fecha_apertura         | DATETIME      | NOT NULL      |       | NOW()   | Momento de apertura de sesión    |
+| turno                  | VARCHAR(20)   | NOT NULL      |       | Ninguno | Jornada ('Mañana', 'Tarde')      |
+| monto_apertura         | DECIMAL(10,2) | NOT NULL      |       | 100.00  | Fondo fijo inicial de sencillo   |
+| total_efectivo_caja    | DECIMAL(10,2) | NOT NULL      |       | 0.00    | Efectivo total rendido en cajón  |
+| total_digital_validado | DECIMAL(10,2) | NOT NULL      |       | 0.00    | Total en Yape/Plin/Transferencias|
+| monto_cierre_real      | DECIMAL(10,2) | NULL          |       | Ninguno | Conteo físico al cerrar turno    |
+| estado_caja            | VARCHAR(20)   | NOT NULL      |       |'Abierta'| Estado del arqueo                |
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_caja_turno (INTEGER, PK): Identificador relacional.
+- id_usuario_cajero (INTEGER, FK): Vincula al usuario con rol de Cajero o Administrador responsable.
+- fecha_apertura (DATETIME, NOT NULL): Marca de tiempo de cuándo se abrió la caja.
+- turno (VARCHAR(20), CHECK IN ('Mañana', 'Tarde')): Clasifica el turno operativo.
+- monto_apertura (DECIMAL(10,2), NOT NULL, DEFAULT 100.00): Dinero en billetes y monedas pequeñas con el que
+  arranca la jornada para dar vuelto.
+- total_efectivo_caja (DECIMAL(10,2), DEFAULT 0.00): Sumatoria en tiempo real de los pagos en efectivo cobrados.
+- total_digital_validado (DECIMAL(10,2), DEFAULT 0.00): Sumatoria de pagos mediante billeteras electrónicas.
+- monto_cierre_real (DECIMAL(10,2)): Valor numérico ingresado por el cajero en el arqueo físico al retirarse.
+- estado_caja (VARCHAR(20), CHECK IN ('Abierta', 'Cerrada', 'Cuadrada', 'Descuadrada')): Control del flujo
+  del arqueo de caja.
+
+----------------------------------------------------------------------------------------------------
+5.2 TABLA: GASTO_OPERATIVO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Financiero y Caja
+* Nombre Técnico:  GASTO_OPERATIVO
+* Descripción:     Egresos menores, compras de emergencia de combustible y mantenimiento pagados con caja.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Durante el despacho diario en Chimbote y Nuevo Chimbote surgen gastos directos: compra de gasolina/GLP
+para las camionetas de reparto, parches de llantas, peajes o viáticos del personal. Si este dinero se
+toma de la caja sin registrarse, al final del día la caja figurará falsamente como "descuadrada". La tabla
+GASTO_OPERATIVO descuenta formalmente el dinero del saldo de la caja turno activa con su debida justificación.
+
+ESTRUCTURA DE ATRIBUTOS:
++--------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna    | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++--------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_gasto           | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador del egreso         |
+| id_caja_turno      | INTEGER       | NOT NULL      | FK    | Ninguno | Caja desde donde salió el dinero |
+| categoria_gasto    | VARCHAR(50)   | NOT NULL      |       | Ninguno | Rubro del gasto operativo        |
+| descripcion_motivo | VARCHAR(200)  | NOT NULL      |       | Ninguno | Detalle específico y comprobante |
+| monto_gasto        | DECIMAL(10,2) | NOT NULL      |       | Ninguno | Importe egresado en Soles (S/.)  |
+| fecha_registro     | DATETIME      | NOT NULL      |       | NOW()   | Fecha y hora del desembolso      |
++--------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_gasto (INTEGER, PK): Llave primaria.
+- id_caja_turno (INTEGER, FK): Asocia el gasto al turno en que ocurrió. NOT NULL para garantizar trazabilidad.
+- categoria_gasto (VARCHAR(50), NOT NULL): Categorías controladas: 'Combustible', 'Peajes', 'Mantenimiento
+  Vehicular', 'Alimentación Repartidor', 'Insumos de Limpieza/Planta', 'Otros'.
+- descripcion_motivo (VARCHAR(200), NOT NULL): e.g. "Gasolina 90 para Camioneta H1-902, Boleta B001-456".
+- monto_gasto (DECIMAL(10,2), NOT NULL, CHECK > 0): Monto exacto restado del arqueo de caja.
+- fecha_registro (DATETIME, DEFAULT CURRENT_TIMESTAMP): Timestamp del desembolso.
+
+----------------------------------------------------------------------------------------------------
+5.3 TABLA: PAGO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Financiero y Caja
+* Nombre Técnico:  PAGO
+* Descripción:     Transacciones de cobranza, validación de vouchers digitales y conciliación de pedidos.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+En el Perú actual, los clientes B2B pagan de forma multicanal: parte en efectivo contra entrega, parte
+mediante Yape/Plin, y clientes mayores mediante transferencias bancarias BCP/Interbank. Un pedido puede
+ser amortizado en varias partes o pagado con métodos mixtos. La tabla PAGO permite registrar múltiples
+abonos a una orden, auditar el voucher de la transacción y validar que el dinero realmente ingresó a la
+cuenta bancaria de StarLife antes de cerrar la venta.
+
+ESTRUCTURA DE ATRIBUTOS:
++----------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna      | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++----------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_pago              | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador del abono/pago     |
+| id_pedido            | INTEGER       | NOT NULL      | FK    | Ninguno | Orden a la que se abona          |
+| id_caja_turno        | INTEGER       | NULL          | FK    | Ninguno | Turno de caja (si fue efectivo)  |
+| id_usuario_validador | INTEGER       | NOT NULL      | FK    | Ninguno | Cajero que verificó el dinero    |
+| monto_pagado         | DECIMAL(10,2) | NOT NULL      |       | Ninguno | Cantidad de dinero abonada (S/.) |
+| metodo_pago          | VARCHAR(30)   | NOT NULL      |       | Ninguno | 'Efectivo','Yape','Transferencia'|
+| codigo_operacion     | VARCHAR(50)   | NULL          |       | Ninguno | Nro de operación bancaria/Yape   |
+| voucher_url          | VARCHAR(255)  | NULL          |       | Ninguno | Ruta a la imagen del comprobante |
+| estado_pago          | VARCHAR(30)   | NOT NULL      |       |'Pendiente'| 'Validado','Observado','Rechazado'|
+| fecha_pago           | DATETIME      | NOT NULL      |       | NOW()   | Fecha y hora de la transacción   |
++----------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_pago (INTEGER, PK): Llave primaria del abono.
+- id_pedido (INTEGER, FK): Vincula qué orden de compra está siendo liquidada.
+- id_caja_turno (INTEGER, FK, NULL): Si el pago es en EFECTIVO, id_caja_turno es obligatorio para sumar al
+  arqueo de la sesión activa. Si es transferencia bancaria directa a cuenta corriente, puede ser NULL.
+- id_usuario_validador (INTEGER, FK): Identifica al cajero o administrador que revisó su celular o cuenta
+  bancaria y dio el visto bueno a la operación.
+- monto_pagado (DECIMAL(10,2), NOT NULL, CHECK > 0): Valor monetario del cobro.
+- metodo_pago (VARCHAR(30), CHECK IN ('Efectivo', 'Yape', 'Plin', 'Transferencia BCP', 'Transferencia Interbank', 'Crédito')):
+  Permite emitir reportes de recaudación discriminados por canal financiero.
+- codigo_operacion (VARCHAR(50)): Código de 6 a 12 dígitos emitido por el banco o billetera digital para evitar
+  fraudes por vouchers falsos reutilizados.
+- voucher_url (VARCHAR(255)): URL a la captura de pantalla del comprobante subida a la nube por el cliente o repartidor.
+- estado_pago (VARCHAR(30), DEFAULT 'Pendiente'): 'Pendiente', 'Validado', 'Observado', 'Rechazado'.
+
+
+====================================================================================================
+VI. MÓDULO 4: LOGÍSTICA, RUTAS Y TRANSPORTE
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+6.1 TABLA: VEHICULO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Logístico y Operaciones
+* Nombre Técnico:  VEHICULO
+* Descripción:     Parque automotor de reparto (camionetas, furgones y motocarros de la planta).
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+StarLife despacha diariamente cientos de bidones que son pesados (un bidón de 20L pesa aprox. 20.5 kg).
+Cada unidad vehicular tiene una capacidad máxima de carga en peso y en unidades físicas de bidones. La
+tabla VEHICULO asegura que no se sobrecarguen las unidades y permite programar mantenimientos preventivos.
+
+ESTRUCTURA DE ATRIBUTOS:
++-------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna   | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_vehiculo       | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador del vehículo       |
+| placa_rodaje      | VARCHAR(15)   | NOT NULL      |       | Ninguno | Placa oficial de rodaje MTC      |
+| marca_modelo      | VARCHAR(60)   | NOT NULL      |       | Ninguno | Marca y modelo de la unidad      |
+| capacidad_bidones | INTEGER       | NOT NULL      |       | Ninguno | Carga máx en bidones de 20L      |
+| estado_operativo  | VARCHAR(25)   | NOT NULL      |       |'Disponible'| Estado técnico de la unidad   |
++-------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_vehiculo (INTEGER, PK): Llave primaria.
+- placa_rodaje (VARCHAR(15), NOT NULL, UNIQUE): Placa peruana (e.g. "H1-902", "P3D-842"). Es UNIQUE.
+- marca_modelo (VARCHAR(60), NOT NULL): e.g. "Toyota Hilux Carga", "Hyundai Porter H100".
+- capacidad_bidones (INTEGER, NOT NULL, CHECK > 0): Capacidad nominal (e.g. 60, 100, 120 bidones). El sistema
+  bloquea la asignación de pedidos a una ruta si la suma de bidones excede este límite.
+- estado_operativo (VARCHAR(25), CHECK IN ('Disponible', 'En Ruta', 'En Mantenimiento', 'Fuera de Servicio')):
+  Evita programar unidades con fallas mecánicas.
+
+----------------------------------------------------------------------------------------------------
+6.2 TABLA: HOJA_RUTA
+----------------------------------------------------------------------------------------------------
+* Módulo:          Logístico y Operaciones
+* Nombre Técnico:  HOJA_RUTA
+* Descripción:     Planificación del itinerario de despacho, carga de salida, chofer y rendición final.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Agrupa los pedidos del día en un circuito logístico optimizado. Conecta el camión, el chofer responsable,
+los bidones cargados en planta a la salida, los envases vacíos devueltos al finalizar la jornada y el total
+de efectivo que el chofer recaudó en mano y debe entregar en la ventanilla de caja.
+
+ESTRUCTURA DE ATRIBUTOS:
++--------------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna          | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++--------------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_hoja_ruta             | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la ruta         |
+| codigo_ruta              | VARCHAR(20)   | NOT NULL      |       | Ninguno | Código legible (e.g. 'RUT-CH-01')|
+| id_vehiculo              | INTEGER       | NOT NULL      | FK    | Ninguno | Vehículo asignado                |
+| id_usuario_chofer        | INTEGER       | NOT NULL      | FK    | Ninguno | Conductor responsable            |
+| fecha_despacho           | DATE          | NOT NULL      |       | Ninguno | Fecha de ejecución de la ruta    |
+| turno_despacho           | VARCHAR(20)   | NOT NULL      |       | Ninguno | Turno ('Mañana', 'Tarde')        |
+| bidones_cargados_salida  | INTEGER       | NOT NULL      |       | Ninguno | Cantidad física cargada al salir |
+| bidones_retornados_vacios| INTEGER       | NOT NULL      |       | 0       | Vacíos recogidos traídos a planta|
+| total_efectivo_rendido   | DECIMAL(10,2) | NOT NULL      |       | 0.00    | Dinero en efectivo cobrado (S/.) |
+| estado_ruta              | VARCHAR(25)   | NOT NULL      |       |'Planificada'| Estado del viaje             |
++--------------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_hoja_ruta (INTEGER, PK): Llave primaria.
+- codigo_ruta (VARCHAR(20), NOT NULL, UNIQUE): Identificador alfanumérico visible en las guías impresas.
+- id_vehiculo e id_usuario_chofer (INTEGER, FK): Responsables patrimoniales del lote de agua y de la cobranza.
+- fecha_despacho (DATE, NOT NULL): Día de entrega.
+- turno_despacho (VARCHAR(20), CHECK IN ('Mañana', 'Tarde')): Segmenta la operación diaria en dos turnos.
+- bidones_cargados_salida (INTEGER, NOT NULL): Stock de producto terminado que sale de la planta.
+- bidones_retornados_vacios (INTEGER, NOT NULL, DEFAULT 0): Envases que reingresan a la zona de lavado y llenado.
+- total_efectivo_rendido (DECIMAL(10,2), NOT NULL, DEFAULT 0.00): Dinero que el chofer entrega al cajero
+  al terminar su recorrido.
+- estado_ruta (VARCHAR(25), CHECK IN ('Planificada', 'En Despacho', 'Completada', 'Liquidada')): Ciclo de viaje.
+
+----------------------------------------------------------------------------------------------------
+6.3 TABLA: PARADA_RUTA
+----------------------------------------------------------------------------------------------------
+* Módulo:          Logístico y Operaciones
+* Nombre Técnico:  PARADA_RUTA
+* Descripción:     Secuencia y orden de visita a cada cliente dentro de una hoja de ruta específica.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Un camión no visita a los clientes al azar; sigue una secuencia ordenada geográfica (e.g., primero zona
+Centro, luego Casuarinas, luego Nuevo Chimbote). PARADA_RUTA define el itinerario paso a paso, registra
+la hora estimada de llegada, la hora real en que se entregó el pedido y reporta incidencias de visitas
+infructuosas (cliente ausente, local cerrado).
+
+ESTRUCTURA DE ATRIBUTOS:
++-----------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna       | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-----------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_parada             | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la parada       |
+| id_hoja_ruta          | INTEGER       | NOT NULL      | FK    | Ninguno | Hoja de ruta a la que pertenece  |
+| id_pedido             | INTEGER       | NOT NULL      | FK    | Ninguno | Pedido que se entrega en la parada|
+| numero_orden_visita   | INTEGER       | NOT NULL      |       | Ninguno | Orden secuencial (1, 2, 3...)    |
+| hora_estimada_llegada | TIME          | NULL          |       | Ninguno | Hora estimada por planificación  |
+| hora_visita_real      | TIME          | NULL          |       | Ninguno | Hora exacta de entrega en sitio  |
+| estado_visita         | VARCHAR(25)   | NOT NULL      |       |'Pendiente'| Estado del punto de entrega    |
+| cobranza_realizada    | DECIMAL(10,2) | NOT NULL      |       | 0.00    | Cobro cobrado in situ (S/.)      |
++-----------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_parada (INTEGER, PK): Llave primaria.
+- id_hoja_ruta e id_pedido (INTEGER, FK): Vinculan qué orden se despacha en qué viaje.
+- numero_orden_visita (INTEGER, NOT NULL, CHECK >= 1): 1 para la primera entrega, 2 para la segunda, etc.
+- hora_estimada_llegada y hora_visita_real (TIME): Comparativa de puntualidad del transportista.
+- estado_visita (VARCHAR(25), CHECK IN ('Pendiente', 'Visitado y Entregado', 'Cliente Ausente', 'Reprogramado', 'Cancelado')):
+  Auditoría operativa en ruta.
+- cobranza_realizada (DECIMAL(10,2), NOT NULL, DEFAULT 0.00): Efectivo cobrado al bajar los bidones en esta parada.
+
+----------------------------------------------------------------------------------------------------
+6.4 TABLA: REGISTRO_MERMA
+----------------------------------------------------------------------------------------------------
+* Módulo:          Logístico e Inventario
+* Nombre Técnico:  REGISTRO_MERMA
+* Descripción:     Reporte y baja técnica de bidones rotos, rajados o contaminados durante el reparto.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Durante el traslado en camiones o durante el uso rudo en el negocio del cliente, los bidones sufren
+impactos mecánicos, caídas o exposición solar prolongada que provocan fisuras en la base, rotura de asas
+o contaminación por olores extraños. Si un chofer regresa a planta con 3 bidones rajados y se botan sin
+registrar, se produce un descuadre en el balance de activos. Esta tabla documenta formalmente la merma y
+da de baja el envase del stock activo.
+
+ESTRUCTURA DE ATRIBUTOS:
++---------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna     | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++---------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_merma            | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la baja         |
+| id_parada           | INTEGER       | NOT NULL      | FK    | Ninguno | Parada donde se detectó el daño  |
+| cantidad_deteriorada| INTEGER       | NOT NULL      |       | Ninguno | Nro de bidones destruidos        |
+| tipo_falla_rotura   | VARCHAR(50)   | NOT NULL      |       | Ninguno | Categoría del daño físico        |
+| motivo_baja         | VARCHAR(150)  | NOT NULL      |       | Ninguno | Justificación del descarte       |
+| fecha_registro      | DATETIME      | NOT NULL      |       | NOW()   | Momento de reporte de la merma   |
++---------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_merma (INTEGER, PK): Llave primaria.
+- id_parada (INTEGER, FK): Permite saber exactamente en qué punto de la ruta y con qué chofer ocurrió el siniestro.
+- cantidad_deteriorada (INTEGER, NOT NULL, CHECK > 0): Unidades físicas a destruir o reciclar.
+- tipo_falla_rotura (VARCHAR(50), CHECK IN ('Fisura Cuerpo', 'Golpe Base', 'Rotura Boca/Asa',
+  'Contaminación Química/Olor', 'Desgaste Térmico/Luz')): Clasificación técnica del deterioro.
+- motivo_baja (VARCHAR(150), NOT NULL): e.g. "Bidón cayó de la tolva al descargar en Av. Pardo", "Envase devuelto con olor a combustible".
+- fecha_registro (DATETIME, DEFAULT CURRENT_TIMESTAMP): Timestamp de la baja patrimonial.
+
+
+====================================================================================================
+VII. MÓDULO 5: CONTROL DE INVENTARIO, PLANTA Y AUDITORÍA DE ENVASES
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+7.1 TABLA: INVENTARIO_BIDON
+----------------------------------------------------------------------------------------------------
+* Módulo:          Inventario y Planta
+* Nombre Técnico:  INVENTARIO_BIDON
+* Descripción:     Ecuación de balance general del parque total de bidones de la empresa (500 bidones).
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+StarLife posee un parque activo de exactamente 500 bidones de 20L de policarbonato. La regla matemática
+suprema de la empresa es que los 500 bidones SIEMPRE deben existir en alguna de estas 4 ubicaciones:
+  1. Llenos listos para la venta en el almacén de planta (`stock_llenos_planta`).
+  2. Vacíos en zona de lavado/desinfección en planta (`stock_vacios_planta`).
+  3. En custodia en los locales de los clientes B2B (`stock_clientes_custodia`).
+  4. Mermas acumuladas dadas de baja pendientes de reposición (`stock_mermas_bajas`).
+La tabla INVENTARIO_BIDON garantiza en tiempo real que:
+  `stock_llenos_planta + stock_vacios_planta + stock_clientes_custodia + stock_mermas_bajas = total_parque_empresa (500)`
+
+ESTRUCTURA DE ATRIBUTOS:
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna        | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_inventario          | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador del snapshot/balance|
+| stock_llenos_planta    | INTEGER       | NOT NULL      |       | Ninguno | Bidones con agua listos en almacén|
+| stock_vacios_planta    | INTEGER       | NOT NULL      |       | Ninguno | Bidones vacíos listos para lavado |
+| stock_clientes_custodia| INTEGER       | NOT NULL      |       | Ninguno | Sumatoria en locales de clientes |
+| stock_mermas_bajas     | INTEGER       | NOT NULL      |       | 0       | Bidones descartados/destruidos   |
+| total_parque_empresa   | INTEGER       | NOT NULL      |       | 500     | Activo total de la empresa (500) |
+| fecha_balance          | DATETIME      | NOT NULL      |       | NOW()   | Fecha y hora del balance         |
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_inventario (INTEGER, PK): Llave primaria.
+- stock_llenos_planta (INTEGER, NOT NULL, CHECK >= 0): Stock disponible para abastecer camiones de despacho.
+- stock_vacios_planta (INTEGER, NOT NULL, CHECK >= 0): Stock que pasa al tren de esterilización y llenado.
+- stock_clientes_custodia (INTEGER, NOT NULL, CHECK >= 0): Total de envases en la calle en manos de clientes.
+- stock_mermas_bajas (INTEGER, NOT NULL, DEFAULT 0, CHECK >= 0): Bajas acumuladas pendientes de compra nueva.
+- total_parque_empresa (INTEGER, NOT NULL, DEFAULT 500, CHECK = 500): Constante fija que protege el patrimonio.
+- fecha_balance (DATETIME, DEFAULT CURRENT_TIMESTAMP): Timestamp de la foto de inventario.
+
+----------------------------------------------------------------------------------------------------
+7.2 TABLA: CUADRE_DIARIO_INVENTARIO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Inventario y Auditoría
+* Nombre Técnico:  CUADRE_DIARIO_INVENTARIO
+* Descripción:     Auditoría física diaria para comparar el conteo real en planta contra el saldo teórico.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Al finalizar cada turno de producción o jornada laboral, el auditor de planta debe caminar por el almacén
+y contar físicamente cuántos bidones hay (llenos y vacíos). Esta tabla compara ese "conteo físico de ojos"
+contra lo que el sistema de software dice que debería haber. Si hay diferencia (positiva o negativa),
+se emite una alerta inmediata de descuadre para investigar robos hormiga o pérdidas no declaradas.
+
+ESTRUCTURA DE ATRIBUTOS:
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna        | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_cuadre_inv          | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de la auditoría    |
+| id_usuario_auditor     | INTEGER       | NOT NULL      | FK    | Ninguno | Supervisor que realizó el conteo |
+| fecha_auditoria        | DATETIME      | NOT NULL      |       | NOW()   | Momento de la inspección física  |
+| turno_auditoria        | VARCHAR(20)   | NOT NULL      |       | Ninguno | 'Cierre Mañana','Cierre Noche'   |
+| conteo_fisico_total    | INTEGER       | NOT NULL      |       | Ninguno | Total contado físicamente a mano |
+| saldo_teorico_esperado | INTEGER       | NOT NULL      |       | Ninguno | Total calculado por el software  |
+| diferencia_balance     | INTEGER       | NOT NULL      |       | Ninguno | conteo_fisico - saldo_teorico    |
+| resultado_evaluacion   | VARCHAR(30)   | NOT NULL      |       | Ninguno | 'Cuadrado','Faltante','Sobrante' |
+| motivo_descuadre       | VARCHAR(100)  | NULL          |       | Ninguno | Justificación del supervisor     |
++------------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_cuadre_inv (INTEGER, PK): Llave primaria.
+- id_usuario_auditor (INTEGER, FK): Identifica al auditor o jefe de planta responsable de la veracidad del conteo.
+- fecha_auditoria (DATETIME, NOT NULL): Momento exacto del conteo.
+- turno_auditoria (VARCHAR(20), CHECK IN ('Cierre Mañana', 'Cierre Diario/Noche')): Momento del arqueo.
+- conteo_fisico_total (INTEGER, NOT NULL): Cantidad física real contada en el piso de la planta.
+- saldo_teorico_esperado (INTEGER, NOT NULL): Lo que el sistema reporta matemáticamente en planta.
+- diferencia_balance (INTEGER, NOT NULL): `conteo_fisico_total - saldo_teorico_esperado`.
+  (0 = Cuadrado exacto, Negativo = Faltante/Pérdida, Positivo = Sobrante no registrado).
+- resultado_evaluacion (VARCHAR(30), CHECK IN ('Cuadrado Exacto', 'Faltante de Envases', 'Sobrante no Registrado')).
+- motivo_descuadre (VARCHAR(100)): Justificación (e.g. "Chofer RUT-02 llegó después del cierre con 4 vacíos").
+
+----------------------------------------------------------------------------------------------------
+7.3 TABLA: MOVIMIENTO_INVENTARIO
+----------------------------------------------------------------------------------------------------
+* Módulo:          Inventario y Planta
+* Nombre Técnico:  MOVIMIENTO_INVENTARIO
+* Descripción:     Kardex detallado de transacciones de entrada, salida y transformación de envases.
+
+¿POR QUÉ EXISTE ESTA TABLA EN EL MODELO STARLIFE?
+Funciona como el Kardex físico de la planta. Un stock nunca debe cambiar "mágicamente" en la base de
+datos sin que exista un registro inmutable que explique: ¿Por qué cambió? ¿Quién lo autorizó? ¿De dónde
+salió y a dónde fue a parar? Registra llenados de producción, cargas a camión de reparto, retornos de
+vacíos y altas de bidones nuevos comprados a proveedores de plástico.
+
+ESTRUCTURA DE ATRIBUTOS:
++-------------------+---------------+---------------+-------+---------+----------------------------------+
+| Campo / Columna   | Tipo de Dato  | Nulo / Requir.| Clave | Defecto | Descripción Técnica y Funcional  |
++-------------------+---------------+---------------+-------+---------+----------------------------------+
+| id_movimiento     | INTEGER       | NOT NULL      | PK    | AUTOINC | Identificador de línea del kardex|
+| id_inventario     | INTEGER       | NOT NULL      | FK    | Ninguno | Snapshot general vinculado       |
+| tipo_movimiento   | VARCHAR(40)   | NOT NULL      |       | Ninguno | Concepto o causa del movimiento  |
+| cantidad_bidones  | INTEGER       | NOT NULL      |       | Ninguno | Unidades físicas transferidas    |
+| origen_ubicacion  | VARCHAR(50)   | NOT NULL      |       | Ninguno | Lugar de procedencia             |
+| destino_ubicacion | VARCHAR(50)   | NOT NULL      |       | Ninguno | Lugar de destino de los envases  |
+| fecha_movimiento  | DATETIME      | NOT NULL      |       | NOW()   | Timestamp de la operación        |
++-------------------+---------------+---------------+-------+---------+----------------------------------+
+
+JUSTIFICACIÓN DE ATRIBUTOS Y TIPOS DE DATOS:
+- id_movimiento (INTEGER, PK): Llave primaria secuencial inmutable.
+- id_inventario (INTEGER, FK): Relación con el balance general.
+- tipo_movimiento (VARCHAR(40), CHECK IN ('Ingreso por Llenado/Producción', 'Salida a Ruta de Despacho',
+  'Retorno de Vacíos desde Ruta', 'Baja Definitiva por Merma', 'Compra y Alta de Bidones Nuevos')):
+  Clasificación estandarizada para reportes de rotación de activos.
+- cantidad_bidones (INTEGER, NOT NULL, CHECK > 0): Número de bidones movilizados.
+- origen_ubicacion (VARCHAR(50), NOT NULL): e.g. "Área de Purificación", "Almacén de Llenos", "Camión H1-902".
+- destino_ubicacion (VARCHAR(50), NOT NULL): e.g. "Almacén de Llenos", "Ruta Chimbote B2B", "Zona de Merma".
+- fecha_movimiento (DATETIME, DEFAULT CURRENT_TIMESTAMP): Marca temporal exacta para auditorías forenses.
+
+
+====================================================================================================
+VIII. MATRIZ DE INTEGRIDAD REFERENCIAL Y REGLAS DE NEGOCIO GLOBALES
+====================================================================================================
+
+1. MATRIZ DE RELACIONES Y ACCIONES EN CASCADA:
++-------------------------+----------------------------+-----------------------+-----------+-----------+
+| Tabla Origen (Padre)    | Tabla Destino (Hijo)       | Clave Foránea (FK)    | ON UPDATE | ON DELETE |
++-------------------------+----------------------------+-----------------------+-----------+-----------+
+| ROL                     | USUARIO                    | id_rol                | CASCADE   | RESTRICT  |
+| USUARIO                 | CLIENTE                    | id_usuario            | CASCADE   | RESTRICT  |
+| USUARIO                 | CAJA_TURNO                 | id_usuario_cajero     | CASCADE   | RESTRICT  |
+| USUARIO                 | PAGO                       | id_usuario_validador  | CASCADE   | RESTRICT  |
+| USUARIO                 | HOJA_RUTA                  | id_usuario_chofer     | CASCADE   | RESTRICT  |
+| USUARIO                 | CUADRE_DIARIO_INVENTARIO   | id_usuario_auditor    | CASCADE   | RESTRICT  |
+| CLIENTE                 | DIRECCION_ENTREGA          | id_cliente            | CASCADE   | CASCADE   |
+| CLIENTE                 | PEDIDO                     | id_cliente            | CASCADE   | RESTRICT  |
+| DIRECCION_ENTREGA       | PEDIDO                     | id_direccion          | CASCADE   | RESTRICT  |
+| PEDIDO                  | DETALLE_PEDIDO             | id_pedido             | CASCADE   | CASCADE   |
+| PRODUCTO                | DETALLE_PEDIDO             | id_producto           | CASCADE   | RESTRICT  |
+| PEDIDO                  | INTERCAMBIO_ENVASES        | id_pedido             | CASCADE   | CASCADE   |
+| PEDIDO                  | PAGO                       | id_pedido             | CASCADE   | RESTRICT  |
+| CAJA_TURNO              | PAGO                       | id_caja_turno         | CASCADE   | SET NULL  |
+| CAJA_TURNO              | GASTO_OPERATIVO            | id_caja_turno         | CASCADE   | RESTRICT  |
+| VEHICULO                | HOJA_RUTA                  | id_vehiculo           | CASCADE   | RESTRICT  |
+| HOJA_RUTA               | PARADA_RUTA                | id_hoja_ruta          | CASCADE   | CASCADE   |
+| PEDIDO                  | PARADA_RUTA                | id_pedido             | CASCADE   | RESTRICT  |
+| PARADA_RUTA             | REGISTRO_MERMA             | id_parada             | CASCADE   | RESTRICT  |
+| INVENTARIO_BIDON        | MOVIMIENTO_INVENTARIO      | id_inventario         | CASCADE   | RESTRICT  |
++-------------------------+----------------------------+-----------------------+-----------+-----------+
+
+2. REGLAS DE NEGOCIO SUPREMAS IMPLEMENTADAS EN LA BASE DE DATOS:
+- REGLA 1 (Parque Invariable de 500 Envases):
+  En todo momento, la suma de bidones llenos en planta, vacíos en planta, en custodia de clientes y mermas
+  registradas debe totalizar 500 unidades. Si se da de baja 1 merma, el stock total baja a 499 hasta que
+  se registre un MOVIMIENTO_INVENTARIO de 'Compra y Alta de Bidones Nuevos' que restablezca los 500.
+- REGLA 2 (Pedido Mínimo B2B de 5 Unidades):
+  La restricción CHECK en `DETALLE_PEDIDO.cantidad >= 5` impide que el sistema reciba pedidos minoristas
+  que no compensen el costo operativo de movilizar una camioneta de reparto.
+- REGLA 3 (Protección Financiera contra Imprecisiones de Coma Flotante):
+  Ningún valor monetario se almacena en FLOAT o REAL. Toda cifra económica se procesa en DECIMAL(10, 2).
+- REGLA 4 (Inmutabilidad Histórica de Precios):
+  El precio unitario de venta se copia en `DETALLE_PEDIDO.precio_unitario` al momento de la orden para
+  garantizar que modificaciones tarifarias futuras no corrompan los estados contables anteriores.
+- REGLA 5 (Validación Dual de Canales Digitales):
+  Ningún pago con Yape o Transferencia se considera válido hasta que un cajero audite el comprobante y
+  cambie el estado a 'Validado' con su correspondiente `codigo_operacion`.
+
+====================================================================================================
+                        FIN DEL DICCIONARIO DE DATOS - STARLIFE S.A.C.
+====================================================================================================

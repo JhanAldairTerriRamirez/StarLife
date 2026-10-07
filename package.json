@@ -1,0 +1,20 @@
+{
+  "name": "starlife",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plataforma Integral StarLife - Gestión de Distribución, Operaciones y Clientes",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "install:frontend": "npm --prefix frontend install"
+  },
+  "keywords": [
+    "starlife",
+    "react",
+    "vite",
+    "dashboard"
+  ],
+  "author": "",
+  "license": "ISC"
+}

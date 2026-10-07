@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  }
+}
+
+@layer utilities {
+  /* Texturas de fondo arquitectónicas */
+  .bg-dot-matrix {
+    background-image: radial-gradient(rgba(14, 165, 233, 0.25) 1.25px, transparent 1.25px);
+    background-size: 24px 24px;
+  }
+
+  .bg-grid-mesh {
+    background-image: linear-gradient(to right, rgba(14, 165, 233, 0.07) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(14, 165, 233, 0.07) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  /* Animación de entrada de la tarjeta SaaS */
+  @keyframes cardEntrance {
+    0% {
+      opacity: 0;
+      transform: translateY(24px) scale(0.98);
+      filter: blur(4px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+    }
+  }
+
+  /* Movimientos orgánicos continuos para orbes de iluminación de fondo */
+  @keyframes floatSlow {
+    0%, 100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    33% {
+      transform: translate3d(45px, -35px, 0) scale(1.08);
+    }
+    66% {
+      transform: translate3d(-35px, 30px, 0) scale(0.95);
+    }
+  }
+
+  @keyframes floatReverse {
+    0%, 100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    33% {
+      transform: translate3d(-40px, 35px, 0) scale(1.06);
+    }
+    66% {
+      transform: translate3d(30px, -25px, 0) scale(0.94);
+    }
+  }
+
+  /* Pulsación suave de halo de luz central */
+  @keyframes pulseAura {
+    0%, 100% {
+      opacity: 0.35;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.6;
+      transform: scale(1.15);
+    }
+  }
+
+  /* Onda concéntrica de agua simulando pureza */
+  @keyframes waterWave {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.35;
+    }
+    50% {
+      transform: scale(1.12);
+      opacity: 0.12;
+    }
+    100% {
+      transform: scale(0.85);
+      opacity: 0.35;
+    }
+  }
+
+  /* Destello que recorre los botones de acción */
+  @keyframes btnShimmer {
+    0% {
+      transform: translateX(-150%) skewX(-20deg);
+    }
+    100% {
+      transform: translateX(250%) skewX(-20deg);
+    }
+  }
+
+  .animate-card-entrance {
+    animation: cardEntrance 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .animate-float-slow {
+    animation: floatSlow 16s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .animate-float-reverse {
+    animation: floatReverse 20s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .animate-pulse-aura {
+    animation: pulseAura 10s ease-in-out infinite;
+    will-change: opacity, transform;
+  }
+
+  .animate-water-wave {
+    animation: waterWave 14s ease-in-out infinite;
+    will-change: opacity, transform;
+  }
+
+  .animate-shimmer {
+    animation: btnShimmer 3.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  /* Utilidad para erradicar barras de scroll indeseadas */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+    width: 0px;
+    height: 0px;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
