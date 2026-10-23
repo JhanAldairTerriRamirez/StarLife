@@ -29,7 +29,7 @@ import {
     Info,
     HelpCircle
 } from 'lucide-react';
-import { guardarNuevoPedido } from '../utilidades/mockPedidos';
+import { guardarNuevoPedido } from '../../utils/mockPedidos';
 
 export default function FormularioPedido() {
     const navigate = useNavigate();

@@ -13,13 +13,13 @@ import {
     Calendar,
     ArrowUpRight
 } from 'lucide-react';
-import { obtenerPedidos } from '../utilidades/mockPedidos';
+import { obtenerPedidos } from '../../utils/mockPedidos';
 import {
     sanitizarUsuario,
     clasificarEstadoPago,
     clasificarEstadoEntrega,
     TARIFAS_STARLIFE
-} from '../utilidades/clienteUtils';
+} from '../../utils/clienteUtils';
 
 const PRECIO_RECARGA_20L = TARIFAS_STARLIFE.RECARGA_20L;
 const PRECIO_ENVASE_NUEVO = TARIFAS_STARLIFE.ENVASE_NUEVO_20L;

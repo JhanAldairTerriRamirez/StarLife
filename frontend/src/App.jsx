@@ -1,44 +1,44 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import Landing from './paginas/Landing';
-import Auth from './paginas/Auth';
-import LayoutCliente from './componentes/estructura/LayoutCliente';
-import PanelCliente from './paginas/PanelCliente';
-import FormularioPedido from './paginas/FormularioPedido';
-import HistorialPedidos from './paginas/HistorialPedidos';
-import LayoutPlanta from './componentes/estructura/LayoutPlanta';
-import InventarioPlanta from './paginas/InventarioPlanta';
-import CajaPlanta from './paginas/CajaPlanta';
-import EstadisticasPlanta from './paginas/EstadisticasPlanta';
-import LayoutRepartidor from './componentes/estructura/LayoutRepartidor';
-import RepartidorRuta from './paginas/RepartidorRuta';
+import LandingPage from './modules/landing/LandingPage';
+import AuthPage from './modules/auth/AuthPage';
+import LayoutCliente from './modules/cliente/LayoutCliente';
+import PanelClientePage from './modules/cliente/PanelClientePage';
+import FormularioPedidoPage from './modules/cliente/FormularioPedidoPage';
+import HistorialPedidosPage from './modules/cliente/HistorialPedidosPage';
+import LayoutPlanta from './modules/planta/LayoutPlanta';
+import InventarioPlantaPage from './modules/planta/InventarioPlantaPage';
+import CajaPlantaPage from './modules/planta/CajaPlantaPage';
+import EstadisticasPlantaPage from './modules/planta/EstadisticasPlantaPage';
+import LayoutRepartidor from './modules/repartidor/LayoutRepartidor';
+import RepartidorRutaPage from './modules/repartidor/RepartidorRutaPage';
 
 export default function App() {
     return (
         <BrowserRouter>
             <Routes>
                 {/* Rutas Públicas */}
-                <Route path="/" element={<Landing />} />
-                <Route path="/login" element={<Auth modoInicial="login" />} />
-                <Route path="/registro" element={<Auth modoInicial="registro" />} />
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/login" element={<AuthPage modoInicial="login" />} />
+                <Route path="/registro" element={<AuthPage modoInicial="registro" />} />
 
                 {/* Módulo Privado del Cliente B2B */}
                 <Route path="/cliente" element={<LayoutCliente />}>
-                    <Route index element={<PanelCliente />} />
-                    <Route path="nuevo-pedido" element={<FormularioPedido />} />
-                    <Route path="historial" element={<HistorialPedidos />} />
+                    <Route index element={<PanelClientePage />} />
+                    <Route path="nuevo-pedido" element={<FormularioPedidoPage />} />
+                    <Route path="historial" element={<HistorialPedidosPage />} />
                 </Route>
 
                 {/* Módulo Planta / Operaciones */}
                 <Route path="/planta" element={<LayoutPlanta />}>
-                    <Route index element={<CajaPlanta />} />
-                    <Route path="caja" element={<CajaPlanta />} />
-                    <Route path="inventario" element={<InventarioPlanta />} />
-                    <Route path="estadisticas" element={<EstadisticasPlanta />} />
+                    <Route index element={<CajaPlantaPage />} />
+                    <Route path="caja" element={<CajaPlantaPage />} />
+                    <Route path="inventario" element={<InventarioPlantaPage />} />
+                    <Route path="estadisticas" element={<EstadisticasPlantaPage />} />
                 </Route>
 
                 {/* Módulo Repartidor / Hoja de Ruta Móvil */}
                 <Route path="/reparto" element={<LayoutRepartidor />}>
-                    <Route index element={<RepartidorRuta />} />
+                    <Route index element={<RepartidorRutaPage />} />
                 </Route>
             </Routes>
         </BrowserRouter>

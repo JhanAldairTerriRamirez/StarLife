@@ -13,7 +13,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen
 } from 'lucide-react';
-import { sanitizarUsuario } from '../../utilidades/clienteUtils';
+import { sanitizarUsuario } from '../../utils/clienteUtils';
 
 export default function LayoutCliente() {
     const navigate = useNavigate();

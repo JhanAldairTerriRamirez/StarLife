@@ -11,7 +11,7 @@ import {
     Check,
     X
 } from 'lucide-react';
-import { obtenerPedidos, esYapePagado } from '../utilidades/mockPedidos';
+import { obtenerPedidos, esYapePagado } from '../../utils/mockPedidos';
 
 export default function HistorialPedidos() {
     const [pedidos, setPedidos] = useState([]);

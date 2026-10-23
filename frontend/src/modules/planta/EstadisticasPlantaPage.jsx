@@ -47,7 +47,7 @@ import {
     guardarGasto,
     eliminarGasto,
     CATEGORIAS_GASTOS
-} from '../utilidades/mockPedidos';
+} from '../../utils/mockPedidos';
 
 // Paleta corporativa de StarLife para gráficos
 const COLORES = {

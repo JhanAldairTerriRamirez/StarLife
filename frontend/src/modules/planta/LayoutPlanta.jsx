@@ -14,7 +14,7 @@ import {
     Building2,
     Truck
 } from 'lucide-react';
-import { obtenerPedidos, esPedidoResuelto } from '../../utilidades/mockPedidos';
+import { obtenerPedidos, esPedidoResuelto } from '../../utils/mockPedidos';
 
 export default function LayoutPlanta() {
     const navigate = useNavigate();

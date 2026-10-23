@@ -1,110 +1,115 @@
-# StarLife - Plataforma de Gestión y Distribución
+# 💧 StarLife S.A.C. - Sistema Web de Gestión Operativa y Comercial
 
-Plataforma web integral diseñada para la gestión operativa, logística y comercial de **StarLife** (distribución y producción de agua purificada). El sistema abarca desde la captación comercial y autogestión de clientes B2B, hasta el control de planta y hojas de ruta para repartidores.
-
----
-
-## 🚀 Módulos del Sistema
-
-1. **Página Principal (Landing Page) & Autenticación**
-   - Presentación de productos, servicios y planes de StarLife.
-   - Acceso al sistema (Login) y registro de clientes.
-
-2. **Portal Clientes B2B (`/cliente`)**
-   - Panel de control de cliente con métricas de consumo y pedidos activos.
-   - Formulario interactivo para generación de nuevos pedidos (bidones, recargas, dispensadores).
-   - Historial detallado de pedidos con estados y comprobantes.
-
-3. **Operaciones de Planta (`/planta`)**
-   - Control de caja diaria (ingresos, egresos y arqueo en tiempo real).
-   - Inventario de planta (stock de bidones llenos, vacíos, averiados y producción).
-   - Estadísticas operativas y reportes de rendimiento.
-
-4. **Hoja de Ruta Móvil (`/reparto`)**
-   - Interfaz optimizada para móviles para conductores/repartidores.
-   - Lista priorizada de entregas, navegación y confirmación de recepción.
+Sistema web integral desarrollado para la gestión operativa, logística B2B, control de planta, arqueo de caja y balance del parque de envases retornables de **StarLife S.A.C.** (Chimbote y Nuevo Chimbote, Áncash, Perú).
 
 ---
 
-## 📁 Estructura del Proyecto
+## 📌 Contexto del Negocio y Dominio
+
+**StarLife S.A.C.** opera una planta de purificación, envasado y distribución mayorista de agua de mesa en bidones retornables de 20 litros (policarbonato), bidones descartables y accesorios.
+
+El sistema comprende **5 módulos interconectados** basados en el levantamiento de información y diccionario de datos técnico (3FN):
+1. **Seguridad y Control de Acceso (RBAC):** Roles (`ADMINISTRADOR`, `SUPERVISOR_PLANTA`, `CAJERO`, `CHOFER`, `CLIENTE_B2B`).
+2. **Gestión Comercial B2B y Pedidos:** Catálogo mayorista, emisión de pedidos (mínimo 5 unidades), direcciones geolocalizadas y política de **canje físico 1×1 multimarca de envases vacíos/llenos**.
+3. **Gestión Financiera y Caja de Planta:** Apertura y cierre de turnos (`CAJA_TURNO`), gastos operativos (combustible, viáticos) y conciliación multicanal de pagos (Efectivo, Yape/Plin, transferencias).
+4. **Logística y Despacho en Ruta:** Hojas de ruta diarias (`HOJA_RUTA`), secuencia y horario de paradas (`PARADA_RUTA`) y registro formal de roturas o mermas de envases (`REGISTRO_MERMA`).
+5. **Inventario de Planta y Auditoría:** Balance permanente del parque patrimonial de **500 bidones**, control de mermas y auditoría de cuadre diario físico vs. teórico (`CUADRE_DIARIO_INVENTARIO`).
+
+---
+
+## 🏗️ Arquitectura del Software
+
+### 🎨 Frontend (Client App)
+* **Arquitectura:** Modular orientada a características (**Feature-Driven / Vertical Slices**).
+* **Tecnologías:** React 18, Vite, Tailwind CSS, React Router DOM v6, Lucide React, Recharts.
+* **Organización:** Vistas y componentes agrupados por perfil de usuario (`landing`, `auth`, `cliente`, `planta`, `repartidor`), evitando carpetas dispersas o traducciones confusas.
+
+### ⚙️ Backend (API REST)
+* **Arquitectura:** Arquitectura en capas modular (**Layered Modular Architecture**): Rutas $\rightarrow$ Middlewares $\rightarrow$ Controladores $\rightarrow$ Servicios (Lógica de Negocio) $\rightarrow$ Acceso a Datos (Prisma ORM).
+* **Tecnologías:** Node.js, Express.js, Prisma ORM, Supabase (PostgreSQL).
+
+---
+
+## 📁 Estructura del Repositorio
 
 ```plaintext
 StarLife/
-├── frontend/                   # Aplicación cliente (React + Vite + Tailwind CSS)
-│   ├── public/                 # Recursos públicos y estáticos (imágenes, logos)
+├── frontend/                     # Aplicación SPA en React + Vite
 │   ├── src/
-│   │   ├── componentes/        # Componentes reutilizables y layouts
-│   │   ├── paginas/            # Vistas principales de los módulos
-│   │   ├── utilidades/         # Datos mock, helpers y utilidades
-│   │   ├── servicios/          # Conexión con APIs (en desarrollo)
-│   │   ├── contexto/           # Estados globales React Context (en desarrollo)
-│   │   ├── ganchos/            # Custom hooks (en desarrollo)
-│   │   ├── App.jsx             # Enrutamiento principal
-│   │   └── main.jsx            # Punto de entrada de React
+│   │   ├── api/                  # Clientes y servicios HTTP (conexión con Backend)
+│   │   ├── assets/               # Recursos multimedia (imágenes, logos de la marca)
+│   │   ├── components/           # Componentes UI globales y layouts
+│   │   │   ├── layout/           # Estructuras de navegación comunes
+│   │   │   └── ui/               # Botones, modales, badges y cards base
+│   │   ├── context/              # Contextos de estado global
+│   │   ├── hooks/                # Custom hooks reutilizables
+│   │   ├── modules/              # Vistas y componentes agrupados por dominio/rol
+│   │   │   ├── auth/             # Login, Registro y recuperación de contraseña
+│   │   │   ├── cliente/          # Panel B2B, nuevo pedido e historial
+│   │   │   ├── landing/          # Portal web público comercial
+│   │   │   ├── planta/           # Caja diaria, inventario de bidones y estadísticas
+│   │   │   └── repartidor/       # Hoja de ruta móvil y confirmación de paradas
+│   │   ├── utils/                # Utilidades, mock data y helpers
+│   │   ├── App.jsx               # Enrutamiento centralizado
+│   │   ├── index.css             # Estilos globales y tokens
+│   │   └── main.jsx              # Montaje raíz de la aplicación
 │   ├── package.json
 │   ├── vite.config.js
 │   └── tailwind.config.js
-├── backend/                    # Servidor y API REST (en desarrollo)
-├── DICCIONARIO_DE_DATOS_...txt # Diccionario y esquema de base de datos
-├── .gitignore                  # Reglas de exclusión para Git
-├── README.md                   # Documentación general
-└── package.json                # Scripts centralizados de ejecución
+│
+├── backend/                      # Servidor y API REST (Node.js + Express)
+│   ├── prisma/                   # Modelos de base de datos y migraciones
+│   │   └── schema.prisma         # Esquema de 18 entidades (Supabase PostgreSQL)
+│   ├── src/
+│   │   ├── config/               # Variables de entorno y conexión a base de datos
+│   │   ├── middlewares/          # JWT, control de roles (RBAC) y manejo de errores
+│   │   ├── modules/              # Lógica separada por dominio
+│   │   │   ├── auth/             # Autenticación y registro B2B
+│   │   │   ├── caja/             # Turnos, gastos y pagos
+│   │   │   ├── clientes/         # Directorio corporativo y direcciones
+│   │   │   ├── inventario/       # Balance de 500 bidones y auditorías
+│   │   │   ├── logistica/        # Vehículos, rutas y mermas
+│   │   │   ├── pedidos/          # Órdenes de compra e intercambio 1x1
+│   │   │   └── reportes/         # Indicadores y KPIs
+│   │   └── utils/                # Respuestas estándar y helpers
+│
+├── DICCIONARIO_DE_DATOS_STARLIFE.txt  # Especificación técnica relacional (18 tablas)
+├── INTEGRADOR I.docx                  # Documento del proyecto académico / SRS
+└── README.md                          # Documentación del proyecto
 ```
 
 ---
 
-## 🛠️ Tecnologías Utilizadas
-
-- **Frontend:**
-  - [React 18](https://react.dev/)
-  - [Vite](https://vitejs.dev/)
-  - [Tailwind CSS](https://tailwindcss.com/)
-  - [React Router DOM v6](https://reactrouter.com/)
-  - [Lucide React](https://lucide.dev/) (iconos vectoriales)
-  - [Recharts](https://recharts.org/) (gráficos y visualización de datos)
-
----
-
-## 💻 Instalación y Uso Local
+## 🚀 Puesta en Marcha (Desarrollo Local)
 
 ### Prerrequisitos
-- [Node.js](https://nodejs.org/) (versión 18 o superior recomendada)
-- `npm` (incluido con Node.js)
+* [Node.js](https://nodejs.org/) (versión 18 o superior)
+* `npm` (incluido con Node.js)
 
-### Pasos de ejecución
+### 1. Clonar el repositorio
+```bash
+git clone https://github.com/JhanAldairTerriRamirez/StarLife.git
+cd StarLife
+```
 
-1. **Clonar el repositorio:**
-   ```bash
-   git clone https://github.com/TU_USUARIO/TU_REPOSITORIO.git
-   cd StarLife
-   ```
+### 2. Frontend
+```bash
+cd frontend
+npm install
+npm run dev
+```
+La aplicación cliente iniciará en `http://localhost:5173`.
 
-2. **Instalar dependencias del frontend:**
-   ```bash
-   npm run install:frontend
-   # o directamente:
-   cd frontend && npm install
-   ```
-
-3. **Iniciar en modo desarrollo:**
-   - Desde la raíz:
-     ```bash
-     npm run dev
-     ```
-   - O entrando a la carpeta frontend:
-     ```bash
-     cd frontend
-     npm run dev
-     ```
-   La aplicación se abrirá en `http://localhost:5173`.
-
-4. **Compilar para producción:**
-   ```bash
-   npm run build
-   ```
+### 3. Backend (Estructura preparada)
+```bash
+cd backend
+# Listo para la instalación de dependencias y configuración de Supabase
+```
 
 ---
 
-## 📄 Licencia
-
-Este proyecto es de uso privado para StarLife.
+## 📋 Reglas Fundamentales del Negocio
+1. **Balance Invariable de 500 Envases:** El total de envases llenos en planta, vacíos en planta, en custodia de clientes y mermas siempre debe cuadrar con 500 unidades.
+2. **Pedido Mínimo B2B:** El volumen mínimo por despacho mayorista es de 5 bidones de 20L.
+3. **Inmutabilidad de Precios:** Los precios de venta se fijan al emitir la orden para proteger los registros históricos.
+4. **Validación de Pagos Digitales:** Todo voucher de Yape/Plin o transferencia requiere validación formal en caja antes de cerrar la venta.

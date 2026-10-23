@@ -24,7 +24,7 @@ import {
     esPedidoPagado,
     esYapePagado,
     esPedidoResuelto
-} from '../utilidades/mockPedidos';
+} from '../../utils/mockPedidos';
 
 export default function CajaPlanta() {
     // Pedidos cargados desde el almacenamiento central
