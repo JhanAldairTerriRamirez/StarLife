@@ -58,17 +58,14 @@ export default function HistorialPedidos() {
         switch (estado) {
             case 'En Ruta de Reparto':
                 return (
-                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200/80 shadow-2xs">
-                        <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500"></span>
-                        </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"></span>
                         <span>En Ruta</span>
                     </span>
                 );
             case 'Entregado':
                 return (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Entregado</span>
                     </span>
@@ -76,23 +73,23 @@ export default function HistorialPedidos() {
             case 'Pendiente de Validación de Pago':
             case 'Pendiente de Validación':
                 return (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
-                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+                        <Clock className="w-3.5 h-3.5 text-amber-500" />
                         <span>Pago por Verificar</span>
                     </span>
                 );
             case 'Cancelado (Sin Pago Yape)':
                 return (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200/80 shadow-2xs">
-                        <X className="w-3.5 h-3.5 text-rose-600" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-rose-700 border border-slate-200">
+                        <X className="w-3.5 h-3.5 text-rose-500" />
                         <span>Cancelado</span>
                     </span>
                 );
             case 'Pendiente de Verificación':
             default:
                 return (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/80 shadow-2xs">
-                        <Clock className="w-3.5 h-3.5 text-amber-500" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
                         <span>Pendiente</span>
                     </span>
                 );
@@ -103,21 +100,21 @@ export default function HistorialPedidos() {
         if (pedido.metodoPago === 'Yape / Transferencia') {
             if (esYapePagado(pedido)) {
                 return (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                        <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> Cancelado · Op: #{pedido.codigoOperacion || 'S/N'}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                        <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> Pagado · Op: #{pedido.codigoOperacion || 'S/N'}
                     </span>
                 );
             }
             if (pedido.estadoPago === 'Rechazado') {
                 return (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                        <X className="w-3 h-3 text-rose-600 stroke-[2.5]" /> Cancelado (Sin Voucher)
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                        <X className="w-3 h-3 text-rose-500 stroke-[2.5]" /> Cancelado (Sin Voucher)
                     </span>
                 );
             }
             return (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                    <Clock className="w-3 h-3 text-amber-600" /> Pendiente de Validación
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                    <Clock className="w-3 h-3 text-amber-500" /> Pendiente de Validación
                 </span>
             );
         }
@@ -150,29 +147,28 @@ export default function HistorialPedidos() {
 
                 <Link
                     to="/cliente/nuevo-pedido"
-                    className="relative group inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl font-black text-white bg-gradient-to-r from-sky-600 via-cyan-600 to-blue-600 hover:from-sky-500 hover:via-cyan-500 hover:to-blue-500 shadow-md shadow-sky-600/25 hover:shadow-xl hover:shadow-sky-500/35 transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] cursor-pointer text-sm overflow-hidden"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/20 hover:-translate-y-0.5 active:translate-y-0 transition duration-150 text-sm"
                 >
-                    <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 pointer-events-none" />
-                    <PlusCircle className="w-5 h-5 transition-transform duration-300 ease-out group-hover:rotate-90 text-white relative z-10" />
-                    <span className="relative z-10">Nuevo Pedido</span>
+                    <PlusCircle className="w-4 h-4 text-white" />
+                    <span>Nuevo Pedido</span>
                 </Link>
             </div>
 
             {/* Barra de Controles: Filtros y Búsqueda */}
-            <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
                 {/* Chips de Filtro */}
                 <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1 flex items-center gap-1.5">
-                        <Filter className="w-3.5 h-3.5" />
+                        <Filter className="w-3.5 h-3.5 text-sky-600" />
                         Filtrar:
                     </span>
                     {chipsFiltro.map((chip) => (
                         <button
                             key={chip.valor}
                             onClick={() => setFiltroActivo(chip.valor)}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0 ${
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition duration-150 cursor-pointer ${
                                 filtroActivo === chip.valor
-                                    ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white shadow-md shadow-sky-600/25 scale-[1.02]'
+                                    ? 'bg-sky-600 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 border border-slate-200'
                             }`}
                         >
@@ -195,7 +191,7 @@ export default function HistorialPedidos() {
             </div>
 
             {/* Vista Desktop: Tabla */}
-            <div className="hidden md:block bg-white rounded-3xl border border-slate-200/90 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] overflow-hidden">
+            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm text-slate-700">
                         <thead className="bg-slate-50 text-xs uppercase font-semibold tracking-wider text-slate-500 border-b border-slate-200">
@@ -269,9 +265,9 @@ export default function HistorialPedidos() {
                                                 )}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-600 hover:text-white border border-emerald-300 hover:border-transparent shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0 group"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-200 transition duration-150"
                                             >
-                                                <MessageCircle className="w-3.5 h-3.5 text-emerald-700 group-hover:text-white transition-colors duration-200 group-hover:scale-110" />
+                                                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                                                 <span>
                                                     {pedido.metodoPago === 'Yape / Transferencia' && pedido.estadoPago !== 'Cancelado (Pagado)'
                                                         ? 'Enviar Voucher'
@@ -290,14 +286,14 @@ export default function HistorialPedidos() {
             {/* Vista Móvil: Tarjetas individuales (evita scroll horizontal) */}
             <div className="md:hidden space-y-4">
                 {pedidosFiltrados.length === 0 ? (
-                    <div className="bg-white rounded-3xl p-8 text-center text-slate-500 text-sm border border-slate-200 font-normal">
+                    <div className="bg-white rounded-2xl p-6 text-center text-slate-500 text-sm border border-slate-200 font-normal">
                         No se encontraron pedidos con los filtros aplicados.
                     </div>
                 ) : (
                     pedidosFiltrados.map((pedido) => (
                         <div
                             key={pedido.id}
-                            className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] space-y-3 hover:border-sky-400 transition-all duration-200"
+                            className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3"
                         >
                             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                                 <span className="text-base font-bold text-slate-900 font-mono">

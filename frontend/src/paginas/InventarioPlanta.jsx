@@ -475,101 +475,112 @@ export default function InventarioPlanta() {
                 </div>
             )}
 
-            {/* 4 Tarjetas de Métricas Físicas */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {/* 1. Bidones Llenos Listos */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+            {/* Panel de Balance Físico de Flota (Ecuación de Conservación de Masa: Llenos + Vacíos + Custodia + Mermas = Total) */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
                     <div>
+                        <div className="flex items-center gap-2">
+                            <Boxes className="w-5 h-5 text-sky-700" />
+                            <h2 className="text-base sm:text-lg font-black text-slate-900">
+                                Balance Físico de la Flota de Bidones
+                            </h2>
+                        </div>
+                        <p className="text-xs text-slate-500 font-medium mt-0.5">
+                            Ecuación de inventario en tiempo real sobre el parque de envases StarLife.
+                        </p>
+                    </div>
+
+                    <div className="inline-flex items-center gap-2 font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 shadow-2xs self-start sm:self-auto">
+                        <span className="text-slate-400">Total Flota:</span>
+                        <span className="text-sm font-black text-slate-900">{totalEnVivo}</span>
+                        <span className="text-slate-400">/</span>
+                        <span className="text-slate-600">{parqueTotalEmpresa}</span>
+                    </div>
+                </div>
+
+                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {/* 1. Llenos */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Llenos en Planta
+                                1. Llenos en Planta
                             </span>
-                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
-                                <CheckCircle2 className="w-5 h-5" />
+                            <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                                <CheckCircle2 className="w-4 h-4" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-3xl font-black text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                            <div className="text-3xl font-black text-slate-900 tracking-tight">
                                 {stockFisico.llenos}
-                                <span className="text-xs font-bold text-slate-400">bidones</span>
+                                <span className="text-xs font-semibold text-slate-400 ml-1">bidones</span>
                             </div>
+                            <p className="text-xs text-emerald-700 font-medium mt-1">
+                                Aptos para despacho inmediato
+                            </p>
                         </div>
                     </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-emerald-700">Listos para despacho</span>
-                    </div>
-                </div>
 
-                {/* 2. Vacíos para Lavado */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
+                    {/* 2. Vacíos */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Vacíos en Planta
+                                2. Vacíos en Planta
                             </span>
-                            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
-                                <RefreshCw className="w-5 h-5" />
+                            <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                                <RefreshCw className="w-4 h-4" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-3xl font-black text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                            <div className="text-3xl font-black text-slate-900 tracking-tight">
                                 {stockFisico.vacios}
-                                <span className="text-xs font-bold text-slate-400">bidones</span>
+                                <span className="text-xs font-semibold text-slate-400 ml-1">bidones</span>
                             </div>
+                            <p className="text-xs text-amber-700 font-medium mt-1">
+                                En patio para lavado y llenado
+                            </p>
                         </div>
                     </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-amber-700">Para desinfección y llenado</span>
-                    </div>
-                </div>
 
-                {/* 3. Bidones en Custodia de Clientes */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
+                    {/* 3. En Custodia */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                En Clientes (Canjes)
+                                3. En Clientes (Canjes)
                             </span>
-                            <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 text-sky-600 flex items-center justify-center shrink-0">
-                                <Truck className="w-5 h-5" />
+                            <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
+                                <Truck className="w-4 h-4" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-3xl font-black text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                            <div className="text-3xl font-black text-slate-900 tracking-tight">
                                 {stockFisico.enCustodia}
-                                <span className="text-xs font-bold text-slate-400">bidones</span>
+                                <span className="text-xs font-semibold text-slate-400 ml-1">bidones</span>
                             </div>
+                            <p className="text-xs text-sky-700 font-medium mt-1">
+                                En rotación en comercios
+                            </p>
                         </div>
                     </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-sky-700">En rotación comercial</span>
-                    </div>
-                </div>
 
-                {/* 4. Mermas / Rotos */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
+                    {/* 4. Mermas */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Mermas / Rotos
+                                4. Mermas / Rotos
                             </span>
-                            <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
-                                <AlertTriangle className="w-5 h-5" />
+                            <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
+                                <AlertTriangle className="w-4 h-4" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-3xl font-black text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                            <div className="text-3xl font-black text-slate-900 tracking-tight">
                                 {stockFisico.mermas}
-                                <span className="text-xs font-bold text-slate-400">bidones</span>
+                                <span className="text-xs font-semibold text-slate-400 ml-1">bidones</span>
                             </div>
+                            <p className="text-xs text-rose-700 font-medium mt-1">
+                                Bajas acumuladas por fisura
+                            </p>
                         </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-rose-700">Bajas acumuladas</span>
                     </div>
                 </div>
             </div>
@@ -605,12 +616,12 @@ export default function InventarioPlanta() {
                 </span>
             </div>
 
-            {/* SECCIÓN 1: Monitoreo Intuitivo del Camión de Reparto (Con Alto UX) */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-6">
+            {/* SECCIÓN 1: Monitoreo del Camión de Reparto */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-6">
                 {/* Cabecera de la Movilidad */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                     <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-500 via-cyan-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-sky-500/25">
+                        <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
                             <Truck className="w-6 h-6" />
                         </div>
                         <div>
@@ -642,8 +653,8 @@ export default function InventarioPlanta() {
                     </div>
                 </div>
 
-                {/* STEPPER VISUAL INTUITIVO (3 Etapas de la Movilidad) */}
-                <div className="bg-slate-50/80 p-5 rounded-3xl border border-slate-100 space-y-4">
+                {/* STEPPER VISUAL (3 Etapas de la Movilidad) */}
+                <div className="bg-slate-50/80 p-5 rounded-2xl border border-slate-100 space-y-4">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-500">
                         <span className="uppercase tracking-wider">Estado de la Unidad en Tiempo Real</span>
                         <span className="text-[11px] font-normal text-slate-400">
@@ -696,7 +707,7 @@ export default function InventarioPlanta() {
                                 <div
                                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                                         estadoRepartidor === 'en_ruta'
-                                            ? 'bg-sky-600 text-white animate-pulse'
+                                            ? 'bg-sky-700 text-white'
                                             : 'bg-slate-100 text-slate-500'
                                     }`}
                                 >
@@ -790,7 +801,7 @@ export default function InventarioPlanta() {
             </div>
 
             {/* SECCIÓN 2: Historial de Cuadres Diarios de Fin de Turno */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden space-y-4">
                 <div className="p-6 sm:p-7 border-b border-slate-100 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
@@ -941,7 +952,7 @@ export default function InventarioPlanta() {
             {modalEditarParque && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
                     <div 
-                        className="bg-white rounded-3xl p-5 sm:p-7 max-w-lg w-full shadow-2xl border border-slate-200/90 animate-in zoom-in-95 duration-200 space-y-5 max-h-[92vh] overflow-y-auto no-scrollbar"
+                        className="bg-white rounded-2xl p-5 sm:p-7 max-w-lg w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5 max-h-[92vh] overflow-y-auto no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -1102,7 +1113,7 @@ export default function InventarioPlanta() {
             {modalLlenadoRapido && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
                     <div 
-                        className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200/90 animate-in zoom-in-95 duration-200 space-y-5 max-h-[92vh] overflow-y-auto no-scrollbar"
+                        className="bg-white rounded-2xl p-5 sm:p-8 max-w-md w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5 max-h-[92vh] overflow-y-auto no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -1151,7 +1162,7 @@ export default function InventarioPlanta() {
                                 </button>
                                 <button
                                     type="submit"
-                                    className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition cursor-pointer"
+                                    className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition cursor-pointer"
                                 >
                                     Confirmar Llenado
                                 </button>
@@ -1162,11 +1173,11 @@ export default function InventarioPlanta() {
                 document.body
             )}
 
-            {/* MODAL: Cuadre y Conciliación de Turno (Diseño Profesional, Intuitivo y Ergonómico) */}
+            {/* MODAL: Cuadre y Conciliación de Turno */}
             {modalAuditoria && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
                     <div 
-                        className="bg-white rounded-3xl p-4 sm:p-5 max-w-2xl w-full shadow-2xl border border-slate-200/90 animate-in zoom-in-95 duration-200 space-y-3.5 max-h-[92vh] overflow-y-auto overflow-x-hidden no-scrollbar"
+                        className="bg-white rounded-2xl p-4 sm:p-5 max-w-2xl w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-3.5 max-h-[92vh] overflow-y-auto overflow-x-hidden no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
                         {/* Header Ejecutivo del Modal */}
@@ -1215,7 +1226,7 @@ export default function InventarioPlanta() {
                                 <div className="flex items-center gap-2 min-w-0">
                                     {esCoherenteFormulario ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100/90 text-emerald-800 border border-emerald-300 shrink-0">
-                                            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+                                            <span className="w-2 h-2 rounded-full bg-emerald-600" />
                                             Cuadre Conciliado (100%)
                                         </span>
                                     ) : (
@@ -1299,10 +1310,9 @@ export default function InventarioPlanta() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
                                 {/* Tarjeta 1: Llenos en Planta */}
                                 <div className="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 p-3 shadow-2xs hover:shadow-xs transition-all relative overflow-hidden space-y-2 min-w-0">
-                                    <div className="w-1 absolute left-0 top-0 bottom-0 bg-emerald-500" />
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <div className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                                            <div className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                             </div>
                                             <div className="min-w-0">
@@ -1351,10 +1361,9 @@ export default function InventarioPlanta() {
 
                                 {/* Tarjeta 2: Vacíos en Planta */}
                                 <div className="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 p-3 shadow-2xs hover:shadow-xs transition-all relative overflow-hidden space-y-2 min-w-0">
-                                    <div className="w-1 absolute left-0 top-0 bottom-0 bg-amber-400" />
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <div className="w-6 h-6 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                                            <div className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                                                 <RefreshCw className="w-3.5 h-3.5" />
                                             </div>
                                             <div className="min-w-0">
@@ -1403,10 +1412,9 @@ export default function InventarioPlanta() {
 
                                 {/* Tarjeta 3: En Clientes (Canjes) */}
                                 <div className="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 p-3 shadow-2xs hover:shadow-xs transition-all relative overflow-hidden space-y-2 min-w-0">
-                                    <div className="w-1 absolute left-0 top-0 bottom-0 bg-sky-500" />
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <div className="w-6 h-6 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+                                            <div className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                                                 <Truck className="w-3.5 h-3.5" />
                                             </div>
                                             <div className="min-w-0">
@@ -1455,10 +1463,9 @@ export default function InventarioPlanta() {
 
                                 {/* Tarjeta 4: Mermas / Rotos */}
                                 <div className="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 p-3 shadow-2xs hover:shadow-xs transition-all relative overflow-hidden space-y-2 min-w-0">
-                                    <div className="w-1 absolute left-0 top-0 bottom-0 bg-rose-500" />
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <div className="w-6 h-6 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
+                                            <div className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                                                 <AlertTriangle className="w-3.5 h-3.5" />
                                             </div>
                                             <div className="min-w-0">
@@ -1564,10 +1571,10 @@ export default function InventarioPlanta() {
                                 </button>
                                 <button
                                     type="submit"
-                                    className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-md flex items-center gap-2 cursor-pointer ${
+                                    className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-xs flex items-center gap-2 cursor-pointer ${
                                         esCoherenteFormulario
-                                            ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20 active:scale-98'
-                                            : 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20 active:scale-98'
+                                            ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-98'
+                                            : 'bg-amber-600 hover:bg-amber-700 active:scale-98'
                                     }`}
                                 >
                                     {esCoherenteFormulario ? (
@@ -1592,7 +1599,7 @@ export default function InventarioPlanta() {
             {auditoriaDetalle && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
                     <div 
-                        className="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200/90 animate-in zoom-in-95 duration-200 space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar"
+                        className="bg-white rounded-2xl p-5 sm:p-7 max-w-md w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">

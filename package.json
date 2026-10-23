@@ -16,5 +16,8 @@
     "dashboard"
   ],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "playwright": "^1.64.0"
+  }
 }

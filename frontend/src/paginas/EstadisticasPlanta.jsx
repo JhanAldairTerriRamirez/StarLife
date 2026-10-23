@@ -495,7 +495,7 @@ export default function EstadisticasPlanta() {
             const data = payload[0]?.payload;
             const titulo = data?.rangoFecha ? `${label} (${data.rangoFecha})` : label;
             return (
-                <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/90 shadow-lg text-xs space-y-1.5 min-w-[170px]">
+                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-md text-xs space-y-1.5 min-w-[170px]">
                     <p className="font-bold text-slate-800 pb-1 border-b border-slate-100">{titulo}</p>
                     <div className="flex items-center justify-between gap-3">
                         <span className="flex items-center gap-1.5 text-slate-500 font-medium">
@@ -522,7 +522,7 @@ export default function EstadisticasPlanta() {
             const data = payload[0]?.payload;
             const titulo = data?.rangoFecha ? `${label} (${data.rangoFecha})` : label;
             return (
-                <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/90 shadow-lg text-xs space-y-1.5 min-w-[170px]">
+                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-md text-xs space-y-1.5 min-w-[170px]">
                     <p className="font-bold text-slate-800 pb-1 border-b border-slate-100">{titulo}</p>
                     <div className="flex items-center justify-between gap-3">
                         <span className="flex items-center gap-1.5 text-slate-500 font-medium">
@@ -549,7 +549,7 @@ export default function EstadisticasPlanta() {
             const data = payload[0]?.payload;
             const titulo = data?.rangoFecha ? `${label} (${data.rangoFecha})` : label;
             return (
-                <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/90 shadow-lg text-xs space-y-1.5 min-w-[190px]">
+                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-md text-xs space-y-1.5 min-w-[190px]">
                     <p className="font-bold text-slate-800 pb-1 border-b border-slate-100">{titulo}</p>
                     <div className="flex items-center justify-between gap-3">
                         <span className="flex items-center gap-1.5 text-slate-500 font-medium">
@@ -575,7 +575,7 @@ export default function EstadisticasPlanta() {
             const titulo = datos?.rangoFecha ? `${label} (${datos.rangoFecha})` : label;
             const margen = datos?.ingresos > 0 ? ((datos.ganancia / datos.ingresos) * 100).toFixed(1) : '0';
             return (
-                <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/90 shadow-lg text-xs space-y-2 min-w-[200px]">
+                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-md text-xs space-y-2 min-w-[200px]">
                     <p className="font-bold text-slate-800 pb-1 border-b border-slate-100 flex items-center justify-between">
                         <span>{titulo}</span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -614,7 +614,7 @@ export default function EstadisticasPlanta() {
             const data = payload[0]?.payload;
             const titulo = data?.diaSemana || (data?.rangoFecha ? `${label} (${data.rangoFecha})` : label);
             return (
-                <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/90 shadow-lg text-xs space-y-1.5 min-w-[185px]">
+                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-md text-xs space-y-1.5 min-w-[185px]">
                     <p className="font-bold text-slate-800 pb-1 border-b border-slate-100">{titulo}</p>
                     <div className="flex items-center justify-between gap-3">
                         <span className="flex items-center gap-1.5 text-slate-500 font-medium">
@@ -722,157 +722,145 @@ export default function EstadisticasPlanta() {
                 </div>
             )}
 
-            {/* 6 Tarjetas Principales: Finanzas y Rentabilidad + Ventas y Comercial */}
+            {/* Resumen Ejecutivo: 6 Tarjetas de Métricas de la Planta */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {/* 1. Dinero que ha entrado */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                {/* 1. Dinero Cobrado */}
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between">
                     <div>
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Dinero que ha entrado
+                                Dinero Cobrado (Ventas)
                             </span>
-                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
                                 <DollarSign className="w-5 h-5" />
                             </div>
                         </div>
                         <div className="mt-3">
-                            <div className="text-3xl font-black text-emerald-600 tracking-tight flex items-baseline gap-1">
+                            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                                 S/ {resumen.ingresos.toLocaleString('es-PE', { minimumFractionDigits: 2 })}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70">
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                            +{variacionIngresos}%
-                        </span>
-                        <span className="text-slate-400 font-medium">vs período anterior</span>
-                    </div>
-                </div>
-
-                {/* 2. Gastos del negocio */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Gastos del negocio
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-500 flex items-center justify-center shrink-0">
-                                <Wallet className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-rose-600 tracking-tight flex items-baseline gap-1">
-                                S/ {totalGastosMes.toLocaleString('es-PE', { minimumFractionDigits: 2 })}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1 font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/70">
-                            <ArrowDownRight className="w-3.5 h-3.5" />
-                            {gastos.length} gastos
-                        </span>
-                        <span className="text-slate-400 font-medium">luz, gasolina, sueldos, insumos</span>
-                    </div>
-                </div>
-
-                {/* 3. Ganancia limpia (neta) */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Ganancia limpia (neta)
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 text-sky-600 flex items-center justify-center shrink-0">
-                                <Receipt className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-sky-700 tracking-tight flex items-baseline gap-1">
-                                S/ {gananciaNeta.toLocaleString('es-PE', { minimumFractionDigits: 2 })}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1 font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200/70">
-                            <Percent className="w-3.5 h-3.5" />
-                            {margenGanancia}% margen
-                        </span>
-                        <span className="text-slate-400 font-medium">dinero libre para la empresa</span>
-                    </div>
-                </div>
-
-                {/* 4. Bidones vendidos */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Bidones vendidos
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 text-sky-600 flex items-center justify-center shrink-0">
-                                <Droplets className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-slate-900 tracking-tight flex items-baseline gap-1.5">
-                                {resumen.bidones.toLocaleString('es-PE')}
-                                <span className="text-xs font-bold text-slate-400">bidones</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1 font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200/70">
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                            +{variacionBidones}%
-                        </span>
-                        <span className="text-slate-400 font-medium">más que antes</span>
-                    </div>
-                </div>
-
-                {/* 5. Cobro promedio por pedido */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Cobro promedio por pedido
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center shrink-0">
-                                <Users className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-purple-700 tracking-tight flex items-baseline gap-1">
-                                S/ {resumen.ticketPromedio.toFixed(2)}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-purple-700">Lo que paga cada cliente en promedio</span>
-                    </div>
-                </div>
-
-                {/* 6. Bidones que regresaron */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Bidones que regresaron
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
-                                <RefreshCw className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-slate-900 tracking-tight flex items-baseline gap-1.5">
-                                {resumen.tasaRetorno}%
-                                <span className="text-xs font-bold text-slate-400">devueltos</span>
                             </div>
                         </div>
                     </div>
                     <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-emerald-700">Bidones dados de baja o rotos: {resumen.mermas}</span>
+                        <span className="text-xs font-medium text-slate-600">+{variacionIngresos}% vs período anterior</span>
+                    </div>
+                </div>
+
+                {/* 2. Gastos Totales */}
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                Gastos Operativos
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                                <Receipt className="w-5 h-5" />
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                                S/ {totalGastosMes.toLocaleString('es-PE', { minimumFractionDigits: 2 })}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                        <span className="text-xs font-medium text-slate-600">{gastos.length} registros contables</span>
+                    </div>
+                </div>
+
+                {/* 3. Margen Neto */}
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                Margen Neto Libre
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                                <TrendingUp className="w-5 h-5" />
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                                S/ {gananciaNeta.toLocaleString('es-PE', { minimumFractionDigits: 2 })}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span className="text-xs font-medium text-slate-600">{margenGanancia}% margen operativo libre</span>
+                    </div>
+                </div>
+
+                {/* 4. Bidones Despachados */}
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                Bidones 20L Despachados
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                                <Droplets className="w-5 h-5" />
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                                {resumen.bidones.toLocaleString('es-PE')}{' '}
+                                <span className="text-sm font-semibold text-slate-500">unid.</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span>
+                        <span className="text-xs font-medium text-slate-600">+{variacionBidones}% de rotación</span>
+                    </div>
+                </div>
+
+                {/* 5. Ticket Promedio */}
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                Ticket Promedio
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                                <Wallet className="w-5 h-5" />
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                                S/ {resumen.ticketPromedio.toFixed(2)}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                        <span className="text-xs font-medium text-slate-600">Por compra B2B</span>
+                    </div>
+                </div>
+
+                {/* 6. Retorno de Envases */}
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                Retorno de Envases
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                                <RefreshCw className="w-5 h-5" />
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                                {resumen.tasaRetorno}%{' '}
+                                <span className="text-sm font-semibold text-slate-500">retornados</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                        <span className="text-xs font-medium text-slate-600">Mermas: {resumen.mermas} envases dados de baja</span>
                     </div>
                 </div>
             </div>
@@ -883,7 +871,7 @@ export default function EstadisticasPlanta() {
             ======================================================== */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* GRÁFICA A: Dinero que ha entrado (Ventas en Soles) */}
-                <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
                     <div>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                             <div>
@@ -956,7 +944,7 @@ export default function EstadisticasPlanta() {
                 </div>
 
                 {/* GRÁFICA B: Bidones vendidos y movidos */}
-                <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
                     <div>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                             <div>
@@ -1035,7 +1023,7 @@ export default function EstadisticasPlanta() {
             ======================================================== */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* GRÁFICA C: Gastos del negocio en el tiempo (NUEVA) */}
-                <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
                     <div>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                             <div>
@@ -1111,7 +1099,7 @@ export default function EstadisticasPlanta() {
                 </div>
 
                 {/* GRÁFICA D: Comparativa de Rentabilidad (Entró vs Gastó vs Quedó) */}
-                <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
                     <div>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                             <div>
@@ -1336,7 +1324,7 @@ export default function EstadisticasPlanta() {
                 BLOQUE 3: ¿CUÁNDO SE VENDE MÁS? (DEMANDA Y REPARTOS)
                 (Con su propio selector: Día, Semana, Mes, Año y switch Bidones/Dinero)
             ======================================================== */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-col justify-between space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                     <div>
                         <div className="flex items-center gap-2">
@@ -1468,7 +1456,7 @@ export default function EstadisticasPlanta() {
             {/* ========================================================
                 BLOQUE 4: GESTIÓN Y REGISTRO DE GASTOS DE LA EMPRESA
             ======================================================== */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="p-6 sm:p-7 border-b border-slate-100">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-2.5">
@@ -1704,7 +1692,7 @@ export default function EstadisticasPlanta() {
             ======================================================== */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Los 5 clientes que más compran */}
-                <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                     <div className="p-6 sm:p-7 border-b border-slate-100 flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
                             <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
@@ -1761,7 +1749,7 @@ export default function EstadisticasPlanta() {
                 </div>
 
                 {/* Clientes que llevan días sin pedir */}
-                <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs flex flex-col justify-between">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs flex flex-col justify-between">
                     <div className="space-y-4">
                         <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
                             <div className="flex items-center gap-2">

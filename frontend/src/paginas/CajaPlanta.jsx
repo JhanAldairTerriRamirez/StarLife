@@ -224,80 +224,74 @@ export default function CajaPlanta() {
                     </p>
                 </div>
 
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-50 border border-sky-200/90 text-sky-800 text-xs font-bold shadow-2xs shrink-0 self-start sm:self-auto">
-                    <Calendar className="w-3.5 h-3.5 text-sky-600" />
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium shrink-0 self-start sm:self-auto">
+                    <Calendar className="w-3.5 h-3.5 text-slate-500" />
                     <span>Cierre de Caja del Día</span>
                 </div>
             </div>
 
-            {/* 3 Tarjetas de Resumen Financiero */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {/* Total Cobrado */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            {/* Resumen Financiero y Contable */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                {/* Total Consolidado Cobrado */}
+                <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between">
                     <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Total Cobrado del Día
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                    Total Cobrado del Día
+                                </span>
+                                <span className="text-xs text-slate-400">Ingresos consolidados (Efectivo verificado + Yape)</span>
+                            </div>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
                                 <DollarSign className="w-5 h-5" />
                             </div>
                         </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-emerald-600 tracking-tight flex items-baseline gap-1">
+                        <div className="mt-4 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+                            <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
                                 S/ {totalCobrado.toFixed(2)}
                             </div>
+                            <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                Total verificado en sistema
+                            </span>
                         </div>
                     </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 shadow-[0_0_6px_rgba(16,185,129,0.4)]"></span>
-                        <span className="text-xs font-medium text-emerald-700">Suma verificada de efectivo y Yape</span>
+                    <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-2 gap-4 text-xs">
+                        <div>
+                            <span className="text-slate-500 block">Yape / Transferencias:</span>
+                            <span className="font-bold text-slate-900 text-sm">S/ {yapeVerificado.toFixed(2)}</span>
+                        </div>
+                        <div>
+                            <span className="text-slate-500 block">Efectivo en Gaveta:</span>
+                            <span className="font-bold text-slate-900 text-sm">
+                                S/ {choferes[0]?.estado === 'Liquidado en Caja' ? choferes[0].efectivoPendiente.toFixed(2) : '0.00'}
+                            </span>
+                        </div>
                     </div>
                 </div>
 
-                {/* Efectivo en Ruta */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+                {/* Efectivo en Tránsito (Ruta) */}
+                <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between">
                     <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Efectivo en Ruta · Choferes
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                    En Ruta · Choferes
+                                </span>
+                                <span className="text-xs text-slate-400">Pendiente de liquidación física</span>
+                            </div>
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
                                 <Truck className="w-5 h-5" />
                             </div>
                         </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-amber-700 tracking-tight flex items-baseline gap-1">
+                        <div className="mt-4">
+                            <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
                                 S/ {efectivoRuta.toFixed(2)}
                             </div>
                         </div>
                     </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-amber-700">Pendiente de liquidación en caja</span>
-                    </div>
-                </div>
-
-                {/* Yape / Transferencias Verificadas */}
-                <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between hover:shadow-md transition">
-                    <div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Yape y Transferencias
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center shrink-0">
-                                <WalletCards className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <div className="text-3xl font-black text-purple-700 tracking-tight flex items-baseline gap-1">
-                                S/ {yapeVerificado.toFixed(2)}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0"></span>
-                        <span className="text-xs font-medium text-purple-700">Ingreso digital validado en cuenta</span>
+                    <div className="mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500">
+                        <span>Custodiado en unidad <strong className="text-slate-900">H2B-814</strong> hasta retorno a planta.</span>
                     </div>
                 </div>
             </div>
@@ -350,7 +344,7 @@ export default function CajaPlanta() {
             )}
 
             {/* Sección Principal de Cobranzas y Validación */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden space-y-4">
                 {/* Header de la Tabla con Pestañas y Búsqueda */}
                 <div className="p-6 sm:p-7 border-b border-slate-100 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -360,7 +354,7 @@ export default function CajaPlanta() {
                                     Control de Cobranzas y Validación de Pagos
                                 </h3>
                                 {yapePendientes.length > 0 && (
-                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-900 text-white">
                                         {yapePendientes.length} por validar
                                     </span>
                                 )}
@@ -397,7 +391,7 @@ export default function CajaPlanta() {
                             onClick={() => setFiltroTab('pendientes')}
                             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                                 filtroTab === 'pendientes'
-                                    ? 'bg-amber-500 text-white shadow-xs'
+                                    ? 'bg-slate-900 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
@@ -405,7 +399,7 @@ export default function CajaPlanta() {
                             <span>Yape por Validar</span>
                             {yapePendientes.length > 0 && (
                                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                                    filtroTab === 'pendientes' ? 'bg-white text-amber-700' : 'bg-amber-200 text-amber-900'
+                                    filtroTab === 'pendientes' ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700'
                                 }`}>
                                     {yapePendientes.length}
                                 </span>
@@ -416,7 +410,7 @@ export default function CajaPlanta() {
                             onClick={() => setFiltroTab('yape')}
                             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                                 filtroTab === 'yape'
-                                    ? 'bg-purple-600 text-white shadow-xs'
+                                    ? 'bg-slate-900 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
@@ -428,7 +422,7 @@ export default function CajaPlanta() {
                             onClick={() => setFiltroTab('efectivo')}
                             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                                 filtroTab === 'efectivo'
-                                    ? 'bg-slate-800 text-white shadow-xs'
+                                    ? 'bg-slate-900 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
@@ -440,7 +434,7 @@ export default function CajaPlanta() {
                             onClick={() => setFiltroTab('todos')}
                             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                                 filtroTab === 'todos'
-                                    ? 'bg-sky-600 text-white shadow-xs'
+                                    ? 'bg-slate-900 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
@@ -516,13 +510,7 @@ export default function CajaPlanta() {
                                             {/* Monto Total */}
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className={`font-black text-base ${
-                                                    yaCancelado
-                                                        ? 'text-emerald-600'
-                                                        : esRechazado
-                                                            ? 'text-slate-400 line-through'
-                                                            : esYape
-                                                                ? 'text-purple-700'
-                                                                : 'text-emerald-600'
+                                                    esRechazado ? 'text-slate-400 line-through' : 'text-slate-900'
                                                 }`}>
                                                     S/ {montoFinal.toFixed(2)}
                                                 </div>
@@ -536,12 +524,12 @@ export default function CajaPlanta() {
                                                 <div className="flex items-center justify-end gap-2">
                                                     {esYape ? (
                                                         esRechazado ? (
-                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-rose-700 border border-slate-200">
                                                                 <X className="w-3.5 h-3.5 text-rose-600 stroke-[2.5]" />
-                                                                <span>Cancelado (Sin pago)</span>
+                                                                <span>Cancelado</span>
                                                             </span>
                                                         ) : yaCancelado ? (
-                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">
                                                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 stroke-[2.5]" />
                                                                 <span>Pagado · #{pedido.codigoOperacion || 'S/N'}</span>
                                                             </span>
@@ -551,10 +539,10 @@ export default function CajaPlanta() {
                                                                     setPedidoParaValidar(pedido);
                                                                     setCodigoModal(pedido.codigoOperacion || '');
                                                                 }}
-                                                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 shadow-2xs hover:shadow-xs transition cursor-pointer"
+                                                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-sky-600 transition cursor-pointer shadow-xs"
                                                                 title="Hacer clic para validar o cancelar por falta de captura"
                                                             >
-                                                                <Clock className="w-3.5 h-3.5 text-amber-700 animate-pulse" />
+                                                                <CheckCircle2 className="w-3.5 h-3.5 text-white" />
                                                                 <span>Validar Yape</span>
                                                             </button>
                                                         )
@@ -591,7 +579,7 @@ export default function CajaPlanta() {
             </div>
 
             {/* Sección: Liquidación de Reparto y Arqueo de Turno */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="p-6 sm:p-7 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                         <h3 className="text-lg font-black text-slate-900">
@@ -601,9 +589,8 @@ export default function CajaPlanta() {
                             Recepción del dinero en efectivo de la unidad de entrega y balance global de caja.
                         </p>
                     </div>
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold self-start sm:self-auto">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>Flujo de Caja StarLife</span>
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium self-start sm:self-auto">
+                        <span>Turno Operativo StarLife</span>
                     </div>
                 </div>
 
@@ -774,7 +761,7 @@ export default function CajaPlanta() {
             {/* Modal: Detalle Completo del Pedido para el Empleado de Caja (con createPortal a document.body) */}
             {typeof document !== 'undefined' && pedidoSeleccionado && createPortal(
                 <div className="fixed inset-0 z-[99999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                    <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-6">
+                    <div className="bg-white rounded-2xl p-6 sm:p-8 max-w-lg w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-6">
                         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                             <div>
                                 <div className="flex items-center gap-2">
@@ -928,11 +915,11 @@ export default function CajaPlanta() {
             {/* Modal Interactivo: Validar Operación Yape o Cancelar Pedido (con createPortal a document.body) */}
             {typeof document !== 'undefined' && pedidoParaValidar && createPortal(
                 <div className="fixed inset-0 z-[99999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-                    <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5">
+                    <div className="bg-white rounded-2xl p-6 sm:p-7 max-w-md w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5">
                         {/* Header del Modal */}
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-2.5">
-                                <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                                <div className="w-10 h-10 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                                     <Smartphone className="w-5 h-5" />
                                 </div>
                                 <div>
@@ -953,23 +940,23 @@ export default function CajaPlanta() {
                         </div>
 
                         {/* Tarjeta Resumen */}
-                        <div className="bg-purple-50/60 border border-purple-100 rounded-2xl p-4 flex items-center justify-between">
+                        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
                             <div>
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
                                     Cliente / Negocio
                                 </span>
                                 <span className="font-bold text-slate-900 text-sm block">
                                     {pedidoParaValidar.negocio || 'Bodega San Martín'}
                                 </span>
-                                <span className="text-xs text-slate-600">
+                                <span className="text-xs text-slate-500">
                                     {pedidoParaValidar.cantidad} {pedidoParaValidar.cantidad === 1 ? 'Bidón 20L' : 'Bidones 20L'}
                                 </span>
                             </div>
                             <div className="text-right">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
                                     Total Yape
                                 </span>
-                                <span className="text-2xl font-black text-purple-700">
+                                <span className="text-2xl font-black text-slate-900">
                                     S/ {(pedidoParaValidar.total || 0).toFixed(2)}
                                 </span>
                             </div>
@@ -985,7 +972,7 @@ export default function CajaPlanta() {
                                 placeholder="Ej. 849201"
                                 value={codigoModal}
                                 onChange={(e) => setCodigoModal(e.target.value)}
-                                className="w-full px-3.5 py-2.5 rounded-xl border border-purple-300 bg-white font-mono text-base font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-base font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                 autoFocus
                             />
                             <p className="text-[11px] text-slate-500">

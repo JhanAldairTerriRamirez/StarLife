@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
     Droplets,
     Plus,
@@ -33,6 +33,7 @@ import { guardarNuevoPedido } from '../utilidades/mockPedidos';
 
 export default function FormularioPedido() {
     const navigate = useNavigate();
+    const location = useLocation();
 
     // Estado del usuario / negocio
     const [usuario, setUsuario] = useState({
@@ -49,7 +50,10 @@ export default function FormularioPedido() {
     const [editandoDireccion, setEditandoDireccion] = useState(false);
 
     // Cantidades y envases
-    const [cantidadBidones, setCantidadBidones] = useState(5); // Mínimo 5
+    const cantidadInicial = location.state?.cantidad && Number(location.state.cantidad) >= 5
+        ? Number(location.state.cantidad)
+        : 5;
+    const [cantidadBidones, setCantidadBidones] = useState(cantidadInicial);
     const [advertenciaMinimo, setAdvertenciaMinimo] = useState(false);
     const [tieneEnvasesCanje, setTieneEnvasesCanje] = useState(true); // true: tiene vacíos, false: compra nuevos
     const [envasesNuevosComprar, setEnvasesNuevosComprar] = useState(0);
@@ -336,8 +340,8 @@ export default function FormularioPedido() {
                     </p>
                 </div>
 
-                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold self-start sm:self-auto shadow-2xs">
-                    <Truck className="w-4 h-4 text-emerald-600" />
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium self-start sm:self-auto">
+                    <Truck className="w-4 h-4 text-slate-500" />
                     <span>Envío gratis a tu local</span>
                 </div>
             </div>
@@ -347,10 +351,10 @@ export default function FormularioPedido() {
                 <div className="lg:col-span-2 space-y-6">
 
                     {/* PASO 1: Cantidad de Bidones */}
-                    <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-sm space-y-5">
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-5">
                         <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center font-bold text-base shadow-2xs">
+                                <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-800 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60">
                                     1
                                 </div>
                                 <div>
@@ -450,19 +454,19 @@ export default function FormularioPedido() {
 
                         {/* Aviso si se intenta pedir menos de 5 */}
                         {advertenciaMinimo && (
-                            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-medium flex items-center gap-2.5 animate-in fade-in">
-                                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium flex items-center gap-2.5 animate-in fade-in">
+                                <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
                                 <span>
-                                    Para llevarte el agua sin costo de envío, el pedido mínimo es de <strong className="font-semibold text-amber-950">5 bidones</strong>.
+                                    Para llevarte el agua sin costo de envío, el pedido mínimo es de <strong className="font-semibold text-slate-900">5 bidones</strong>.
                                 </span>
                             </div>
                         )}
                     </div>
 
                     {/* PASO 2: Envases (¿Tienes vacíos o vas a comprar?) */}
-                    <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-sm space-y-4">
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
                         <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                            <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center font-bold text-base shadow-2xs">
+                            <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-800 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60">
                                 2
                             </div>
                             <div>
@@ -562,7 +566,7 @@ export default function FormularioPedido() {
 
                         {/* Despliegue de cuántos envases nuevos comprar si eligió la opción 2 */}
                         {!tieneEnvasesCanje && (
-                            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-200 animate-in fade-in space-y-3">
+                            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 animate-in fade-in space-y-3">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
                                         <span className="text-xs sm:text-sm font-bold text-slate-900 block">
@@ -607,9 +611,9 @@ export default function FormularioPedido() {
                     </div>
 
                     {/* PASO 3: Dónde y cuándo te lo llevamos */}
-                    <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-sm space-y-6">
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-6">
                         <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                            <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center font-bold text-base shadow-2xs">
+                            <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-800 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60">
                                 3
                             </div>
                             <div>
@@ -1056,7 +1060,7 @@ export default function FormularioPedido() {
 
                             {/* Campos para datos del encargado */}
                             {recibeEnLocal === 'encargado' && (
-                                <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-3 animate-in fade-in">
+                                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 animate-in fade-in">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1090,8 +1094,8 @@ export default function FormularioPedido() {
                         </div>
 
                         {/* 3.6: Aviso Transparente sobre la Organización de Rutas */}
-                        <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-200 text-slate-700 text-xs flex items-start gap-2.5">
-                            <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-xs flex items-start gap-2.5">
+                            <Info className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                             <div className="leading-relaxed font-normal">
                                 <strong className="font-semibold text-slate-900">Gestión de ruta por planta:</strong> Los camiones se desplazan por zonas para atender a todos los comercios sin retrasos. La planta programa el horario dentro del rango en que tu local esté abierto. Te confirmaremos por WhatsApp la hora aproximada antes de salir.
                             </div>
@@ -1099,9 +1103,9 @@ export default function FormularioPedido() {
                     </div>
 
                     {/* PASO 4: Método de Pago */}
-                    <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-sm space-y-4">
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
                         <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                            <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center font-bold text-base shadow-2xs">
+                            <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-800 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60">
                                 4
                             </div>
                             <div>
@@ -1324,14 +1328,8 @@ export default function FormularioPedido() {
 
                 {/* Columna Lateral Derecha: Resumen del Pedido (Sticky Cart) */}
                 <div className="lg:col-span-1 sticky top-6 self-start space-y-4">
-                    <div className="relative overflow-hidden bg-white rounded-3xl p-6 border border-slate-200/90 shadow-[0_8px_30px_-6px_rgba(15,23,42,0.08)] space-y-5">
-                        {/* Acento superior de agua pura */}
-                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 via-cyan-400 to-blue-600" />
-
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-5">
                         <div className="border-b border-slate-100 pb-3">
-                            <span className="text-xs uppercase font-bold tracking-wider text-sky-600">
-                                Cuenta Clara
-                            </span>
                             <h3 className="text-lg font-bold text-slate-900 tracking-tight">
                                 Resumen del Pedido
                             </h3>
@@ -1423,29 +1421,28 @@ export default function FormularioPedido() {
                             </div>
                         </div>
 
-                        {/* Botón de Confirmación con Animación Suave */}
+                        {/* Botón de Confirmación */}
                         <button
                             type="submit"
                             disabled={procesando}
-                            className="relative group w-full py-4 px-6 rounded-2xl font-black text-white text-base bg-gradient-to-r from-sky-600 via-cyan-600 to-blue-600 hover:from-sky-500 hover:via-cyan-500 hover:to-blue-500 shadow-lg shadow-sky-600/25 hover:shadow-xl hover:shadow-sky-500/35 transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2 cursor-pointer overflow-hidden"
+                            className="w-full py-3.5 px-6 rounded-xl font-bold text-white text-base bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition duration-150 disabled:opacity-70 flex items-center justify-center gap-2 cursor-pointer"
                         >
-                            <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 pointer-events-none" />
                             {procesando ? (
                                 <>
-                                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin relative z-10" />
-                                    <span className="relative z-10">Enviando tu pedido...</span>
+                                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                    <span>Enviando tu pedido...</span>
                                 </>
                             ) : (
                                 <>
-                                    <span className="relative z-10">Confirmar Pedido</span>
-                                    <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1 relative z-10" />
+                                    <span>Confirmar Pedido</span>
+                                    <ArrowRight className="w-5 h-5" />
                                 </>
                             )}
                         </button>
 
                         <div className="pt-1 text-center">
                             <span className="text-xs text-slate-500 font-normal">
-                                🚚 Coordinación directa por WhatsApp con el equipo de ruta.
+                                Coordinación directa por WhatsApp con el equipo de ruta en Chimbote.
                             </span>
                         </div>
                     </div>
@@ -1461,7 +1458,7 @@ export default function FormularioPedido() {
                         </div>
 
                         <div>
-                            <span className="inline-block text-xs uppercase font-extrabold tracking-wider text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 mb-2">
+                            <span className="inline-block text-xs uppercase font-extrabold tracking-wider text-slate-700 bg-slate-100 px-3 py-1 rounded-full border border-slate-200 mb-2">
                                 Pedido Registrado: {pedidoConfirmado.codigo}
                             </span>
 

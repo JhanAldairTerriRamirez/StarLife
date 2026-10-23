@@ -174,8 +174,7 @@ export default function LayoutPlanta() {
                                     Star<span className="text-sky-600">Life</span>
                                 </span>
                                 <div className="flex items-center mt-0.5">
-                                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/90 text-[10px] font-black tracking-wider uppercase shadow-2xs">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                                    <span className="text-[10px] font-bold text-slate-500 tracking-wider uppercase">
                                         Operaciones Planta
                                     </span>
                                 </div>
@@ -195,13 +194,13 @@ export default function LayoutPlanta() {
                                 aria-label={menuFijado ? 'Desfijar menú' : 'Fijar menú'}
                                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs ${
                                     menuFijado
-                                        ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300'
+                                        ? 'bg-slate-900 text-white border border-slate-900'
                                         : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200'
                                 }`}
                             >
                                 <Pin
                                     className={`w-3.5 h-3.5 transition-transform ${
-                                        menuFijado ? 'fill-emerald-600 text-emerald-600 -rotate-45' : 'text-slate-500'
+                                        menuFijado ? 'fill-white text-white -rotate-45' : 'text-slate-500'
                                     }`}
                                 />
                                 <span className="text-[10px] uppercase font-black tracking-wider">
@@ -234,7 +233,7 @@ export default function LayoutPlanta() {
                                     }}
                                     className={`w-full group flex items-center gap-3.5 px-2.5 py-2 rounded-2xl transition-colors duration-150 outline-none cursor-pointer h-[54px] ${
                                         isActive
-                                            ? 'bg-sky-50 text-sky-900 border border-sky-300/90 shadow-2xs font-bold'
+                                            ? 'bg-slate-900 text-white shadow-xs font-bold'
                                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 border border-transparent font-medium'
                                     }`}
                                 >
@@ -243,8 +242,8 @@ export default function LayoutPlanta() {
                                         <div
                                             className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 ${
                                                 isActive
-                                                    ? 'bg-sky-600 text-white shadow-xs'
-                                                    : 'bg-slate-100 text-slate-600 group-hover:bg-sky-50 group-hover:text-sky-700'
+                                                    ? 'bg-slate-800 text-white shadow-xs'
+                                                    : 'bg-slate-100 text-slate-600 group-hover:bg-slate-200 group-hover:text-slate-900'
                                             }`}
                                         >
                                             <Icon className="w-5 h-5 shrink-0" />
@@ -252,7 +251,7 @@ export default function LayoutPlanta() {
 
                                         {/* Micro-badge de alerta en modo colapsado */}
                                         {!estaExpandido && enlace.badgeCount > 0 && (
-                                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-xs animate-bounce">
+                                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-xs">
                                                 {enlace.badgeCount}
                                             </span>
                                         )}
@@ -267,16 +266,18 @@ export default function LayoutPlanta() {
                                         }`}
                                     >
                                         <div className="flex items-center justify-between gap-1">
-                                            <p className="text-sm font-bold text-slate-900 truncate leading-tight">
+                                            <p className={`text-sm truncate leading-tight ${isActive ? 'text-white font-bold' : 'text-slate-900 font-bold'}`}>
                                                 {enlace.label}
                                             </p>
                                             {enlace.badge && (
-                                                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
+                                                    isActive ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700'
+                                                }`}>
                                                     {enlace.badgeCount}
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-xs text-slate-500 font-normal truncate mt-0.5">
+                                        <p className={`text-xs truncate mt-0.5 ${isActive ? 'text-slate-300 font-normal' : 'text-slate-500 font-normal'}`}>
                                             {enlace.description}
                                         </p>
                                     </div>
@@ -290,9 +291,9 @@ export default function LayoutPlanta() {
                 <div className="p-3.5 border-t border-slate-100/90 space-y-2 shrink-0 overflow-hidden">
                     {/* Tarjeta del Empleado de Planta */}
                     <div className="flex items-center gap-3 p-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 overflow-hidden">
-                        <div className="relative w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center shrink-0 border border-emerald-200">
-                            <Building2 className="w-5 h-5 text-emerald-700" />
-                            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white ring-1 ring-emerald-400/40" />
+                        <div className="relative w-10 h-10 rounded-xl bg-slate-100 text-slate-700 font-bold flex items-center justify-center shrink-0 border border-slate-200">
+                            <Building2 className="w-5 h-5 text-slate-700" />
+                            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
                         </div>
 
                         {/* Datos del empleado */}
@@ -353,7 +354,7 @@ export default function LayoutPlanta() {
 
                         {/* Título de la Planta */}
                         <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 hidden sm:flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 hidden sm:flex items-center justify-center shrink-0">
                                 <Factory className="w-5 h-5" />
                             </div>
                             <div>
@@ -370,11 +371,8 @@ export default function LayoutPlanta() {
 
                     <div className="flex items-center gap-3">
                         {/* Píldora de Turno Activo */}
-                        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/90 text-xs font-semibold shadow-2xs">
-                            <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                            </span>
+                        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium shadow-2xs">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                             <span>Turno Activo en Planta</span>
                         </div>
 

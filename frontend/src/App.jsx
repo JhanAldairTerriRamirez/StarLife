@@ -1,7 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Landing from './paginas/Landing';
-import Login from './paginas/Login';
-import Registro from './paginas/Registro';
+import Auth from './paginas/Auth';
 import LayoutCliente from './componentes/estructura/LayoutCliente';
 import PanelCliente from './paginas/PanelCliente';
 import FormularioPedido from './paginas/FormularioPedido';
@@ -19,8 +18,8 @@ export default function App() {
             <Routes>
                 {/* Rutas Públicas */}
                 <Route path="/" element={<Landing />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/registro" element={<Registro />} />
+                <Route path="/login" element={<Auth modoInicial="login" />} />
+                <Route path="/registro" element={<Auth modoInicial="registro" />} />
 
                 {/* Módulo Privado del Cliente B2B */}
                 <Route path="/cliente" element={<LayoutCliente />}>

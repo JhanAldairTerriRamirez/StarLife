@@ -24,7 +24,8 @@ import {
     FileText,
     ExternalLink,
     Filter,
-    Sparkles,
+    Sun,
+    Sunset,
     RefreshCw,
     Receipt,
     Copy,
@@ -385,10 +386,6 @@ Listos para descarga y cuadre en Planta Central.`;
             {/* 1. HERO BANNER: Bienvenida al Repartidor y Acciones Rápidas de Ruta */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
                 <div>
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-100/90 border border-sky-300 text-sky-900 text-xs font-bold mb-2 shadow-2xs">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-600 animate-pulse"></span>
-                        <span>Apartado de Chofer y Despacho en Ruta</span>
-                    </div>
                     <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight">
                         Hoja de Ruta del Repartidor
                     </h1>
@@ -400,33 +397,35 @@ Listos para descarga y cuadre en Planta Central.`;
                 {/* Acciones de Cabecera: Selector de Turno, Resumen y Botón de Liquidación */}
                 <div className="flex items-center gap-3 flex-wrap">
                     {/* Selector de Turno */}
-                    <div className="flex items-center bg-white p-1 rounded-2xl border border-slate-200 shadow-2xs text-xs font-bold">
+                    <div className="flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-2xs text-xs font-bold">
                         <button
                             type="button"
                             onClick={() => setTurnoSeleccionado('manana')}
-                            className={`px-3 py-2 rounded-xl transition cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5 ${
                                 turnoSeleccionado === 'manana'
-                                    ? 'bg-sky-50 text-sky-700 shadow-2xs font-black border border-sky-200'
-                                    : 'text-slate-500 hover:text-slate-800'
+                                    ? 'bg-sky-50 text-sky-700 font-bold border border-sky-200 shadow-2xs'
+                                    : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            ☀️ Turno Mañana
+                            <Sun className="w-3.5 h-3.5 text-amber-500" />
+                            <span>Turno Mañana</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => setTurnoSeleccionado('tarde')}
-                            className={`px-3 py-2 rounded-xl transition cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5 ${
                                 turnoSeleccionado === 'tarde'
-                                    ? 'bg-sky-50 text-sky-700 shadow-2xs font-black border border-sky-200'
-                                    : 'text-slate-500 hover:text-slate-800'
+                                    ? 'bg-sky-50 text-sky-700 font-bold border border-sky-200 shadow-2xs'
+                                    : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            🌇 Turno Tarde
+                            <Sunset className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Turno Tarde</span>
                         </button>
                     </div>
 
                     {/* Resumen rápido de paradas */}
-                    <div className="hidden sm:flex items-center gap-3 bg-white px-3.5 py-2 rounded-2xl border border-slate-200/90 shadow-2xs">
+                    <div className="hidden sm:flex items-center gap-3 bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-2xs">
                         <div className="text-right">
                             <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">
                                 Paradas
@@ -435,7 +434,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                 {entregasPendientes} <span className="text-xs font-normal text-slate-500">de {totalEntregas}</span>
                             </strong>
                         </div>
-                        <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center font-black text-xs border border-sky-200">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-800 flex items-center justify-center font-black text-xs border border-slate-200">
                             {porcentajeProgreso}%
                         </div>
                     </div>
@@ -444,7 +443,7 @@ Listos para descarga y cuadre en Planta Central.`;
                     <button
                         type="button"
                         onClick={() => setMostrarLiquidacion(true)}
-                        className="relative group inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-black text-white bg-slate-900 hover:bg-slate-800 shadow-md shadow-slate-900/20 hover:shadow-xl transition-all duration-200 transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer text-xs sm:text-sm"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-white bg-slate-900 hover:bg-slate-800 transition shadow-xs cursor-pointer text-xs sm:text-sm"
                         title="Ver arqueo de efectivo y envases a rendir en planta"
                     >
                         <Receipt className="w-4 h-4 text-sky-400" />
@@ -462,25 +461,25 @@ Listos para descarga y cuadre en Planta Central.`;
                 )}
 
                 {/* 2. 4 TARJETAS DE MÉTRICAS OPERATIVAS (Desktop Grid 4 columnas) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {/* Tarjeta 1: Progreso de Entregas */}
-                    <div className="relative group bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 hover:border-sky-400 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
                         <div>
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                     Avance de Ruta
                                 </span>
-                                <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 border border-sky-200">
-                                    <Truck className="w-5 h-5" />
+                                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
+                                    <Truck className="w-4 h-4" />
                                 </div>
                             </div>
                             <div className="mt-3">
                                 <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                                     {entregasCompletadas} <span className="text-sm font-medium text-slate-500">/ {totalEntregas} entregas</span>
                                 </div>
-                                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mt-3 border border-slate-200/70 p-0.5">
+                                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-3 border border-slate-200/70">
                                     <div
-                                        className="bg-gradient-to-r from-sky-500 to-emerald-500 h-full rounded-full transition-all duration-500"
+                                        className="bg-sky-600 h-full rounded-full transition-all duration-300"
                                         style={{ width: `${porcentajeProgreso}%` }}
                                     />
                                 </div>
@@ -488,26 +487,26 @@ Listos para descarga y cuadre en Planta Central.`;
                         </div>
                         <p className="text-xs text-slate-500 font-medium mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                             <span>Progreso completado:</span>
-                            <strong className="text-sky-700 font-black">{porcentajeProgreso}%</strong>
+                            <strong className="text-slate-900 font-bold">{porcentajeProgreso}%</strong>
                         </p>
                     </div>
 
                     {/* Tarjeta 2: Bidones Llenos 20L */}
-                    <div className="relative group bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 hover:border-sky-400 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
                         <div>
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                     Bidones Llenos 20L
                                 </span>
-                                <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 border border-sky-200">
-                                    <Droplets className="w-5 h-5 text-sky-600" />
+                                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
+                                    <Droplets className="w-4 h-4 text-slate-600" />
                                 </div>
                             </div>
                             <div className="mt-3">
                                 <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                                     {bidonesLlenosEntregados} <span className="text-sm font-medium text-slate-500">/ {bidonesLlenosTotales} u.</span>
                                 </div>
-                                <p className="text-xs text-sky-700 font-bold mt-1">
+                                <p className="text-xs text-slate-600 font-medium mt-1">
                                     Quedan {bidonesLlenosPendientes} en tolva de camioneta
                                 </p>
                             </div>
@@ -519,49 +518,49 @@ Listos para descarga y cuadre en Planta Central.`;
                     </div>
 
                     {/* Tarjeta 3: Canje de Envases Vacíos */}
-                    <div className="relative group bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 hover:border-emerald-400 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
                         <div>
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                     Canje de Vacíos 1x1
                                 </span>
-                                <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
-                                    <RotateCcw className="w-5 h-5 text-emerald-600" />
+                                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
+                                    <RotateCcw className="w-4 h-4 text-slate-600" />
                                 </div>
                             </div>
                             <div className="mt-3">
                                 <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                                     {vaciosRecogidosTotal} <span className="text-sm font-medium text-slate-500">recuperados</span>
                                 </div>
-                                <p className="text-xs text-emerald-700 font-bold mt-1">
+                                <p className="text-xs text-slate-600 font-medium mt-1">
                                     {vaciosEsperadosPendientes} vacíos por recoger
                                 </p>
                             </div>
                         </div>
                         <div className="text-xs text-slate-500 font-medium mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                             <span>Envases con rotura:</span>
-                            <strong className={vaciosRotosTotal > 0 ? 'text-rose-600 font-black' : 'text-slate-600'}>
+                            <strong className={vaciosRotosTotal > 0 ? 'text-rose-600 font-bold' : 'text-slate-600'}>
                                 {vaciosRotosTotal} merma
                             </strong>
                         </div>
                     </div>
 
                     {/* Tarjeta 4: Efectivo en Mano p/ Rendir */}
-                    <div className="relative group bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 hover:border-amber-400 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
                         <div>
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                     Efectivo en Mano
                                 </span>
-                                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-                                    <DollarSign className="w-5 h-5 text-amber-600" />
+                                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
+                                    <DollarSign className="w-4 h-4 text-slate-600" />
                                 </div>
                             </div>
                             <div className="mt-3">
-                                <div className="text-2xl sm:text-3xl font-black text-amber-800 tracking-tight">
+                                <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                                     S/ {efectivoCobradoEnMano.toFixed(2)}
                                 </div>
-                                <p className="text-xs text-amber-700 font-medium mt-1">
+                                <p className="text-xs text-slate-500 font-medium mt-1">
                                     Listo para rendir en Caja de Planta
                                 </p>
                             </div>
@@ -578,7 +577,7 @@ Listos para descarga y cuadre en Planta Central.`;
                     {/* COLUMNA IZQUIERDA (8 columnas): Filtros y Lista de Paradas Expansivas */}
                     <div className="lg:col-span-8 space-y-5">
                         {/* Barra de Filtros y Búsqueda */}
-                        <div className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 {/* Buscador */}
                                 <div className="relative flex-1">
@@ -588,7 +587,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                         value={busqueda}
                                         onChange={(e) => setBusqueda(e.target.value)}
                                         placeholder="Buscar por cliente, dirección o pedido..."
-                                        className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-sky-500 focus:ring-3 focus:ring-sky-100 transition shadow-2xs"
+                                        className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition shadow-2xs"
                                     />
                                     {busqueda && (
                                         <button
@@ -607,12 +606,12 @@ Listos para descarga y cuadre en Planta Central.`;
                             </div>
 
                             {/* Pestañas de Filtro */}
-                            <div className="flex rounded-2xl bg-slate-100/80 p-1 border border-slate-200/70 text-xs font-bold overflow-x-auto gap-1">
+                            <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-bold overflow-x-auto gap-1">
                                 <button
                                     onClick={() => setFiltroEstado('pendientes')}
-                                    className={`flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer ${
+                                    className={`flex-1 py-1.5 px-3 rounded-lg transition text-center whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer ${
                                         filtroEstado === 'pendientes'
-                                            ? 'bg-white text-sky-700 shadow-2xs font-black'
+                                            ? 'bg-white text-sky-700 shadow-2xs font-bold'
                                             : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
@@ -621,9 +620,9 @@ Listos para descarga y cuadre en Planta Central.`;
                                 </button>
                                 <button
                                     onClick={() => setFiltroEstado('completados')}
-                                    className={`flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer ${
+                                    className={`flex-1 py-1.5 px-3 rounded-lg transition text-center whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer ${
                                         filtroEstado === 'completados'
-                                            ? 'bg-white text-emerald-700 shadow-2xs font-black'
+                                            ? 'bg-white text-emerald-700 shadow-2xs font-bold'
                                             : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
@@ -632,9 +631,9 @@ Listos para descarga y cuadre en Planta Central.`;
                                 </button>
                                 <button
                                     onClick={() => setFiltroEstado('efectivo')}
-                                    className={`py-2 px-3 rounded-xl transition text-center whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer ${
+                                    className={`py-1.5 px-3 rounded-lg transition text-center whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer ${
                                         filtroEstado === 'efectivo'
-                                            ? 'bg-white text-amber-800 shadow-2xs font-black'
+                                            ? 'bg-white text-amber-800 shadow-2xs font-bold'
                                             : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
@@ -643,9 +642,9 @@ Listos para descarga y cuadre en Planta Central.`;
                                 </button>
                                 <button
                                     onClick={() => setFiltroEstado('todos')}
-                                    className={`py-2 px-3 rounded-xl transition text-center whitespace-nowrap cursor-pointer ${
+                                    className={`py-1.5 px-3 rounded-lg transition text-center whitespace-nowrap cursor-pointer ${
                                         filtroEstado === 'todos'
-                                            ? 'bg-white text-slate-900 shadow-2xs font-black'
+                                            ? 'bg-white text-slate-900 shadow-2xs font-bold'
                                             : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
@@ -657,11 +656,11 @@ Listos para descarga y cuadre en Planta Central.`;
                         {/* Cuadrícula de Tarjetas de Parada */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {pedidosFiltrados.length === 0 ? (
-                                <div className="col-span-full text-center py-16 px-6 bg-white rounded-3xl border border-slate-200/90 shadow-xs">
-                                    <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3 border border-emerald-200">
-                                        <CheckCircle2 className="w-7 h-7" />
+                                <div className="col-span-full text-center py-16 px-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
+                                    <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3 border border-emerald-200">
+                                        <CheckCircle2 className="w-6 h-6" />
                                     </div>
-                                    <h3 className="text-lg font-black text-slate-900">
+                                    <h3 className="text-base font-bold text-slate-900">
                                         {filtroEstado === 'pendientes'
                                             ? '¡Todas las entregas han sido completadas!'
                                             : 'No se encontraron paradas'}
@@ -688,10 +687,10 @@ Listos para descarga y cuadre en Planta Central.`;
                                     return (
                                         <div
                                             key={pedido.id}
-                                            className={`rounded-3xl border transition-all duration-200 overflow-hidden shadow-xs hover:shadow-md flex flex-col justify-between ${
+                                            className={`rounded-2xl border transition-colors overflow-hidden shadow-xs flex flex-col justify-between ${
                                                 esCompletado
-                                                    ? 'bg-slate-50/70 border-slate-200/80 opacity-90'
-                                                    : 'bg-white border-slate-200/90 ring-1 ring-slate-100 hover:border-sky-300'
+                                                    ? 'bg-slate-50 border-slate-200 opacity-90'
+                                                    : 'bg-white border-slate-200'
                                             }`}
                                         >
                                             {/* Cabecera de la Parada */}
@@ -699,7 +698,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                 <div className="flex items-start justify-between gap-3">
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                                                                 Parada #{pedido.ordenRuta || index + 1}
                                                             </span>
                                                             <span className="text-xs font-mono font-bold text-sky-700">
@@ -710,27 +709,27 @@ Listos para descarga y cuadre en Planta Central.`;
                                                                 {pedido.rubro}
                                                             </span>
                                                         </div>
-                                                        <h3 className="text-base font-black text-slate-900 tracking-tight leading-snug">
+                                                        <h3 className="text-base font-bold text-slate-900 tracking-tight leading-snug">
                                                             {pedido.negocio}
                                                         </h3>
                                                     </div>
 
                                                     {/* Badge de Estado */}
                                                     {esCompletado ? (
-                                                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 shrink-0">
                                                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                                                             Entregado
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 shrink-0 shadow-2xs">
-                                                            <Clock className="w-3.5 h-3.5 text-sky-600" />
+                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 shrink-0">
+                                                            <Clock className="w-3.5 h-3.5 text-slate-500" />
                                                             {pedido.horaEstimada}
                                                         </span>
                                                     )}
                                                 </div>
 
                                                 {/* Dirección y Botones GPS */}
-                                                <div className="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                                                <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                                                     <div className="flex items-start gap-2">
                                                         <MapPin className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                                                         <div className="min-w-0 flex-1">
@@ -745,14 +744,14 @@ Listos para descarga y cuadre en Planta Central.`;
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 flex-wrap">
+                                                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200 flex-wrap">
                                                         {/* GPS: Maps + Waze */}
                                                         <div className="flex items-center gap-1.5">
                                                             <a
                                                                 href={googleMapsUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className="px-2.5 py-1 rounded-xl bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 text-[11px] font-bold transition flex items-center gap-1 shadow-2xs"
+                                                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 text-[11px] font-bold transition flex items-center gap-1 shadow-2xs"
                                                                 title="Abrir en Google Maps"
                                                             >
                                                                 <Navigation className="w-3 h-3 text-sky-600" />
@@ -762,7 +761,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                                 href={wazeUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className="px-2.5 py-1 rounded-xl bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 text-[11px] font-bold transition flex items-center gap-1 shadow-2xs"
+                                                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 text-[11px] font-bold transition flex items-center gap-1 shadow-2xs"
                                                                 title="Abrir en Waze"
                                                             >
                                                                 <ExternalLink className="w-3 h-3 text-sky-600" />
@@ -776,7 +775,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                                 href={whatsappUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className="px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition flex items-center gap-1"
+                                                                className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition flex items-center gap-1"
                                                                 title="Avisar por WhatsApp que estás en camino"
                                                             >
                                                                 <MessageCircle className="w-3 h-3 text-emerald-600" />
@@ -784,7 +783,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                             </a>
                                                             <a
                                                                 href={`tel:${pedido.telefono.replace(/\s+/g, '')}`}
-                                                                className="p-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition"
+                                                                className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition"
                                                                 title={`Llamar a ${pedido.contacto}`}
                                                             >
                                                                 <Phone className="w-3.5 h-3.5" />
@@ -799,29 +798,29 @@ Listos para descarga y cuadre en Planta Central.`;
                                                 <div className="space-y-3">
                                                     {/* Desglose de Carga 1x1 */}
                                                     <div className="grid grid-cols-2 gap-2 text-xs">
-                                                        <div className="p-2.5 rounded-2xl bg-sky-50/80 border border-sky-200/80 flex items-center gap-2">
-                                                            <div className="w-7 h-7 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                                                        <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 flex items-center gap-2">
+                                                            <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
                                                                 <Droplets className="w-4 h-4 text-sky-600" />
                                                             </div>
                                                             <div className="min-w-0">
-                                                                <span className="text-[10px] font-black uppercase text-sky-700 block">
+                                                                <span className="text-[10px] font-bold uppercase text-sky-700 block">
                                                                     Entregar
                                                                 </span>
-                                                                <strong className="text-xs font-black text-slate-900 block truncate">
+                                                                <strong className="text-xs font-bold text-slate-900 block truncate">
                                                                     {pedido.entregarLlenos} Llenos 20L
                                                                 </strong>
                                                             </div>
                                                         </div>
 
-                                                        <div className="p-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 flex items-center gap-2">
-                                                            <div className="w-7 h-7 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                                        <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2">
+                                                            <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                                                                 <RotateCcw className="w-4 h-4 text-emerald-600" />
                                                             </div>
                                                             <div className="min-w-0">
-                                                                <span className="text-[10px] font-black uppercase text-emerald-700 block">
+                                                                <span className="text-[10px] font-bold uppercase text-emerald-700 block">
                                                                     Recoger
                                                                 </span>
-                                                                <strong className="text-xs font-black text-slate-900 block truncate">
+                                                                <strong className="text-xs font-bold text-slate-900 block truncate">
                                                                     {pedido.recogerVaciosEsperados} Vacíos 1x1
                                                                 </strong>
                                                             </div>
@@ -830,7 +829,7 @@ Listos para descarga y cuadre en Planta Central.`;
 
                                                     {/* Condición de Pago */}
                                                     {pedido.tipoCobro === 'EFECTIVO' ? (
-                                                        <div className="p-2.5 rounded-2xl bg-amber-50/80 border border-amber-200/90 flex items-center justify-between gap-2 text-xs">
+                                                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs">
                                                             <div className="flex items-center gap-2">
                                                                 <DollarSign className="w-4 h-4 text-amber-700 shrink-0" />
                                                                 <span className="font-bold text-amber-900 text-xs">
@@ -842,7 +841,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                             </span>
                                                         </div>
                                                     ) : (
-                                                        <div className="p-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/90 flex items-center justify-between gap-2 text-xs">
+                                                        <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
                                                             <div className="flex items-center gap-2">
                                                                 <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                                                                 <span className="font-bold text-emerald-900 text-xs">
@@ -881,7 +880,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                     {!esCompletado ? (
                                                         <button
                                                             onClick={() => abrirModalCompletar(pedido)}
-                                                            className="w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 transition shadow-md shadow-emerald-600/20 active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                                                            className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-xs cursor-pointer flex items-center justify-center gap-2"
                                                         >
                                                             <CheckCircle2 className="w-4 h-4" />
                                                             <span>Registrar Entrega y Canje</span>
@@ -912,14 +911,14 @@ Listos para descarga y cuadre en Planta Central.`;
                     {/* COLUMNA DERECHA (4 columnas): Panel de Control de Ruta y Datos del Vehículo */}
                     <div className="lg:col-span-4 space-y-5">
                         {/* Tarjeta de Ficha de Unidad y Tripulación */}
-                        <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
                             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                                 <div className="flex items-center gap-2">
                                     <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 border border-sky-200">
                                         <Truck className="w-4 h-4" />
                                     </div>
                                     <div>
-                                        <h3 className="text-sm font-black text-slate-900 tracking-tight">
+                                        <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                                             Unidad 01 - Chimbote
                                         </h3>
                                         <p className="text-[11px] text-slate-500 font-medium">
@@ -954,7 +953,7 @@ Listos para descarga y cuadre en Planta Central.`;
                             {/* Botón para abrir Hoja de Liquidación */}
                             <button
                                 onClick={() => setMostrarLiquidacion(true)}
-                                className="w-full py-3 px-4 rounded-2xl text-xs font-black text-slate-900 bg-gradient-to-r from-sky-100 via-sky-50 to-sky-100 hover:from-sky-200 hover:to-sky-100 border border-sky-300/80 transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
+                                className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
                             >
                                 <Receipt className="w-4 h-4 text-sky-700" />
                                 <span>Ver Hoja de Liquidación de Turno</span>
@@ -962,11 +961,11 @@ Listos para descarga y cuadre en Planta Central.`;
                         </div>
 
                         {/* Tarjeta de Itinerario de Paradas del Día */}
-                        <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
                             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                                 <div className="flex items-center gap-2">
                                     <Compass className="w-4 h-4 text-sky-600" />
-                                    <h3 className="text-sm font-black text-slate-900 tracking-tight">
+                                    <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                                         Secuencia del Itinerario
                                     </h3>
                                 </div>
@@ -980,14 +979,14 @@ Listos para descarga y cuadre en Planta Central.`;
                                 {pedidos.map((p, i) => (
                                     <div
                                         key={p.id}
-                                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
+                                        className={`p-2 rounded-xl border flex items-center justify-between gap-2 transition ${
                                             p.estado === 'completado'
                                                 ? 'bg-emerald-50/50 border-emerald-200/70 text-slate-700'
                                                 : 'bg-slate-50 border-slate-200/80 text-slate-900'
                                         }`}
                                     >
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                                            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
                                                 p.estado === 'completado' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
                                             }`}>
                                                 {p.estado === 'completado' ? '✓' : i + 1}
@@ -1006,14 +1005,14 @@ Listos para descarga y cuadre en Planta Central.`;
                         </div>
 
                         {/* Central de Operaciones / Soporte de Planta */}
-                        <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-3xl p-5 sm:p-6 shadow-md space-y-3">
+                        <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-5 shadow-xs space-y-3">
                             <div className="flex items-center gap-2.5">
                                 <div className="w-8 h-8 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0 border border-sky-400/30">
                                     <Phone className="w-4 h-4" />
                                 </div>
                                 <div>
-                                    <h4 className="text-sm font-black text-white">Central de Operaciones</h4>
-                                    <p className="text-[11px] text-slate-300">Asistencia mecánica y desvíos</p>
+                                    <h4 className="text-sm font-bold text-white">Central de Operaciones</h4>
+                                    <p className="text-[11px] text-slate-400">Asistencia mecánica y desvíos</p>
                                 </div>
                             </div>
                             <p className="text-xs text-slate-300 leading-relaxed">
@@ -1034,15 +1033,15 @@ Listos para descarga y cuadre en Planta Central.`;
                 MODAL 1: CONFIRMAR ENTREGA Y CANJE DE ENVASES
             ======================================================== */}
             {pedidoModal && (
-                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto space-y-4">
+                <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto space-y-4">
                         {/* Cabecera del Modal */}
                         <div className="flex items-start justify-between pb-3 border-b border-slate-100">
                             <div>
-                                <span className="text-[10px] font-black uppercase tracking-wider text-sky-700 block">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 block">
                                     REGISTRAR ENTREGA EN DESTINO
                                 </span>
-                                <h3 className="text-lg font-black text-slate-900 tracking-tight leading-tight mt-0.5">
+                                <h3 className="text-lg font-bold text-slate-900 tracking-tight leading-tight mt-0.5">
                                     {pedidoModal.negocio}
                                 </h3>
                                 <p className="text-xs text-slate-500 truncate mt-0.5">
@@ -1059,21 +1058,21 @@ Listos para descarga y cuadre en Planta Central.`;
 
                         <form onSubmit={handleConfirmarEntrega} className="space-y-4">
                             {/* Resumen de Llenos a entregar */}
-                            <div className="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200/80 flex items-center justify-between">
+                            <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-                                        <Droplets className="w-5 h-5 text-sky-600" />
+                                    <div className="w-9 h-9 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                                        <Droplets className="w-4 h-4 text-sky-600" />
                                     </div>
                                     <div>
                                         <span className="text-[10px] font-bold text-sky-800 uppercase block">
                                             Bidones Llenos Entregados:
                                         </span>
-                                        <strong className="text-base font-black text-slate-900">
+                                        <strong className="text-base font-bold text-slate-900">
                                             {pedidoModal.entregarLlenos} Bidones de 20L
                                         </strong>
                                     </div>
                                 </div>
-                                <span className="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+                                <span className="p-2 rounded-lg bg-emerald-100 text-emerald-700">
                                     <Check className="w-4 h-4 stroke-[3]" />
                                 </span>
                             </div>
@@ -1083,16 +1082,16 @@ Listos para descarga y cuadre en Planta Central.`;
                                 <label className="text-xs font-bold text-slate-800 block mb-1.5">
                                     Envases Vacíos Recibidos (Canje 1x1)
                                 </label>
-                                <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
                                     <button
                                         type="button"
                                         onClick={() => setVaciosRecogidos((prev) => Math.max(0, prev - 1))}
-                                        className="w-11 h-11 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 flex items-center justify-center font-black text-lg transition shadow-2xs active:scale-95 cursor-pointer"
+                                        className="w-10 h-10 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 flex items-center justify-center font-bold text-base transition shadow-2xs active:scale-95 cursor-pointer"
                                     >
                                         <Minus className="w-4 h-4" />
                                     </button>
                                     <div className="text-center">
-                                        <span className="text-2xl font-black text-slate-900">
+                                        <span className="text-2xl font-bold text-slate-900">
                                             {vaciosRecogidos}
                                         </span>
                                         <span className="text-[11px] text-slate-500 font-medium block">
@@ -1102,7 +1101,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                     <button
                                         type="button"
                                         onClick={() => setVaciosRecogidos((prev) => prev + 1)}
-                                        className="w-11 h-11 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 flex items-center justify-center font-black text-lg transition shadow-2xs active:scale-95 cursor-pointer"
+                                        className="w-10 h-10 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 flex items-center justify-center font-bold text-base transition shadow-2xs active:scale-95 cursor-pointer"
                                     >
                                         <Plus className="w-4 h-4" />
                                     </button>
@@ -1120,23 +1119,23 @@ Listos para descarga y cuadre en Planta Central.`;
                                 <label className="text-xs font-bold text-slate-800 block mb-1.5">
                                     ¿Envases con fisuras o rajaduras (Merma)?
                                 </label>
-                                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+                                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                                     <button
                                         type="button"
                                         onClick={() => setRotosReportados((prev) => Math.max(0, prev - 1))}
-                                        className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-black transition active:scale-95 cursor-pointer"
+                                        className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-bold transition active:scale-95 cursor-pointer"
                                     >
                                         <Minus className="w-3.5 h-3.5" />
                                     </button>
                                     <div className="text-center">
-                                        <span className={`text-base font-black ${rotosReportados > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                                        <span className={`text-base font-bold ${rotosReportados > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
                                             {rotosReportados} {rotosReportados === 1 ? 'dañado' : 'dañados'}
                                         </span>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => setRotosReportados((prev) => prev + 1)}
-                                        className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-black transition active:scale-95 cursor-pointer"
+                                        className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-bold transition active:scale-95 cursor-pointer"
                                     >
                                         <Plus className="w-3.5 h-3.5" />
                                     </button>
@@ -1145,7 +1144,7 @@ Listos para descarga y cuadre en Planta Central.`;
 
                             {/* Cobro en Efectivo con Calculadora de Vuelto */}
                             {pedidoModal.tipoCobro === 'EFECTIVO' ? (
-                                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/90 space-y-3">
+                                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
                                     <label className="flex items-start gap-2.5 cursor-pointer">
                                         <input
                                             type="checkbox"
@@ -1154,7 +1153,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                             className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500 h-4 w-4 bg-white"
                                         />
                                         <div className="text-xs leading-snug">
-                                            <span className="font-black text-amber-900 block text-sm">
+                                            <span className="font-bold text-amber-900 block text-sm">
                                                 He cobrado S/ {pedidoModal.montoCobro.toFixed(2)} en EFECTIVO
                                             </span>
                                             <span className="text-amber-800 text-[11px]">
@@ -1163,7 +1162,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                         </div>
                                     </label>
 
-                                    <div className="pt-2 border-t border-amber-200/80 flex items-center justify-between gap-3 text-xs">
+                                    <div className="pt-2 border-t border-amber-200 flex items-center justify-between gap-3 text-xs">
                                         <div className="flex items-center gap-1.5">
                                             <span className="text-slate-600 font-medium">Cliente paga con S/:</span>
                                             <input
@@ -1177,7 +1176,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                         {montoRecibidoCliente && (
                                             <div className="text-right">
                                                 <span className="text-[10px] text-slate-500 block">Vuelto a entregar:</span>
-                                                <strong className="text-emerald-700 font-black text-base">
+                                                <strong className="text-emerald-700 font-bold text-base">
                                                     S/ {vueltoCalculado.toFixed(2)}
                                                 </strong>
                                             </div>
@@ -1185,7 +1184,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                     </div>
                                 </div>
                             ) : (
-                                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-3">
+                                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-3">
                                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                                     <div>
                                         <strong className="block font-bold">Pago Verificado por Yape</strong>
@@ -1206,7 +1205,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                     value={notaEntrega}
                                     onChange={(e) => setNotaEntrega(e.target.value)}
                                     placeholder="Ej: Dejado en almacén, recibió encargado..."
-                                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-sky-500"
+                                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-sky-500"
                                 />
                                 <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[11px]">
                                     {[
@@ -1232,16 +1231,17 @@ Listos para descarga y cuadre en Planta Central.`;
                                 <button
                                     type="button"
                                     onClick={() => setPedidoModal(null)}
-                                    className="flex-1 py-3 px-4 rounded-2xl text-xs font-bold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+                                    className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
                                 >
                                     Cancelar
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={pedidoModal.tipoCobro === 'EFECTIVO' && !efectivoConfirmado}
-                                    className="flex-2 py-3 px-4 rounded-2xl text-xs sm:text-sm font-black text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-md shadow-emerald-600/20 cursor-pointer"
+                                    className="flex-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-xs cursor-pointer inline-flex items-center justify-center gap-1.5"
                                 >
-                                    Confirmar y Guardar 🚚
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    <span>Confirmar y Guardar</span>
                                 </button>
                             </div>
                         </form>
@@ -1253,17 +1253,17 @@ Listos para descarga y cuadre en Planta Central.`;
                 MODAL 2: HOJA DE LIQUIDACIÓN DE RUTA (FIN DE TURNO)
             ======================================================== */}
             {mostrarLiquidacion && (
-                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto space-y-5">
+                <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl border border-slate-200 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto space-y-5">
                         <div className="flex items-start justify-between pb-3 border-b border-slate-100">
                             <div>
                                 <div className="flex items-center gap-2 mb-1">
                                     <Receipt className="w-5 h-5 text-sky-600" />
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-sky-700">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700">
                                         STARLIFE OPERACIONES
                                     </span>
                                 </div>
-                                <h3 className="text-xl font-black text-slate-900 tracking-tight">
+                                <h3 className="text-xl font-bold text-slate-900 tracking-tight">
                                     Hoja de Liquidación de Ruta
                                 </h3>
                                 <p className="text-xs text-slate-500">
@@ -1279,7 +1279,7 @@ Listos para descarga y cuadre en Planta Central.`;
                         </div>
 
                         {/* Tarjeta destacada de Efectivo a rendir en Caja */}
-                        <div className="p-5 rounded-3xl bg-gradient-to-r from-amber-50 via-amber-100/50 to-amber-50 border border-amber-200/90 text-center">
+                        <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
                             <span className="text-xs font-bold text-amber-800 uppercase tracking-wider block">
                                 Total Efectivo a Rendir en Caja de Planta
                             </span>
@@ -1293,11 +1293,11 @@ Listos para descarga y cuadre en Planta Central.`;
 
                         {/* Balance de envases en tolva de camioneta */}
                         <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200/80">
+                            <div className="p-4 rounded-xl bg-sky-50 border border-sky-200">
                                 <span className="text-[10px] text-sky-700 font-bold uppercase block">
                                     Llenos Entregados
                                 </span>
-                                <strong className="text-2xl font-black text-slate-900 block mt-0.5">
+                                <strong className="text-2xl font-bold text-slate-900 block mt-0.5">
                                     {bidonesLlenosEntregados} bidones
                                 </strong>
                                 <span className="text-xs text-slate-500 mt-0.5 block">
@@ -1305,11 +1305,11 @@ Listos para descarga y cuadre en Planta Central.`;
                                 </span>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80">
+                            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
                                 <span className="text-[10px] text-emerald-700 font-bold uppercase block">
                                     Vacíos a Descargar
                                 </span>
-                                <strong className="text-2xl font-black text-slate-900 block mt-0.5">
+                                <strong className="text-2xl font-bold text-slate-900 block mt-0.5">
                                     {vaciosRecogidosTotal} bidones
                                 </strong>
                                 <span className="text-xs text-slate-500 mt-0.5 block">
@@ -1329,7 +1329,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                     .map((p) => (
                                         <div
                                             key={p.id}
-                                            className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs"
+                                            className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
                                         >
                                             <div className="min-w-0 pr-3">
                                                 <p className="font-bold text-slate-900 truncate">{p.negocio}</p>
@@ -1338,7 +1338,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                 </p>
                                             </div>
                                             <div className="text-right shrink-0">
-                                                <span className={`text-xs font-black ${p.tipoCobro === 'EFECTIVO' ? 'text-amber-800' : 'text-emerald-800'}`}>
+                                                <span className={`text-xs font-bold ${p.tipoCobro === 'EFECTIVO' ? 'text-amber-800' : 'text-emerald-800'}`}>
                                                     S/ {p.montoCobro.toFixed(2)}
                                                 </span>
                                                 <span className="block text-[10px] text-slate-400 font-medium">
@@ -1355,7 +1355,7 @@ Listos para descarga y cuadre en Planta Central.`;
                             <button
                                 type="button"
                                 onClick={handleCopiarLiquidacion}
-                                className="flex-1 py-3 px-4 rounded-2xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition flex items-center justify-center gap-2 cursor-pointer"
+                                className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition flex items-center justify-center gap-2 cursor-pointer"
                             >
                                 <Copy className="w-4 h-4" />
                                 <span>{copiadoLiquidacion ? '¡Copiado para WhatsApp!' : 'Copiar para WhatsApp'}</span>
@@ -1363,7 +1363,7 @@ Listos para descarga y cuadre en Planta Central.`;
                             <button
                                 type="button"
                                 onClick={() => setMostrarLiquidacion(false)}
-                                className="flex-1 py-3 px-4 rounded-2xl text-xs font-black text-white bg-sky-600 hover:bg-sky-500 transition shadow-md shadow-sky-600/20 cursor-pointer text-center"
+                                className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 transition shadow-xs cursor-pointer text-center"
                             >
                                 Cerrar Hoja
                             </button>

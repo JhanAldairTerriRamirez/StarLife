@@ -36,11 +36,26 @@ export default function Registro() {
         e.preventDefault();
         setError('');
 
-        if (!nombre.trim()) { setError('Ingresa el nombre de tu negocio o nombre personal.'); return; }
-        if (!/^\d{9}$/.test(celular)) { setError('El celular debe tener exactamente 9 dígitos.'); return; }
-        if (password.length < 6) { setError('La contraseña debe tener al menos 6 caracteres.'); return; }
-        if (password !== confirmarPassword) { setError('Las contraseñas no coinciden.'); return; }
-        if (!aceptar) { setError('Debes aceptar los Términos y Condiciones.'); return; }
+        if (!nombre.trim()) {
+            setError('Ingresa el nombre de tu negocio o nombre personal.');
+            return;
+        }
+        if (!/^\d{9}$/.test(celular)) {
+            setError('El celular debe tener exactamente 9 dígitos numéricos.');
+            return;
+        }
+        if (password.length < 6) {
+            setError('La contraseña debe tener al menos 6 caracteres.');
+            return;
+        }
+        if (password !== confirmarPassword) {
+            setError('Las contraseñas no coinciden.');
+            return;
+        }
+        if (!aceptar) {
+            setError('Debes aceptar los Términos de Servicio y la Política de Privacidad.');
+            return;
+        }
 
         setCargando(true);
 
@@ -64,134 +79,145 @@ export default function Registro() {
         if (!password) return { porcentaje: 0, texto: '', color: 'bg-slate-200' };
         if (password.length < 4) return { porcentaje: 25, texto: 'Débil', color: 'bg-rose-500' };
         if (password.length < 6) return { porcentaje: 50, texto: 'Regular', color: 'bg-amber-500' };
-        if (password.length < 8) return { porcentaje: 75, texto: 'Buena', color: 'bg-sky-500' };
-        return { porcentaje: 100, texto: 'Fuerte', color: 'bg-emerald-500' };
+        if (password.length < 8) return { porcentaje: 75, texto: 'Buena', color: 'bg-sky-600' };
+        return { porcentaje: 100, texto: 'Fuerte', color: 'bg-emerald-600' };
     };
 
     const fuerza = fortalezaPassword();
 
     return (
-        <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-sky-50/50 to-slate-100/90 flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden font-sans selection:bg-sky-500 selection:text-white">
-            {/* 1. Malla arquitectónica Dot Matrix con máscara radial suave */}
-            <div className="absolute inset-0 bg-dot-matrix [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,#000_40%,transparent_100%)] opacity-70 pointer-events-none"></div>
+        <div className="min-h-screen w-full bg-gradient-to-br from-slate-100 via-sky-50/40 to-slate-200/70 flex items-center justify-center p-4 sm:p-6 lg:p-8 font-sans selection:bg-sky-700 selection:text-white relative overflow-hidden">
+            {/* Orbe de Luz Trasera Cristalina (Ambient Backlight Glow) */}
+            <div
+                className="absolute w-[540px] h-[540px] bg-sky-200/40 rounded-full blur-3xl pointer-events-none -top-20 -left-20 sm:w-[700px] sm:h-[700px] sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2"
+                aria-hidden="true"
+            />
+            {/* Segundo orbe ambiental sutil para balancear la composición */}
+            <div
+                className="absolute w-[360px] h-[360px] bg-cyan-100/50 rounded-full blur-3xl pointer-events-none -bottom-16 -right-16"
+                aria-hidden="true"
+            />
 
-            {/* 2. Malla sutil de líneas geométricas */}
-            <div className="absolute inset-0 bg-grid-mesh [mask-image:radial-gradient(ellipse_70%_70%_at_50%_50%,#000_30%,transparent_90%)] opacity-40 pointer-events-none"></div>
+            {/* Tarjeta Contenedora B2B */}
+            <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_4px_24px_rgba(15,23,42,0.06)] border border-slate-200/90 overflow-hidden flex flex-col lg:flex-row min-h-[600px] relative z-10">
 
-            {/* 3. Orbe de luz flotante 1 (Top-Left: Cyan / Sky) */}
-            <div className="absolute -top-32 -left-32 w-80 sm:w-[520px] h-80 sm:h-[520px] rounded-full bg-gradient-to-tr from-sky-400/25 via-cyan-300/15 to-transparent blur-3xl animate-float-slow pointer-events-none"></div>
-
-            {/* 4. Orbe de luz flotante 2 (Bottom-Right: Cobalt / Indigo) */}
-            <div className="absolute -bottom-32 -right-32 w-80 sm:w-[500px] h-80 sm:h-[500px] rounded-full bg-gradient-to-bl from-blue-500/20 via-sky-400/15 to-transparent blur-3xl animate-float-reverse pointer-events-none"></div>
-
-            {/* 5. Halo de luz central que da soporte a la tarjeta */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[650px] h-[260px] sm:h-[450px] rounded-full bg-sky-200/35 blur-3xl animate-pulse-aura pointer-events-none"></div>
-
-            {/* 6. Ondas concéntricas de agua en el fondo (Identidad de pureza StarLife) */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] sm:w-[850px] h-[550px] sm:h-[850px] rounded-full border border-sky-400/15 animate-water-wave pointer-events-none"></div>
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] sm:w-[650px] h-[400px] sm:h-[650px] rounded-full border border-sky-300/10 animate-water-wave pointer-events-none" style={{ animationDelay: '-6s' }}></div>
-
-            {/* Tarjeta Contenedora con animación de entrada profesional */}
-            <div className="w-full max-w-5xl bg-white/95 backdrop-blur-md rounded-3xl shadow-[0_25px_60px_-15px_rgba(14,165,233,0.16),0_10px_30px_-5px_rgba(15,23,42,0.06)] border border-white/80 ring-1 ring-slate-900/5 overflow-hidden flex flex-col lg:flex-row min-h-[640px] animate-card-entrance relative z-10 transition-all duration-300">
-
-                {/* COLUMNA VISUAL 40% — Estilo Luminoso y Cristalino (Pureza y Frescura) */}
-                <div className="w-full lg:w-[40%] relative bg-sky-50 overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[240px] lg:min-h-[640px] border-b lg:border-b-0 lg:border-r border-sky-100/80 group">
-                    {/* Imagen de agua cristalina diurna en alta luminosidad */}
+                {/* COLUMNA VISUAL 40% */}
+                <div className="w-full lg:w-[40%] relative bg-slate-100 overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[220px] lg:min-h-[640px] border-b lg:border-b-0 lg:border-r border-slate-200 group">
+                    {/* Imagen de agua cristalina natural sin filtros oscuros */}
                     <div
-                        className="absolute inset-0 bg-cover bg-center pointer-events-none transition-transform duration-1000 ease-out group-hover:scale-105"
+                        className="absolute inset-0 bg-cover bg-center pointer-events-none transition-transform duration-700 group-hover:scale-105"
                         style={{
                             backgroundImage: `url('/crystalline-water.jpg')`
                         }}
-                    ></div>
-                    {/* Overlay sutil de luz y brillo cristalino sin tonos negros */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-sky-950/15 via-transparent to-transparent pointer-events-none"></div>
+                        aria-hidden="true"
+                    />
 
-                    {/* Logotipo Superior con máxima transparencia */}
+                    {/* Logotipo Superior en Cristal Frosted Translúcido */}
                     <div className="relative z-10">
-                        <Link to="/" className="inline-flex items-center gap-2.5 p-1.5 rounded-2xl bg-white/[0.04] hover:bg-white/15 backdrop-blur-[1px] border border-white/30 group/logo transition-all duration-200 shadow-xs">
-                            <div className="w-8 h-8 rounded-xl bg-sky-600/90 text-white flex items-center justify-center shadow-xs">
-                                <Droplets className="w-4.5 h-4.5 text-white" />
+                        <Link
+                            to="/"
+                            className="inline-flex items-center gap-2.5 p-2 rounded-2xl bg-white/45 hover:bg-white/65 backdrop-blur-xl border border-white/50 transition-all shadow-[0_8px_20px_-4px_rgba(14,165,233,0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
+                        >
+                            <div className="w-8 h-8 rounded-xl bg-sky-700 text-white flex items-center justify-center shadow-sm">
+                                <Droplets className="w-5 h-5 text-white" aria-hidden="true" />
                             </div>
                             <div className="pr-2">
-                                <span className="text-lg font-black tracking-tight text-slate-900 block leading-none drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
+                                <span className="text-lg font-black tracking-tight text-slate-900 block leading-none">
                                     Star<span className="text-sky-600">Life</span>
                                 </span>
-                                <span className="text-[9px] uppercase tracking-widest text-sky-950 font-extrabold block mt-0.5 drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
+                                <span className="text-[9px] uppercase tracking-widest text-sky-800 font-bold block mt-0.5">
                                     Agua Purificada
                                 </span>
                             </div>
                         </Link>
                     </div>
 
-                    {/* Mensaje Editorial Inferior ultra transparente (prácticamente cristal puro) */}
+                    {/* Mensaje Editorial Inferior en Cristal Frosted Translúcido */}
                     <div className="relative z-10 mt-auto pt-6">
-                        <div className="p-3.5 sm:p-4 rounded-2xl bg-white/[0.04] backdrop-blur-[1px] border border-white/25 shadow-xs">
-                            <div className="inline-block px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-950 text-[10px] font-extrabold uppercase tracking-wider mb-2">
-                                Pureza y Frescura Garantizada
-                            </div>
-                            <div className="space-y-1.5">
-                                <div className="flex items-center gap-2 text-slate-800 text-xs font-normal drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                        <div className="p-4 rounded-2xl bg-white/45 backdrop-blur-xl border border-white/50 shadow-[0_8px_20px_-4px_rgba(14,165,233,0.15)]">
+                            <span className="text-xs font-bold text-sky-700 uppercase tracking-wider block mb-2">
+                                Beneficios Comerciales
+                            </span>
+                            <ul className="flex flex-col gap-y-2 text-xs text-slate-800 font-medium" aria-label="Garantías del registro">
+                                <li className="flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
                                     <span>Registro en menos de 30 segundos</span>
-                                </div>
-                                <div className="flex items-center gap-2 text-slate-800 text-xs font-normal drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-                                    <span>Pedidos ilimitados desde tu celular</span>
-                                </div>
-                                <div className="flex items-center gap-2 text-slate-800 text-xs font-normal drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-                                    <span>Despacho directo en Chimbote</span>
-                                </div>
-                            </div>
-                            <p className="text-[11px] text-slate-700 mt-2 font-normal drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
-                                Empieza hoy
-                            </p>
+                                </li>
+                                <li className="flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                                    <span>Pedidos desde tu celular (mín. 5 bidones)</span>
+                                </li>
+                                <li className="flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                                    <span>Canje 1x1 multimarca contra entrega</span>
+                                </li>
+                            </ul>
                         </div>
                     </div>
                 </div>
 
                 {/* COLUMNA FORMULARIO 60% */}
-                <div className="w-full lg:w-[60%] bg-white p-8 sm:p-10 flex flex-col justify-center overflow-y-auto">
-                    <div className="w-full max-w-md mx-auto">
+                <div className="w-full lg:w-[60%] bg-white p-6 sm:p-10 lg:p-11 flex flex-col justify-center overflow-y-auto">
+                    <div className="w-full max-w-sm sm:max-w-md mx-auto flex flex-col gap-y-5">
                         {/* Botón Volver atrás */}
                         <Link
                             to="/"
-                            className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-sky-600 transition-colors py-1.5 px-3 -ml-3 rounded-xl hover:bg-slate-100/80 w-fit mb-4 group"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-sky-600 transition-colors w-fit group focus-visible:outline-none"
                         >
-                            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1 text-slate-400 group-hover:text-sky-600" />
-                            <span>Volver atrás</span>
+                            <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5 text-slate-400 group-hover:text-sky-600" aria-hidden="true" />
+                            <span>Volver a Inicio</span>
                         </Link>
 
                         {/* Encabezado */}
-                        <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                            Crea tu Cuenta
-                        </h1>
-                        <p className="text-sm text-slate-500 mt-1 mb-6">
-                            Regístrate y empieza a pedir bidones al por mayor.
-                        </p>
+                        <div>
+                            <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+                                Crea tu Cuenta
+                            </h1>
+                            <p className="text-sm text-slate-600 mt-1">
+                                Regístrate y empieza a pedir bidones al por mayor.
+                            </p>
+                        </div>
 
-                        {/* Error */}
+                        {/* Error de validación accesible */}
                         {error && (
-                            <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-2.5 animate-card-entrance">
-                                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                                <div className="font-medium">{error}</div>
+                            <div
+                                id="registro-error-msg"
+                                role="alert"
+                                aria-live="assertive"
+                                className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm flex items-start gap-2.5"
+                            >
+                                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
+                                <span className="font-semibold">{error}</span>
                             </div>
                         )}
 
-                        <form onSubmit={handleSubmit} className="space-y-4">
+                        <form onSubmit={handleSubmit} className="flex flex-col gap-y-4">
                             {/* Nombre */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                    Nombre de tu negocio o personal <span className="text-rose-500">*</span>
+                            <div className="flex flex-col gap-y-1">
+                                <label
+                                    htmlFor="reg-nombre"
+                                    className="block text-xs font-semibold text-slate-700"
+                                >
+                                    Nombre de tu negocio o personal <span className="text-rose-600">*</span>
                                 </label>
                                 <div className="relative group">
-                                    <Store className="w-5 h-5 text-slate-400 group-focus-within:text-sky-600 transition-colors duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <Store className="w-5 h-5 text-slate-500 group-focus-within:text-sky-700 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                     <input
+                                        id="reg-nombre"
+                                        name="nombre"
                                         type="text"
+                                        autoComplete="name"
                                         value={nombre}
                                         onChange={(e) => setNombre(e.target.value)}
+                                        disabled={cargando}
+                                        aria-invalid={Boolean(error)}
+                                        aria-describedby={error ? "registro-error-msg" : undefined}
                                         placeholder="Ej. Bodega San Martín o Juan Pérez"
-                                        className="w-full bg-slate-50/50 hover:bg-white focus:bg-white rounded-xl border border-slate-300/80 hover:border-slate-400 focus:border-sky-500 pl-11 pr-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/10 shadow-xs focus:shadow-md transition-all duration-200"
+                                        className={`w-full rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
+                                            error
+                                                ? 'border-rose-300 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
+                                                : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/15'
+                                        } focus:outline-none`}
                                         required
                                         autoFocus
                                     />
@@ -199,171 +225,288 @@ export default function Registro() {
                             </div>
 
                             {/* Celular */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                    Celular / WhatsApp <span className="text-rose-500">*</span>
+                            <div className="flex flex-col gap-y-1">
+                                <label
+                                    htmlFor="reg-celular"
+                                    className="block text-xs font-semibold text-slate-700"
+                                >
+                                    Celular / WhatsApp <span className="text-rose-600">*</span>
                                 </label>
                                 <div className="relative group">
-                                    <Phone className="w-5 h-5 text-slate-400 group-focus-within:text-sky-600 transition-colors duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <Phone className="w-5 h-5 text-slate-500 group-focus-within:text-sky-700 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                     <input
+                                        id="reg-celular"
+                                        name="celular"
                                         type="tel"
+                                        autoComplete="tel"
+                                        inputMode="numeric"
+                                        maxLength={9}
                                         value={celular}
                                         onChange={(e) => setCelular(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                                        placeholder="943 000 000"
-                                        className="w-full bg-slate-50/50 hover:bg-white focus:bg-white rounded-xl border border-slate-300/80 hover:border-slate-400 focus:border-sky-500 pl-11 pr-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/10 shadow-xs focus:shadow-md transition-all duration-200"
+                                        disabled={cargando}
+                                        aria-invalid={Boolean(error)}
+                                        aria-describedby={error ? "registro-error-msg" : "reg-celular-help"}
+                                        placeholder="943000000"
+                                        className={`w-full rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
+                                            error
+                                                ? 'border-rose-300 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
+                                                : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/15'
+                                        } focus:outline-none`}
                                         required
-                                        maxLength={9}
                                     />
                                 </div>
-                                <p className="text-[11px] text-slate-400 mt-1 pl-1">
+                                <p id="reg-celular-help" className="text-xs text-slate-500 mt-0.5 pl-1">
                                     Este será tu identificador para iniciar sesión.
                                 </p>
                             </div>
 
-                            {/* Contraseña y confirmar — en 2 columnas en sm+ */}
+                            {/* Contraseña y confirmar */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Contraseña <span className="text-rose-500">*</span>
+                                <div className="flex flex-col gap-y-1">
+                                    <label
+                                        htmlFor="reg-password"
+                                        className="block text-xs font-semibold text-slate-700"
+                                    >
+                                        Contraseña <span className="text-rose-600">*</span>
                                     </label>
                                     <div className="relative group">
-                                        <Lock className="w-5 h-5 text-slate-400 group-focus-within:text-sky-600 transition-colors duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        <Lock className="w-5 h-5 text-slate-500 group-focus-within:text-sky-700 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                         <input
+                                            id="reg-password"
+                                            name="password"
                                             type={mostrarPassword ? 'text' : 'password'}
+                                            autoComplete="new-password"
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
+                                            disabled={cargando}
+                                            aria-invalid={Boolean(error)}
+                                            aria-describedby={error ? "registro-error-msg" : undefined}
                                             placeholder="Mín. 6 caracteres"
-                                            className="w-full bg-slate-50/50 hover:bg-white focus:bg-white rounded-xl border border-slate-300/80 hover:border-slate-400 focus:border-sky-500 pl-11 pr-10 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/10 shadow-xs focus:shadow-md transition-all duration-200"
+                                            className={`w-full rounded-xl pl-11 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
+                                                error
+                                                    ? 'border-rose-300 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
+                                                    : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/15'
+                                            } focus:outline-none`}
                                             required
                                         />
                                         <button
                                             type="button"
                                             onClick={() => setMostrarPassword(!mostrarPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition p-0.5 cursor-pointer"
-                                            tabIndex={-1}
+                                            aria-label={mostrarPassword ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
+                                            aria-pressed={mostrarPassword}
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 transition-colors"
                                         >
-                                            {mostrarPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                            {mostrarPassword ? (
+                                                <EyeOff className="w-4 h-4" aria-hidden="true" />
+                                            ) : (
+                                                <Eye className="w-4 h-4" aria-hidden="true" />
+                                            )}
                                         </button>
                                     </div>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Confirmar <span className="text-rose-500">*</span>
+
+                                <div className="flex flex-col gap-y-1">
+                                    <label
+                                        htmlFor="reg-confirm-password"
+                                        className="block text-xs font-semibold text-slate-700"
+                                    >
+                                        Confirmar contraseña <span className="text-rose-600">*</span>
                                     </label>
                                     <div className="relative group">
-                                        <Lock className="w-5 h-5 text-slate-400 group-focus-within:text-sky-600 transition-colors duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        <Lock className="w-5 h-5 text-slate-500 group-focus-within:text-sky-700 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                         <input
+                                            id="reg-confirm-password"
+                                            name="confirmarPassword"
                                             type={mostrarPassword ? 'text' : 'password'}
+                                            autoComplete="new-password"
                                             value={confirmarPassword}
                                             onChange={(e) => setConfirmarPassword(e.target.value)}
+                                            disabled={cargando}
+                                            aria-invalid={Boolean(error)}
+                                            aria-describedby={error ? "registro-error-msg" : undefined}
                                             placeholder="Repite contraseña"
-                                            className="w-full bg-slate-50/50 hover:bg-white focus:bg-white rounded-xl border border-slate-300/80 hover:border-slate-400 focus:border-sky-500 pl-11 pr-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/10 shadow-xs focus:shadow-md transition-all duration-200"
+                                            className={`w-full rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
+                                                error
+                                                    ? 'border-rose-300 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
+                                                    : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/15'
+                                            } focus:outline-none`}
                                             required
                                         />
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Barra de fortaleza */}
+                            {/* Barra de fortaleza accesible */}
                             {password && (
-                                <div className="flex items-center gap-2 transition-all duration-300">
-                                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                    role="progressbar"
+                                    aria-label="Fortaleza de la contraseña"
+                                    aria-valuenow={fuerza.porcentaje}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuetext={fuerza.texto}
+                                    className="flex items-center gap-2"
+                                >
+                                    <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden" aria-hidden="true">
                                         <div
-                                            className={`h-full rounded-full transition-all duration-500 ease-out ${fuerza.color}`}
+                                            className={`h-full rounded-full transition-all duration-300 ${fuerza.color}`}
                                             style={{ width: `${fuerza.porcentaje}%` }}
-                                        ></div>
+                                        />
                                     </div>
-                                    <span className="text-[11px] font-semibold text-slate-500">{fuerza.texto}</span>
+                                    <span className="text-xs font-bold text-slate-700">{fuerza.texto}</span>
                                 </div>
                             )}
 
                             {/* Correo Opcional */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                    Correo electrónico <span className="text-slate-400 font-normal normal-case">(opcional)</span>
+                            <div className="flex flex-col gap-y-1">
+                                <label
+                                    htmlFor="reg-correo"
+                                    className="block text-xs font-semibold text-slate-700"
+                                >
+                                    Correo electrónico <span className="text-slate-400 font-normal">(opcional)</span>
                                 </label>
                                 <div className="relative group">
-                                    <Mail className="w-5 h-5 text-slate-400 group-focus-within:text-sky-600 transition-colors duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <Mail className="w-5 h-5 text-slate-500 group-focus-within:text-sky-700 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                     <input
+                                        id="reg-correo"
+                                        name="correo"
                                         type="email"
+                                        autoComplete="email"
                                         value={correo}
                                         onChange={(e) => setCorreo(e.target.value)}
+                                        disabled={cargando}
+                                        aria-invalid={Boolean(error)}
+                                        aria-describedby={error ? "registro-error-msg" : undefined}
                                         placeholder="correo@ejemplo.com"
-                                        className="w-full bg-slate-50/50 hover:bg-white focus:bg-white rounded-xl border border-slate-300/80 hover:border-slate-400 focus:border-sky-500 pl-11 pr-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/10 shadow-xs focus:shadow-md transition-all duration-200"
+                                        className={`w-full rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
+                                            error
+                                                ? 'border-rose-300 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
+                                                : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/15'
+                                        } focus:outline-none`}
                                     />
                                 </div>
                             </div>
 
                             {/* RUC colapsable */}
-                            <div>
+                            <div className="flex flex-col gap-y-2">
                                 <button
                                     type="button"
                                     onClick={() => setMostrarRuc(!mostrarRuc)}
-                                    className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-sky-600 transition font-semibold cursor-pointer group/ruc"
+                                    aria-expanded={mostrarRuc}
+                                    aria-controls="seccion-reg-ruc"
+                                    className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-sky-700 font-semibold rounded p-1 w-fit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 transition-colors"
                                 >
-                                    <FileText className="w-3.5 h-3.5 group-hover/ruc:text-sky-600 transition" />
+                                    <FileText className="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
                                     <span>¿Necesitas factura? Agrega tu RUC</span>
-                                    {mostrarRuc ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                    {mostrarRuc ? (
+                                        <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                                    ) : (
+                                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                                    )}
                                 </button>
                                 {mostrarRuc && (
-                                    <div className="mt-2 animate-card-entrance">
+                                    <div id="seccion-reg-ruc" className="flex flex-col gap-y-1">
+                                        <label
+                                            htmlFor="reg-ruc"
+                                            className="block text-xs font-semibold text-slate-700"
+                                        >
+                                            Número de RUC (11 dígitos)
+                                        </label>
                                         <div className="relative group">
-                                            <FileText className="w-5 h-5 text-slate-400 group-focus-within:text-sky-600 transition-colors duration-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                            <FileText className="w-5 h-5 text-slate-500 group-focus-within:text-sky-700 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                             <input
+                                                id="reg-ruc"
+                                                name="ruc"
                                                 type="text"
+                                                inputMode="numeric"
+                                                pattern="[0-9]{11}"
+                                                maxLength={11}
                                                 value={ruc}
                                                 onChange={(e) => setRuc(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                                                disabled={cargando}
                                                 placeholder="20XXXXXXXXX o 10XXXXXXXXX"
-                                                className="w-full bg-slate-50/50 hover:bg-white focus:bg-white rounded-xl border border-slate-300/80 hover:border-slate-400 focus:border-sky-500 pl-11 pr-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/10 shadow-xs focus:shadow-md transition-all duration-200"
-                                                maxLength={11}
+                                                className={`w-full rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
+                                                    error
+                                                        ? 'border-rose-300 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
+                                                        : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-3 focus:ring-sky-500/15'
+                                                } focus:outline-none`}
                                             />
                                         </div>
                                     </div>
                                 )}
                             </div>
 
-                            {/* Términos */}
-                            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                            {/* Términos y Condiciones */}
+                            <div className="flex items-start gap-2.5">
                                 <input
+                                    id="reg-terminos"
+                                    name="terminos"
                                     type="checkbox"
                                     checked={aceptar}
                                     onChange={(e) => setAceptar(e.target.checked)}
-                                    className="w-4 h-4 mt-0.5 rounded text-sky-600 focus:ring-sky-500 border-slate-300 cursor-pointer"
+                                    disabled={cargando}
+                                    aria-required="true"
+                                    className="w-4 h-4 mt-0.5 rounded text-sky-600 border-slate-300 focus:ring-sky-500 cursor-pointer"
                                 />
-                                <span className="text-xs text-slate-600 leading-relaxed">
+                                <label
+                                    htmlFor="reg-terminos"
+                                    className="text-xs text-slate-600 leading-relaxed select-none"
+                                >
                                     Acepto los{' '}
-                                    <a href="#" className="text-sky-600 hover:underline font-semibold">Términos de Servicio</a>{' '}
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            alert(
+                                                'Términos de Servicio StarLife:\n- Pedidos mínimos a partir de 5 bidones retornables de 20L.\n- Canje 1x1 multimarca contra entrega en buen estado.\n- Cobertura sujeta a ruta en Chimbote y Nuevo Chimbote.'
+                                            )
+                                        }
+                                        className="text-sky-600 hover:text-sky-700 hover:underline font-semibold rounded focus-visible:outline-none cursor-pointer"
+                                    >
+                                        Términos de Servicio
+                                    </button>{' '}
                                     y la{' '}
-                                    <a href="#" className="text-sky-600 hover:underline font-semibold">Política de Privacidad</a>.
-                                </span>
-                            </label>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            alert(
+                                                'Política de Privacidad StarLife:\n- Sus datos comerciales se utilizan exclusivamente para coordinar entregas y emitir comprobantes de pago.'
+                                            )
+                                        }
+                                        className="text-sky-600 hover:text-sky-700 hover:underline font-semibold rounded focus-visible:outline-none cursor-pointer"
+                                    >
+                                        Política de Privacidad
+                                    </button>.
+                                </label>
+                            </div>
 
-                            {/* Botón con micro-interacción y efecto shimmer */}
+                            {/* Botón de envío */}
                             <button
                                 type="submit"
                                 disabled={cargando}
-                                className="group relative w-full py-3.5 bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-500 hover:to-sky-400 text-white font-bold rounded-xl shadow-lg shadow-sky-600/25 hover:shadow-sky-600/35 transition-all duration-200 transform hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 overflow-hidden"
+                                aria-busy={cargando}
+                                className="group relative w-full py-3.5 bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-500 hover:to-sky-400 text-white font-bold rounded-xl shadow-lg shadow-sky-600/25 hover:shadow-sky-600/35 transition-all duration-200 transform hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 overflow-hidden focus:outline-none focus:ring-2 focus:ring-sky-500"
                             >
-                                {/* Destello continuo suave de shimmer */}
-                                <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 animate-shimmer pointer-events-none"></div>
-
+                                <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 animate-shimmer pointer-events-none" aria-hidden="true" />
                                 {cargando ? (
                                     <>
-                                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
                                         <span>Creando cuenta...</span>
                                     </>
                                 ) : (
                                     <>
                                         <span>Crear mi Cuenta Comercial</span>
-                                        <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
+                                        <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
                                     </>
                                 )}
                             </button>
 
                             {/* Enlace a Login */}
-                            <p className="text-sm text-center text-slate-500 font-medium mt-3">
+                            <p className="text-sm text-center text-slate-500 font-medium mt-1">
                                 ¿Ya tienes una cuenta comercial?{' '}
-                                <Link to="/login" className="text-sky-600 hover:text-sky-700 font-bold hover:underline transition">
+                                <Link
+                                    to="/login"
+                                    className="text-sky-600 hover:text-sky-700 font-bold hover:underline transition-colors focus-visible:outline-none"
+                                >
                                     Inicia sesión aquí
                                 </Link>
                             </p>
