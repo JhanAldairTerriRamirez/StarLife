@@ -366,7 +366,7 @@ export default function CajaPlanta() {
 
                         {/* Barra de Búsqueda Rápida */}
                         <div className="relative w-full sm:w-72">
-                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                                 type="text"
                                 placeholder="Buscar cliente, pedido o teléfono..."
@@ -398,7 +398,7 @@ export default function CajaPlanta() {
                             <Clock className="w-3.5 h-3.5" />
                             <span>Yape por Validar</span>
                             {yapePendientes.length > 0 && (
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
                                     filtroTab === 'pendientes' ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700'
                                 }`}>
                                     {yapePendientes.length}

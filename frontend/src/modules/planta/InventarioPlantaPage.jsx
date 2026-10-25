@@ -437,7 +437,7 @@ export default function InventarioPlanta() {
                             setMotivoDescuadre('canje_pendiente');
                             setModalAuditoria(true);
                         }}
-                        className="inline-flex items-center gap-2 px-4.5 py-2.5 rounded-2xl font-bold text-white text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 shadow-xs transition cursor-pointer"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl font-bold text-white text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 shadow-xs transition cursor-pointer"
                     >
                         <FileCheck className="w-4 h-4 text-emerald-100" />
                         <span>Cuadrar Bidones de Hoy</span>
