@@ -1,0 +1,95 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import authRoutes from './modules/auth/auth.routes.js';
+
+// Cargar variables de entorno
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:5173';
+
+// ==========================================
+// MIDDLEWARES GLOBALES
+// ==========================================
+
+// Configuración de CORS flexible para permitir Vite en cualquier puerto local (5173, 5174, etc.)
+app.use(cors({
+    origin: (origin, callback) => {
+        // Permitir peticiones sin origen (como mobile apps, curl, etc.) o desde localhost
+        if (!origin || /^http:\/\/localhost:\d+$/.test(origin) || /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error('Bloqueado por política CORS de StarLife'));
+        }
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-audit-test']
+}));
+
+// Parseo de cuerpo JSON y URL-encoded
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// ==========================================
+// RUTAS DE LA API
+// ==========================================
+
+// Ruta de comprobación de salud del servidor (Healthcheck)
+app.get('/api/health', (req, res) => {
+    res.status(200).json({
+        success: true,
+        message: 'API REST de StarLife S.A.C. Operativa',
+        version: '1.0.0',
+        entorno: process.env.NODE_ENV || 'development',
+        timestamp: new Date().toISOString()
+    });
+});
+
+// Rutas de Autenticación
+app.use('/api/auth', authRoutes);
+
+// Manejo de rutas inexistentes (404)
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        message: `La ruta solicitada [${req.method} ${req.originalUrl}] no existe en este servidor`
+    });
+});
+
+// ==========================================
+// MANEJADOR CENTRALIZADO DE ERRORES (500)
+// ==========================================
+app.use((err, req, res, next) => {
+    const statusCode = err.statusCode || 500;
+    const message = err.message || 'Ocurrió un error inesperado en el servidor';
+
+    // Imprimir el error en consola para diagnóstico durante el desarrollo
+    if (process.env.NODE_ENV === 'development') {
+        console.error(`\x1b[31m[Error ${statusCode}]\x1b[0m ${message}`);
+        if (statusCode === 500 && err.stack) {
+            console.error(err.stack);
+        }
+    }
+
+    res.status(statusCode).json({
+        success: false,
+        message
+    });
+});
+
+// ==========================================
+// INICIO DEL SERVIDOR
+// ==========================================
+app.listen(PORT, () => {
+    console.log(`\n==================================================`);
+    console.log(`💧 StarLife S.A.C. - Backend API REST Activo`);
+    console.log(`🚀 Servidor escuchando en: http://localhost:${PORT}`);
+    console.log(`📡 Rutas Auth:           http://localhost:${PORT}/api/auth`);
+    console.log(`🩺 Healthcheck:          http://localhost:${PORT}/api/health`);
+    console.log(`==================================================\n`);
+});
+
+export default app;

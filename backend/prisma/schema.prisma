@@ -1,0 +1,321 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model caja_turno {
+  id_caja_turno          Int               @id @default(autoincrement())
+  id_usuario_cajero      Int
+  fecha_apertura         DateTime          @default(now()) @db.Timestamptz(6)
+  turno                  String            @db.VarChar(20)
+  monto_apertura         Decimal           @default(100.00) @db.Decimal(10, 2)
+  total_efectivo_caja    Decimal           @default(0.00) @db.Decimal(10, 2)
+  total_digital_validado Decimal           @default(0.00) @db.Decimal(10, 2)
+  monto_cierre_real      Decimal?          @db.Decimal(10, 2)
+  fecha_cierre           DateTime?         @db.Timestamptz(6)
+  estado_caja            String            @default("Abierta") @db.VarChar(20)
+  usuario                usuario           @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_caja_usuario")
+  gasto_operativo        gasto_operativo[]
+  pago                   pago[]
+
+  @@index([id_usuario_cajero], map: "idx_caja_cajero")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cliente {
+  id_cliente             Int                 @id @default(autoincrement())
+  id_usuario             Int                 @unique
+  tipo_documento         String              @default("RUC") @db.VarChar(10)
+  numero_documento       String              @unique @db.VarChar(15)
+  razon_social           String              @db.VarChar(120)
+  contacto_encargado     String              @db.VarChar(80)
+  saldo_envases_custodia Int                 @default(0)
+  fecha_registro         DateTime            @default(now()) @db.Timestamptz(6)
+  fecha_actualizacion    DateTime            @default(now()) @db.Timestamptz(6)
+  usuario                usuario             @relation(fields: [id_usuario], references: [id_usuario], map: "fk_cliente_usuario")
+  direccion_entrega      direccion_entrega[]
+  pedido                 pedido[]
+
+  @@index([numero_documento], map: "idx_cliente_documento")
+  @@index([id_usuario], map: "idx_cliente_usuario")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cuadre_diario_inventario {
+  id_cuadre_inv          Int      @id @default(autoincrement())
+  id_usuario_auditor     Int
+  fecha_auditoria        DateTime @default(now()) @db.Timestamptz(6)
+  turno_auditoria        String   @db.VarChar(20)
+  conteo_fisico_total    Int
+  saldo_teorico_esperado Int
+  diferencia_balance     Int
+  resultado_evaluacion   String   @db.VarChar(30)
+  motivo_descuadre       String?  @db.VarChar(100)
+  usuario                usuario  @relation(fields: [id_usuario_auditor], references: [id_usuario], map: "fk_cuadre_auditor")
+
+  @@index([id_usuario_auditor], map: "idx_cuadre_auditor")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model detalle_pedido {
+  id_detalle      Int      @id @default(autoincrement())
+  id_pedido       Int
+  id_producto     Int
+  cantidad        Int
+  precio_unitario Decimal  @db.Decimal(10, 2)
+  subtotal        Decimal? @default(dbgenerated("((cantidad)::numeric * precio_unitario)")) @db.Decimal(10, 2)
+  pedido          pedido   @relation(fields: [id_pedido], references: [id_pedido], onDelete: Cascade, map: "fk_detalle_pedido")
+  producto        producto @relation(fields: [id_producto], references: [id_producto], map: "fk_detalle_producto")
+
+  @@unique([id_pedido, id_producto], map: "uq_pedido_producto")
+  @@index([id_pedido], map: "idx_detalle_pedido")
+  @@index([id_producto], map: "idx_detalle_producto")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model direccion_entrega {
+  id_direccion    Int      @id @default(autoincrement())
+  id_cliente      Int
+  direccion_texto String   @db.VarChar(200)
+  referencia      String?  @db.VarChar(150)
+  distrito        String   @db.VarChar(50)
+  coordenadas_gps String?  @db.VarChar(60)
+  es_principal    Boolean  @default(true)
+  fecha_registro  DateTime @default(now()) @db.Timestamptz(6)
+  cliente         cliente  @relation(fields: [id_cliente], references: [id_cliente], onDelete: Cascade, map: "fk_direccion_cliente")
+  pedido          pedido[]
+
+  @@index([id_cliente], map: "idx_direccion_cliente")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model gasto_operativo {
+  id_gasto           Int        @id @default(autoincrement())
+  id_caja_turno      Int
+  categoria_gasto    String     @db.VarChar(50)
+  descripcion_motivo String     @db.VarChar(200)
+  monto_gasto        Decimal    @db.Decimal(10, 2)
+  fecha_registro     DateTime   @default(now()) @db.Timestamptz(6)
+  caja_turno         caja_turno @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_gasto_caja")
+
+  @@index([id_caja_turno], map: "idx_gasto_caja")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model hoja_ruta {
+  id_hoja_ruta              Int           @id @default(autoincrement())
+  codigo_ruta               String        @unique @db.VarChar(20)
+  id_vehiculo               Int
+  id_usuario_chofer         Int
+  fecha_despacho            DateTime      @db.Date
+  turno_despacho            String        @db.VarChar(20)
+  bidones_cargados_salida   Int
+  bidones_retornados_vacios Int           @default(0)
+  total_efectivo_rendido    Decimal       @default(0.00) @db.Decimal(10, 2)
+  estado_ruta               String        @default("Planificada") @db.VarChar(25)
+  fecha_creacion            DateTime      @default(now()) @db.Timestamptz(6)
+  usuario                   usuario       @relation(fields: [id_usuario_chofer], references: [id_usuario], map: "fk_hoja_chofer")
+  vehiculo                  vehiculo      @relation(fields: [id_vehiculo], references: [id_vehiculo], map: "fk_hoja_vehiculo")
+  parada_ruta               parada_ruta[]
+
+  @@index([id_usuario_chofer], map: "idx_hoja_chofer")
+  @@index([id_vehiculo], map: "idx_hoja_vehiculo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model intercambio_envases {
+  id_intercambio            Int      @id @default(autoincrement())
+  id_pedido                 Int      @unique
+  bidones_entregados_llenos Int
+  bidones_recibidos_vacios  Int      @default(0)
+  bidones_nuevos_comprados  Int      @default(0)
+  diferencia_canje          Int
+  fecha_registro            DateTime @default(now()) @db.Timestamptz(6)
+  pedido                    pedido   @relation(fields: [id_pedido], references: [id_pedido], onDelete: Cascade, map: "fk_intercambio_pedido")
+
+  @@index([id_pedido], map: "idx_intercambio_pedido")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model inventario_bidon {
+  id_inventario           Int                     @id @default(autoincrement())
+  stock_llenos_planta     Int
+  stock_vacios_planta     Int
+  stock_clientes_custodia Int
+  stock_mermas_bajas      Int                     @default(0)
+  total_parque_empresa    Int                     @default(69)
+  fecha_balance           DateTime                @default(now()) @db.Timestamptz(6)
+  movimiento_inventario   movimiento_inventario[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model movimiento_inventario {
+  id_movimiento     Int              @id @default(autoincrement())
+  id_inventario     Int
+  tipo_movimiento   String           @db.VarChar(40)
+  cantidad_bidones  Int
+  origen_ubicacion  String           @db.VarChar(50)
+  destino_ubicacion String           @db.VarChar(50)
+  fecha_movimiento  DateTime         @default(now()) @db.Timestamptz(6)
+  inventario_bidon  inventario_bidon @relation(fields: [id_inventario], references: [id_inventario], map: "fk_movimiento_inventario")
+
+  @@index([id_inventario], map: "idx_movimiento_inv")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model pago {
+  id_pago              Int         @id @default(autoincrement())
+  id_pedido            Int
+  id_caja_turno        Int?
+  id_usuario_validador Int?
+  monto_pagado         Decimal     @db.Decimal(10, 2)
+  metodo_pago          String      @db.VarChar(30)
+  codigo_operacion     String?     @db.VarChar(50)
+  voucher_url          String?     @db.VarChar(255)
+  estado_pago          String      @default("Pendiente") @db.VarChar(30)
+  fecha_pago           DateTime    @default(now()) @db.Timestamptz(6)
+  caja_turno           caja_turno? @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_pago_caja")
+  pedido               pedido      @relation(fields: [id_pedido], references: [id_pedido], map: "fk_pago_pedido")
+  usuario              usuario?    @relation(fields: [id_usuario_validador], references: [id_usuario], onDelete: Restrict, map: "fk_pago_validador")
+
+  @@index([id_caja_turno], map: "idx_pago_caja")
+  @@index([id_pedido], map: "idx_pago_pedido")
+  @@index([id_usuario_validador], map: "idx_pago_validador")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model parada_ruta {
+  id_parada             Int              @id @default(autoincrement())
+  id_hoja_ruta          Int
+  id_pedido             Int
+  numero_orden_visita   Int
+  hora_estimada_llegada DateTime?        @db.Time(6)
+  hora_visita_real      DateTime?        @db.Time(6)
+  estado_visita         String           @default("Pendiente") @db.VarChar(25)
+  cobranza_realizada    Decimal          @default(0.00) @db.Decimal(10, 2)
+  hoja_ruta             hoja_ruta        @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], onDelete: Cascade, map: "fk_parada_hoja")
+  pedido                pedido           @relation(fields: [id_pedido], references: [id_pedido], map: "fk_parada_pedido")
+  registro_merma        registro_merma[]
+
+  @@index([id_hoja_ruta], map: "idx_parada_hoja")
+  @@index([id_pedido], map: "idx_parada_pedido")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model pedido {
+  id_pedido           Int                  @id @default(autoincrement())
+  codigo_pedido       String               @unique @db.VarChar(20)
+  id_cliente          Int
+  id_direccion        Int
+  fecha_emision       DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_programada    DateTime             @db.Date
+  turno_entrega       String               @db.VarChar(30)
+  monto_total         Decimal              @default(0.00) @db.Decimal(10, 2)
+  estado_pedido       String               @default("Pendiente") @db.VarChar(30)
+  observaciones       String?              @db.VarChar(200)
+  fecha_actualizacion DateTime             @default(now()) @db.Timestamptz(6)
+  detalle_pedido      detalle_pedido[]
+  intercambio_envases intercambio_envases?
+  pago                pago[]
+  parada_ruta         parada_ruta[]
+  cliente             cliente              @relation(fields: [id_cliente], references: [id_cliente], map: "fk_pedido_cliente")
+  direccion_entrega   direccion_entrega    @relation(fields: [id_direccion], references: [id_direccion], map: "fk_pedido_direccion")
+
+  @@index([id_cliente], map: "idx_pedido_cliente")
+  @@index([id_direccion], map: "idx_pedido_direccion")
+  @@index([estado_pedido], map: "idx_pedido_estado")
+  @@index([fecha_programada], map: "idx_pedido_fecha")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model producto {
+  id_producto     Int              @id @default(autoincrement())
+  codigo_producto String           @unique @db.VarChar(20)
+  nombre_producto String           @db.VarChar(100)
+  descripcion     String?          @db.VarChar(200)
+  precio_base_b2b Decimal          @db.Decimal(10, 2)
+  es_retornable   Boolean          @default(true)
+  estado_activo   Boolean          @default(true)
+  fecha_creacion  DateTime         @default(now()) @db.Timestamptz(6)
+  detalle_pedido  detalle_pedido[]
+
+  @@index([codigo_producto], map: "idx_producto_codigo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model registro_merma {
+  id_merma             Int          @id @default(autoincrement())
+  id_parada            Int?
+  origen_merma         String       @default("Ruta Reparto") @db.VarChar(30)
+  cantidad_deteriorada Int
+  tipo_falla_rotura    String       @db.VarChar(50)
+  motivo_baja          String       @db.VarChar(150)
+  fecha_registro       DateTime     @default(now()) @db.Timestamptz(6)
+  parada_ruta          parada_ruta? @relation(fields: [id_parada], references: [id_parada], map: "fk_merma_parada")
+
+  @@index([id_parada], map: "idx_merma_parada")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model rol {
+  id_rol       Int       @id @default(autoincrement())
+  nombre_rol   String    @unique @db.VarChar(50)
+  descripcion  String?   @db.VarChar(150)
+  nivel_acceso Int       @default(1)
+  usuario      usuario[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model usuario {
+  id_usuario               Int                        @id @default(autoincrement())
+  id_rol                   Int
+  email                    String?                    @unique @db.VarChar(100)
+  telefono                 String?                    @unique @db.VarChar(20)
+  password_hash            String                     @db.VarChar(255)
+  nombre_completo          String                     @db.VarChar(100)
+  estado_activo            Boolean                    @default(true)
+  fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)
+  fecha_actualizacion      DateTime                   @default(now()) @db.Timestamptz(6)
+  caja_turno               caja_turno[]
+  cliente                  cliente?
+  cuadre_diario_inventario cuadre_diario_inventario[]
+  hoja_ruta                hoja_ruta[]
+  pago                     pago[]
+  rol                      rol                        @relation(fields: [id_rol], references: [id_rol], map: "fk_usuario_rol")
+
+  @@index([email], map: "idx_usuario_email")
+  @@index([id_rol], map: "idx_usuario_rol")
+  @@index([telefono], map: "idx_usuario_telefono")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model vehiculo {
+  id_vehiculo       Int         @id @default(autoincrement())
+  placa_rodaje      String      @unique @db.VarChar(15)
+  marca_modelo      String      @db.VarChar(60)
+  capacidad_bidones Int
+  estado_operativo  String      @default("Disponible") @db.VarChar(25)
+  hoja_ruta         hoja_ruta[]
+}

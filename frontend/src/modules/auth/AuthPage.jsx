@@ -1,795 +1,787 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import {
     Droplets,
-    Store,
+    Droplet,
+    Building2,
     Lock,
     Eye,
     EyeOff,
     ArrowRight,
     ArrowLeft,
     AlertCircle,
-    Factory,
-    Truck,
     Phone,
+    Mail,
+    User,
     X,
-    ChevronDown,
-    ChevronUp,
-    FileText,
-    CheckCircle2
+    ShieldCheck,
+    Truck,
 } from 'lucide-react';
 
 export default function Auth({ modoInicial }) {
     const navigate = useNavigate();
     const location = useLocation();
+    const { login, register, loginWithGoogle } = useAuth();
 
-    // Determinar modo activo según la ruta actual ('login' | 'registro')
-    const rutaModo = location.pathname.includes('registro') ? 'registro' : 'login';
-    const [modo, setModo] = useState(modoInicial || rutaModo);
-    const [fase, setFase] = useState('idle'); // 'idle' | 'exiting' | 'entering'
-    const [direccion, setDireccion] = useState('forward'); // 'forward' (login->reg) | 'backward' (reg->login)
-    const timeoutRef = useRef(null);
+    const modo = location.pathname.includes('registro') ? 'registro' : (modoInicial || 'login');
+    const ir = (m) => navigate(m === 'registro' ? '/registro' : '/login');
 
-    // ==========================================
-    // ESTADOS DE LOGIN
-    // ==========================================
-    const [tipoAcceso, setTipoAcceso] = useState('cliente'); // 'cliente' | 'caja' | 'repartidor'
-    const [identificadorLogin, setIdentificadorLogin] = useState('943000000');
-    const [passwordLogin, setPasswordLogin] = useState('123456');
-    const [mostrarPasswordLogin, setMostrarPasswordLogin] = useState(false);
-    const [cargandoLogin, setCargandoLogin] = useState(false);
-    const [errorLogin, setErrorLogin] = useState('');
-    const [olvidoModal, setOlvidoModal] = useState(false);
+    // ── LOGIN ──────────────────────────────────────────────────────────────
+    const [identificador, setIdentificador] = useState(() => localStorage.getItem('starlife_recordar_id') || '');
+    const [passLogin, setPassLogin] = useState('');
+    const [verPassLogin, setVerPassLogin] = useState(false);
+    const [recordar, setRecordar] = useState(() => localStorage.getItem('starlife_recordarme') !== 'false');
+    const [loadingLogin, setLoadingLogin] = useState(false);
+    const [loadingGoogle, setLoadingGoogle] = useState(false);
+    const [errLogin, setErrLogin] = useState('');
+    const [modalRecuperar, setModalRecuperar] = useState(false);
+    const [avisoGoogle, setAvisoGoogle] = useState(false);
 
-    // ==========================================
-    // ESTADOS DE REGISTRO
-    // ==========================================
-    const [nombreReg, setNombreReg] = useState('');
-    const [celularReg, setCelularReg] = useState('');
-    const [passwordReg, setPasswordReg] = useState('');
-    const [confirmarPasswordReg, setConfirmarPasswordReg] = useState('');
-    const [mostrarPasswordReg, setMostrarPasswordReg] = useState(false);
-    const [rucReg, setRucReg] = useState('');
-    const [mostrarRucReg, setMostrarRucReg] = useState(false);
-    const [aceptarTerminos, setAceptarTerminos] = useState(false);
-    const [cargandoReg, setCargandoReg] = useState(false);
-    const [errorReg, setErrorReg] = useState('');
+    // ── REGISTRO ───────────────────────────────────────────────────────────
+    const [nombre, setNombre] = useState('');
+    const [contacto, setContacto] = useState('');
+    const [passReg, setPassReg] = useState('');
+    const [passConfirm, setPassConfirm] = useState('');
+    const [verPassReg, setVerPassReg] = useState(false);
+    const [terminos, setTerminos] = useState(false);
+    const [loadingReg, setLoadingReg] = useState(false);
+    const [errReg, setErrReg] = useState('');
+    const [erroresReg, setErroresReg] = useState({});
 
-    // Sincronizar si el usuario navega con botones Adelante/Atrás del navegador
-    useEffect(() => {
-        if (rutaModo !== modo) {
-            const nuevaDir = rutaModo === 'registro' ? 'forward' : 'backward';
-            setDireccion(nuevaDir);
-            setFase('exiting');
-            timeoutRef.current = setTimeout(() => {
-                setModo(rutaModo);
-                setFase('entering');
-                requestAnimationFrame(() => {
-                    timeoutRef.current = setTimeout(() => {
-                        setFase('idle');
-                    }, 20);
-                });
-            }, 140);
-        }
-        return () => {
-            if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        };
-    }, [rutaModo]);
-
-    // Transición fluida in-place de Emil Kowalski
-    const transicionarA = (nuevoModo) => {
-        if (nuevoModo === modo || fase !== 'idle') return;
-
-        const nuevaDir = nuevoModo === 'registro' ? 'forward' : 'backward';
-        setDireccion(nuevaDir);
-        setFase('exiting');
-
-        timeoutRef.current = setTimeout(() => {
-            setModo(nuevoModo);
-            navigate(nuevoModo === 'registro' ? '/registro' : '/login', { replace: false });
-            setFase('entering');
-
-            requestAnimationFrame(() => {
-                timeoutRef.current = setTimeout(() => {
-                    setFase('idle');
-                }, 20);
+    // Limpia el error de un campo individual al escribir
+    const limpiarErrorCampo = (campo) => {
+        if (erroresReg[campo]) {
+            setErroresReg((prev) => {
+                const next = { ...prev };
+                delete next[campo];
+                return next;
             });
-        }, 140);
+        }
     };
 
-    // Accesibilidad: Tecla Escape para cerrar modal de recuperación
+    // Auto-eliminación temporal de advertencias tras 4 segundos (evita deformación persistente)
     useEffect(() => {
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && olvidoModal) {
-                setOlvidoModal(false);
+        if (Object.keys(erroresReg).length === 0) return;
+        const timer = setTimeout(() => {
+            setErroresReg({});
+        }, 4000);
+        return () => clearTimeout(timer);
+    }, [erroresReg]);
+
+    useEffect(() => {
+        if (!errReg) return;
+        const timer = setTimeout(() => {
+            setErrReg('');
+        }, 4500);
+        return () => clearTimeout(timer);
+    }, [errReg]);
+
+    useEffect(() => {
+        if (!errLogin) return;
+        const timer = setTimeout(() => {
+            setErrLogin('');
+        }, 4500);
+        return () => clearTimeout(timer);
+    }, [errLogin]);
+
+    // Escape cierra modales activos
+    useEffect(() => {
+        if (!modalRecuperar && !avisoGoogle) return;
+        const h = (e) => {
+            if (e.key === 'Escape') {
+                setModalRecuperar(false);
+                setAvisoGoogle(false);
             }
         };
-        if (olvidoModal) window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [olvidoModal]);
+        window.addEventListener('keydown', h);
+        return () => window.removeEventListener('keydown', h);
+    }, [modalRecuperar, avisoGoogle]);
 
-    // Selector de acceso rápido en Login
-    const cambiarApartado = (nuevoTipo) => {
-        setTipoAcceso(nuevoTipo);
-        setErrorLogin('');
-        if (nuevoTipo === 'cliente') {
-            setIdentificadorLogin('943000000');
-            setPasswordLogin('123456');
-        } else if (nuevoTipo === 'caja') {
-            setIdentificadorLogin('caja@starlife.pe');
-            setPasswordLogin('123456');
-        } else if (nuevoTipo === 'repartidor') {
-            setIdentificadorLogin('chofer@starlife.pe');
-            setPasswordLogin('123456');
+    // ── SUBMIT LOGIN ───────────────────────────────────────────────────────
+    const submitLogin = async (e) => {
+        e.preventDefault();
+        setErrLogin('');
+        const id = identificador.trim();
+        if (!id) return setErrLogin('Ingresa tu celular o correo.');
+        if (!passLogin) return setErrLogin('Ingresa tu contraseña.');
+        setLoadingLogin(true);
+        try {
+            const u = await login(id, passLogin, recordar);
+            const rol = u.rol?.nombre_rol;
+            if (rol === 'ADMINISTRADOR') navigate('/planta');
+            else if (rol === 'SUPERVISOR_PLANTA') navigate('/planta/inventario');
+            else if (rol === 'CAJERO') navigate('/planta/caja');
+            else if (rol === 'CHOFER') navigate('/reparto');
+            else navigate('/cliente');
+        } catch (err) {
+            setErrLogin(err.message || 'No se pudo iniciar sesión. Verifica tus datos.');
+        } finally {
+            setLoadingLogin(false);
         }
     };
 
-    // ==========================================
-    // SUBMIT: LOGIN
-    // ==========================================
-    const handleSubmitLogin = (e) => {
+    // ── LOGIN CON GOOGLE (OAuth 2.0 con Popup Oficial de Google) ───────────
+    const handleGoogleLogin = () => {
+        const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+        if (!googleClientId) {
+            setAvisoGoogle(true);
+            return;
+        }
+
+        if (window.google?.accounts?.oauth2) {
+            const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                client_id: googleClientId,
+                scope: 'email profile openid',
+                callback: async (tokenResponse) => {
+                    if (tokenResponse.error) {
+                        console.warn('[GoogleAuth] Error o cancelación:', tokenResponse.error);
+                        setErrLogin('Inicio de sesión con Google cancelado.');
+                        return;
+                    }
+                    try {
+                        setLoadingGoogle(true);
+                        const user = await loginWithGoogle({ access_token: tokenResponse.access_token });
+                        const rol = user.rol?.nombre_rol;
+                        if (rol === 'ADMINISTRADOR') navigate('/planta');
+                        else if (rol === 'SUPERVISOR_PLANTA') navigate('/planta/inventario');
+                        else if (rol === 'CAJERO') navigate('/planta/caja');
+                        else if (rol === 'CHOFER') navigate('/reparto');
+                        else navigate('/cliente');
+                    } catch (err) {
+                        setErrLogin(err.message || 'Error al autenticar con Google. Intente nuevamente.');
+                    } finally {
+                        setLoadingGoogle(false);
+                    }
+                }
+            });
+            tokenClient.requestAccessToken();
+        } else {
+            setErrLogin('El servicio de Google se está conectando. Por favor reintenta en un instante.');
+        }
+    };
+
+    // ── SUBMIT REGISTRO (Validación profesional por campo) ───────────────────
+    const submitRegistro = async (e) => {
         e.preventDefault();
-        setErrorLogin('');
+        setErrReg('');
+        const nuevosErrores = {};
+        const nombreLimpio = nombre.trim();
+        const contactoLimpio = contacto.trim();
 
-        const idLimpio = identificadorLogin.trim();
-        if (!idLimpio) {
-            setErrorLogin('Ingresa tus credenciales de acceso.');
-            return;
-        }
-        if (!passwordLogin.trim()) {
-            setErrorLogin('Ingresa tu contraseña.');
-            return;
+        if (!nombreLimpio) {
+            nuevosErrores.nombre = 'Campo obligatorio';
         }
 
-        setCargandoLogin(true);
+        if (!contactoLimpio) {
+            nuevosErrores.contacto = 'Ingresa tu celular o correo';
+        } else if (contactoLimpio.includes('@')) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactoLimpio)) {
+                nuevosErrores.contacto = 'Correo inválido';
+            }
+        } else {
+            const d = contactoLimpio.replace(/\D/g, '');
+            if (d.length !== 9 || d[0] !== '9') {
+                nuevosErrores.contacto = 'Debe ser de 9 dígitos (ej. 943 000 000)';
+            }
+        }
 
-        setTimeout(() => {
-            setCargandoLogin(false);
-            const lower = idLimpio.toLowerCase();
-            let rol = 'cliente_b2b';
-            let destino = '/cliente';
-            let nombreUsuario = idLimpio.length > 2 ? idLimpio : 'Cliente StarLife';
+        if (!passReg || passReg.length < 6) {
+            nuevosErrores.passReg = 'Mín. 6 caracteres';
+        }
+        if (!passConfirm) {
+            nuevosErrores.passConfirm = 'Confirma tu contraseña';
+        } else if (passReg !== passConfirm) {
+            nuevosErrores.passConfirm = 'No coincide';
+        }
 
-            if (tipoAcceso === 'caja' || lower.includes('caja') || lower.includes('planta')) {
-                rol = 'planta_operador';
-                destino = '/planta/caja';
-                nombreUsuario = 'Empleado de Caja y Planta';
-            } else if (tipoAcceso === 'repartidor' || lower.includes('chofer') || lower.includes('repartidor')) {
-                rol = 'repartidor_ruta';
-                destino = '/reparto';
-                nombreUsuario = 'Repartidor en Ruta';
+        if (!terminos) {
+            nuevosErrores.terminos = 'Debes aceptar los Términos y Condiciones para continuar';
+        }
+
+        if (Object.keys(nuevosErrores).length > 0) {
+            setErroresReg(nuevosErrores);
+            return;
+        }
+
+        setErroresReg({});
+        setLoadingReg(true);
+        try {
+            let datosContacto = {};
+            if (contactoLimpio.includes('@')) {
+                datosContacto = { email: contactoLimpio.toLowerCase() };
+            } else {
+                datosContacto = { telefono: contactoLimpio.replace(/\D/g, '') };
             }
 
-            const usuarioAutenticado = {
-                identificador: idLimpio,
-                telefono: /^\d{9}$/.test(idLimpio) ? idLimpio : '',
-                email: idLimpio.includes('@') ? idLimpio : '',
-                nombre: nombreUsuario,
-                razonSocial: nombreUsuario,
-                rol,
-                loginAt: new Date().toISOString()
-            };
-            localStorage.setItem('starlife_usuario', JSON.stringify(usuarioAutenticado));
-            navigate(destino);
-        }, 350);
-    };
-
-    // ==========================================
-    // SUBMIT: REGISTRO
-    // ==========================================
-    const handleSubmitRegistro = (e) => {
-        e.preventDefault();
-        setErrorReg('');
-
-        if (!nombreReg.trim()) {
-            setErrorReg('Ingresa el nombre de tu negocio o nombre personal.');
-            return;
-        }
-        if (!/^\d{9}$/.test(celularReg)) {
-            setErrorReg('El celular debe tener exactamente 9 dígitos numéricos.');
-            return;
-        }
-        if (passwordReg.length < 6) {
-            setErrorReg('La contraseña debe tener al menos 6 caracteres.');
-            return;
-        }
-        if (passwordReg !== confirmarPasswordReg) {
-            setErrorReg('Las contraseñas no coinciden.');
-            return;
-        }
-        if (!aceptarTerminos) {
-            setErrorReg('Debes aceptar los Términos de Servicio y la Política de Privacidad.');
-            return;
-        }
-
-        setCargandoReg(true);
-
-        setTimeout(() => {
-            setCargandoReg(false);
-            const nuevoUsuario = {
-                nombre: nombreReg.trim(),
-                razonSocial: nombreReg.trim(),
-                telefono: celularReg,
-                email: '',
-                ruc: rucReg.trim() || null,
-                rol: 'cliente_b2b',
-                registroAt: new Date().toISOString()
-            };
-            localStorage.setItem('starlife_usuario', JSON.stringify(nuevoUsuario));
+            await register({
+                nombre_completo: nombreLimpio,
+                razon_social: nombreLimpio,
+                ...datosContacto,
+                password: passReg,
+            });
             navigate('/cliente');
-        }, 400);
+        } catch (err) {
+            setErrReg(err.message || 'No se pudo crear la cuenta. Intenta de nuevo.');
+        } finally {
+            setLoadingReg(false);
+        }
     };
 
-    // Indicador de fortaleza de contraseña
-    const fortalezaPassword = () => {
-        if (!passwordReg) return { porcentaje: 0, texto: '', color: 'bg-slate-200' };
-        if (passwordReg.length < 4) return { porcentaje: 25, texto: 'Débil', color: 'bg-rose-500' };
-        if (passwordReg.length < 6) return { porcentaje: 50, texto: 'Regular', color: 'bg-amber-500' };
-        if (passwordReg.length < 8) return { porcentaje: 75, texto: 'Buena', color: 'bg-sky-600' };
-        return { porcentaje: 100, texto: 'Fuerte', color: 'bg-emerald-600' };
-    };
-    const fuerza = fortalezaPassword();
+    // Indicador de fortaleza
+    const fortaleza = (() => {
+        if (!passReg) return null;
+        if (passReg.length < 4) return { w: '25%', color: 'bg-rose-500', label: 'Muy corta' };
+        if (passReg.length < 6) return { w: '50%', color: 'bg-amber-400', label: 'Corta' };
+        if (passReg.length < 9) return { w: '75%', color: 'bg-sky-500', label: 'Aceptable' };
+        return { w: '100%', color: 'bg-emerald-500', label: 'Segura' };
+    })();
 
-    // Dinámica de clases de transición Emil Kowalski
-    // Opacidad + TranslateX + Micro-blur(2px)
-    let formTransitionClass = 'opacity-100 translate-x-0 filter-none transition-[transform,opacity,filter] duration-200 ease-out';
-    if (fase === 'exiting') {
-        const xOffset = direccion === 'forward' ? '-translate-x-3' : 'translate-x-3';
-        formTransitionClass = `opacity-0 ${xOffset} blur-[2px] transition-[transform,opacity,filter] duration-140 ease-in`;
-    } else if (fase === 'entering') {
-        const xOffset = direccion === 'forward' ? 'translate-x-3' : '-translate-x-3';
-        formTransitionClass = `opacity-0 ${xOffset} blur-[2px] transition-none`;
-    }
+    // ── Clases compartidas ─────────────────────────────────────────────────
+    const inputBase =
+        'w-full h-11 rounded-xl pl-11 pr-4 text-[14.5px] text-slate-900 ' +
+        'placeholder:text-[13.5px] placeholder:text-slate-400 focus:placeholder-transparent ' +
+        'bg-white border border-slate-300 ' +
+        'hover:border-slate-400 focus:border-sky-500 ' +
+        'outline-none focus:outline-none focus:ring-0 focus-visible:outline-none ' +
+        'transition-colors duration-150 ease-out ' +
+        'disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
+
+    const inputCompact =
+        'w-full h-10 rounded-xl pl-11 pr-4 text-[14px] text-slate-900 ' +
+        'placeholder:text-[13px] placeholder:text-slate-400 focus:placeholder-transparent ' +
+        'bg-white border border-slate-300 ' +
+        'hover:border-slate-400 focus:border-sky-500 ' +
+        'outline-none focus:outline-none focus:ring-0 focus-visible:outline-none ' +
+        'transition-colors duration-150 ease-out ' +
+        'disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
+
+    const labelClass = 'block text-[14px] font-semibold text-slate-700 font-sans';
+
+    const btnPrimary =
+        'w-full h-11 bg-sky-600 hover:bg-sky-500 active:scale-[0.99] ' +
+        'text-white text-[15.5px] font-semibold rounded-xl ' +
+        'shadow-xs hover:shadow-sm ' +
+        'transition-all duration-150 ' +
+        'flex items-center justify-center gap-2 cursor-pointer ' +
+        'disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2';
 
     return (
-        <div className="min-h-screen w-full bg-[#f8fafc] flex items-center justify-center p-4 sm:p-6 lg:p-8 font-sans selection:bg-sky-600 selection:text-white relative overflow-hidden">
-            {/* Iluminación Ambiental Crystalline Constante (Zero Flicker) */}
-            <div
-                className="absolute w-[600px] h-[600px] bg-sky-200/20 rounded-full blur-3xl pointer-events-none -top-24 -left-24"
-                aria-hidden="true"
-            />
-            <div
-                className="absolute w-[450px] h-[450px] bg-cyan-100/30 rounded-full blur-3xl pointer-events-none -bottom-20 -right-20"
-                aria-hidden="true"
-            />
+        <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[#f4f7fa] p-4 sm:p-6 font-sans">
 
-            {/* Contenedor Compartido de Autenticación (Shared Architectural Shell) */}
-            <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_4px_24px_rgba(15,23,42,0.06)] border border-slate-200/90 overflow-hidden flex flex-col lg:flex-row relative z-10 transition-[min-height] duration-250 ease-out">
+            {/* ────────────── CARD PRINCIPAL DE DOS PANELES ─────────────── */}
+            <div className="w-full max-w-[880px] bg-white rounded-2xl shadow-[0_16px_40px_-12px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.04)] border border-slate-200/90 overflow-hidden flex flex-col lg:flex-row">
 
-                {/* COLUMNA VISUAL FIJA 40% (Permanece 100% estable sin destruirse ni parpadear) */}
-                <div className="w-full lg:w-[40%] relative bg-slate-100 overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[220px] lg:min-h-[580px] border-b lg:border-b-0 lg:border-r border-slate-200 group shrink-0">
-                    {/* Imagen de fondo de agua natural */}
+                {/* ── PANEL IZQUIERDO: VISUAL Y COMUNICACIÓN (42%) ───────── */}
+                <div
+                    className="w-full lg:w-[42%] relative flex flex-col justify-between p-6 sm:p-7 min-h-[220px] lg:min-h-[500px] shrink-0 overflow-hidden bg-[#032b49]"
+                >
+                    {/* Fotografía original de agua en movimiento */}
                     <div
-                        className="absolute inset-0 bg-cover bg-center pointer-events-none transition-transform duration-700 group-hover:scale-105"
-                        style={{ backgroundImage: `url('/crystalline-water.jpg')` }}
+                        className="absolute inset-0 bg-cover bg-center pointer-events-none"
+                        style={{ backgroundImage: `url('/abstract-water.jpg')` }}
+                        aria-hidden="true"
+                    />
+                    {/* Capa de contraste con degradado vertical continuo:
+                        - Superior: azul oceánico traslúcido (~30%) que revela textura y frescura del agua
+                        - Central: transición progresiva hacia azul profundo (~65%)
+                        - Inferior: azul marino oscuro (~94%) para máxima legibilidad del texto blanco */}
+                    <div
+                        className="absolute inset-0 bg-gradient-to-b from-[#03446a]/30 via-[#032b49]/65 to-[#021526]/95 pointer-events-none"
                         aria-hidden="true"
                     />
 
-                    {/* Logotipo Superior en Vidrio Frosted Translúcido */}
-                    <div className="relative z-10">
+                    {/* Identidad visual StarLife: Símbolo de la gota en celeste armónico y nombre en blanco */}
+                    <div className="relative z-10 flex items-center">
                         <Link
                             to="/"
-                            className="inline-flex items-center gap-2.5 p-2 rounded-2xl bg-white/45 hover:bg-white/65 backdrop-blur-xl border border-white/50 transition-[background-color,transform] active:scale-[0.98] shadow-[0_8px_20px_-4px_rgba(14,165,233,0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
+                            className="inline-flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-lg group"
+                            title="Ir al inicio de StarLife"
                         >
-                            <div className="w-8 h-8 rounded-xl bg-sky-700 text-white flex items-center justify-center shadow-xs">
-                                <Droplets className="w-5 h-5 text-white" aria-hidden="true" />
+                            {/* Símbolo de la gota con fondo celeste armónico, sin apariencia de botón flotante */}
+                            <div className="w-8 h-8 rounded-lg bg-sky-400/20 text-sky-200 flex items-center justify-center shrink-0 transition-colors group-hover:bg-sky-400/30">
+                                <Droplet className="w-4 h-4 text-sky-200 fill-sky-200/30" aria-hidden="true" />
                             </div>
-                            <div className="pr-2">
-                                <span className="text-lg font-black tracking-tight text-slate-900 block leading-none">
-                                    Star<span className="text-sky-600">Life</span>
-                                </span>
-                                <span className="text-[9px] uppercase tracking-widest text-sky-800 font-bold block mt-0.5">
-                                    Agua Purificada
-                                </span>
-                            </div>
+                            {/* Nombre StarLife en blanco puro para máxima legibilidad (21–22 px) */}
+                            <span className="font-heading text-[21px] sm:text-[22px] font-bold text-white tracking-tight leading-none">
+                                StarLife
+                            </span>
                         </Link>
                     </div>
 
-                    {/* Mensaje Editorial Inferior: Crossfade suave in-place */}
-                    <div className="relative z-10 mt-auto pt-6">
-                        <div className="p-4 rounded-2xl bg-white/45 backdrop-blur-xl border border-white/50 shadow-[0_8px_20px_-4px_rgba(14,165,233,0.15)] transition-[opacity,transform] duration-200 ease-out">
+                    {/* Bloque comercial inferior integrado */}
+                    <div className="relative z-10 mt-auto pt-8 hidden sm:block">
+                        <div>
                             {modo === 'login' ? (
-                                <div className="space-y-1 animate-in fade-in duration-200">
-                                    <span className="text-xs font-bold text-sky-700 uppercase tracking-wider block">
-                                        Suministro B2B
-                                    </span>
-                                    <p className="text-xs text-slate-800 leading-relaxed font-medium">
-                                        Abastecimiento continuo de bidones de 20L para comercios e instituciones en Chimbote y Nuevo Chimbote.
+                                <div key="login-editorial" className="animate-content-fade">
+                                    <h2 className="text-white text-[26px] sm:text-[28px] font-bold leading-[1.2] tracking-tight font-heading max-w-[340px]">
+                                        Distribución directa para tu negocio
+                                    </h2>
+                                    <p className="mt-2.5 text-sky-100/90 text-[14px] sm:text-[14.5px] font-normal leading-[1.5] font-sans max-w-[340px]">
+                                        Atención rápida para bodegas, restaurantes y oficinas en Chimbote y Nuevo Chimbote con despacho en ruta programada.
                                     </p>
                                 </div>
                             ) : (
-                                <div className="space-y-2 animate-in fade-in duration-200">
-                                    <span className="text-xs font-bold text-sky-700 uppercase tracking-wider block">
-                                        Garantías Comerciales
-                                    </span>
-                                    <ul className="flex flex-col gap-y-1.5 text-xs text-slate-800 font-medium">
-                                        <li className="flex items-center gap-2">
-                                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                                            <span>Registro en 30 segundos</span>
-                                        </li>
-                                        <li className="flex items-center gap-2">
-                                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                                            <span>Pedidos desde celular (mín. 5)</span>
-                                        </li>
-                                        <li className="flex items-center gap-2">
-                                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                                            <span>Canje 1x1 multimarca</span>
-                                        </li>
-                                    </ul>
+                                <div key="reg-editorial" className="animate-content-fade">
+                                    <h2 className="text-white text-[26px] sm:text-[28px] font-bold leading-[1.2] tracking-tight font-heading max-w-[340px]">
+                                        Precios mayoristas y canje
+                                    </h2>
+                                    <p className="mt-2.5 text-sky-100/90 text-[14px] sm:text-[14.5px] font-normal leading-[1.5] font-sans max-w-[340px]">
+                                        Tarifa preferencial desde 5 bidones. Recibimos envases de cualquier marca comercial en buen estado, sin contratos forzosos.
+                                    </p>
                                 </div>
                             )}
+
+                            {/* Ventajas del servicio con espacio holgado arriba y separador sutil */}
+                            <div className="mt-8 pt-6 border-t border-white/20 flex items-center gap-6 text-[13.5px] text-white/95 font-semibold font-sans">
+                                <span className="inline-flex items-center gap-2">
+                                    <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+                                    Calidad certificada
+                                </span>
+                                <span className="inline-flex items-center gap-2">
+                                    <Truck className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+                                    Reparto puntual
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                {/* COLUMNA FORMULARIO DINÁMICO 60% (Con Morphing Direccional y Blur Bridge) */}
-                <div className="w-full lg:w-[60%] bg-white p-6 sm:p-10 lg:p-11 flex flex-col justify-center overflow-hidden relative">
-                    <div className={`w-full max-w-sm sm:max-w-md mx-auto ${formTransitionClass}`}>
+                {/* ── PANEL DERECHO: FORMULARIO (58%) ───────────────────── */}
+                <div className="w-full lg:w-[58%] p-6 sm:p-7 lg:py-6 lg:px-8 flex flex-col justify-center bg-white">
+                    <div key={modo} className="w-full max-w-[390px] mx-auto animate-content-fade">
 
-                        {/* ========================================================= */}
-                        {/* MODO LOGIN                                                */}
-                        {/* ========================================================= */}
+                        {/* Enlace «Volver al inicio» a la izquierda */}
+                        <div className="flex items-center justify-start mb-2.5 sm:mb-3">
+                            <Link
+                                to="/"
+                                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-500 hover:text-sky-600 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-md px-1 py-0.5"
+                            >
+                                <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" aria-hidden="true" />
+                                Volver al inicio
+                            </Link>
+                        </div>
+
+                        {/* ══════════════════════════════════════════════════
+                            MODO LOGIN
+                        ══════════════════════════════════════════════════ */}
                         {modo === 'login' ? (
-                            <div className="flex flex-col gap-y-5">
-                                {/* Botón Volver y Título */}
+                            <div className="flex flex-col">
+
                                 <div>
-                                    <Link
-                                        to="/"
-                                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-sky-600 transition-colors mb-3 group"
-                                    >
-                                        <ArrowLeft className="w-3.5 h-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" aria-hidden="true" />
-                                        <span>Volver a Inicio</span>
-                                    </Link>
-
-                                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                                        Iniciar Sesión
+                                    <h1 className="font-heading text-[30px] sm:text-[32px] font-bold text-slate-900 leading-tight tracking-tight">
+                                        Ingresa a tu cuenta
                                     </h1>
-                                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                                        Ingresa a tu módulo operativo o comercial
+                                    <p className="mt-2 text-[15px] font-normal text-slate-500 leading-normal font-sans">
+                                        Usa tu celular o correo registrado.
                                     </p>
                                 </div>
 
-                                {/* Segmented Control de Roles */}
-                                <div className="flex flex-col gap-y-1.5">
+                                {/* Error inline */}
+                                {errLogin && (
                                     <div
-                                        role="tablist"
-                                        aria-label="Portal de acceso"
-                                        className="grid grid-cols-3 p-1 bg-slate-100 rounded-xl border border-slate-200/70 text-xs gap-1"
-                                    >
-                                        <button
-                                            type="button"
-                                            role="tab"
-                                            id="tab-cliente"
-                                            aria-selected={tipoAcceso === 'cliente'}
-                                            aria-controls="panel-login-form"
-                                            onClick={() => cambiarApartado('cliente')}
-                                            className={`py-2 px-2 rounded-lg transition-[transform,background-color,color] duration-150 ease-out flex items-center justify-center gap-1.5 font-semibold text-xs active:scale-[0.98] ${
-                                                tipoAcceso === 'cliente'
-                                                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60 font-bold'
-                                                    : 'text-slate-500 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            <Store className={`w-3.5 h-3.5 ${tipoAcceso === 'cliente' ? 'text-sky-600' : 'text-slate-400'}`} aria-hidden="true" />
-                                            <span>Cliente B2B</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            role="tab"
-                                            id="tab-caja"
-                                            aria-selected={tipoAcceso === 'caja'}
-                                            aria-controls="panel-login-form"
-                                            onClick={() => cambiarApartado('caja')}
-                                            className={`py-2 px-2 rounded-lg transition-[transform,background-color,color] duration-150 ease-out flex items-center justify-center gap-1.5 font-semibold text-xs active:scale-[0.98] ${
-                                                tipoAcceso === 'caja'
-                                                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60 font-bold'
-                                                    : 'text-slate-500 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            <Factory className={`w-3.5 h-3.5 ${tipoAcceso === 'caja' ? 'text-sky-600' : 'text-slate-400'}`} aria-hidden="true" />
-                                            <span>Planta</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            role="tab"
-                                            id="tab-repartidor"
-                                            aria-selected={tipoAcceso === 'repartidor'}
-                                            aria-controls="panel-login-form"
-                                            onClick={() => cambiarApartado('repartidor')}
-                                            className={`py-2 px-2 rounded-lg transition-[transform,background-color,color] duration-150 ease-out flex items-center justify-center gap-1.5 font-semibold text-xs active:scale-[0.98] ${
-                                                tipoAcceso === 'repartidor'
-                                                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60 font-bold'
-                                                    : 'text-slate-500 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            <Truck className={`w-3.5 h-3.5 ${tipoAcceso === 'repartidor' ? 'text-sky-600' : 'text-slate-400'}`} aria-hidden="true" />
-                                            <span>Reparto</span>
-                                        </button>
-                                    </div>
-
-                                    <p className="text-[11px] text-slate-500 font-normal px-0.5">
-                                        {tipoAcceso === 'cliente' && 'Pedidos de bidones 20L y consulta de consumo.'}
-                                        {tipoAcceso === 'caja' && 'Validación de vouchers Yape y control de inventario.'}
-                                        {tipoAcceso === 'repartidor' && 'Hoja de ruta móvil, entregas del día y canje 1x1.'}
-                                    </p>
-                                </div>
-
-                                {/* Alerta de error */}
-                                {errorLogin && (
-                                    <div
-                                        id="login-error-msg"
+                                        id="err-login"
                                         role="alert"
                                         aria-live="assertive"
-                                        className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs sm:text-sm flex items-start gap-2.5"
+                                        className="mt-4 flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[13.5px] font-medium"
                                     >
-                                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
-                                        <span className="font-semibold">{errorLogin}</span>
+                                        <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" aria-hidden="true" />
+                                        {errLogin}
                                     </div>
                                 )}
 
-                                {/* Formulario Login */}
-                                <form
-                                    id="panel-login-form"
-                                    role="tabpanel"
-                                    aria-labelledby={`tab-${tipoAcceso}`}
-                                    onSubmit={handleSubmitLogin}
-                                    className="flex flex-col gap-y-4"
-                                >
-                                    {/* Identificador */}
-                                    <div className="flex flex-col gap-y-1">
-                                        <label
-                                            htmlFor="login-identificador"
-                                            className="block text-xs font-semibold text-slate-700"
-                                        >
-                                            {tipoAcceso === 'cliente' ? 'Celular / WhatsApp registrado' : 'Correo institucional o usuario'}
+                                <form id="form-login" onSubmit={submitLogin} className={`flex flex-col ${errLogin ? 'mt-4' : 'mt-6'}`} noValidate>
+
+                                    {/* Campo: celular o correo */}
+                                    <div className="flex flex-col gap-y-2">
+                                        <label htmlFor="login-id" className={labelClass}>
+                                            Celular o correo
                                         </label>
                                         <div className="relative group">
-                                            {tipoAcceso === 'cliente' ? (
-                                                <Phone className="w-5 h-5 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                                            ) : (
-                                                <Store className="w-5 h-5 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                                            )}
+                                            <User className="w-4 h-4 text-slate-400 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                             <input
-                                                id="login-identificador"
+                                                id="login-id"
                                                 name="identificador"
-                                                type={tipoAcceso === 'cliente' ? 'tel' : 'text'}
+                                                type="text"
                                                 autoComplete="username"
-                                                value={identificadorLogin}
-                                                onChange={(e) => setIdentificadorLogin(e.target.value)}
-                                                disabled={cargandoLogin}
-                                                aria-invalid={Boolean(errorLogin)}
-                                                aria-describedby={errorLogin ? 'login-error-msg' : undefined}
-                                                placeholder={tipoAcceso === 'cliente' ? 'Ej. 943000000' : 'usuario@starlife.pe'}
-                                                className={`w-full rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
-                                                    errorLogin
-                                                        ? 'border-rose-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
-                                                        : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15'
-                                                } focus:outline-none`}
+                                                value={identificador}
+                                                onChange={(e) => {
+                                                    setIdentificador(e.target.value);
+                                                    if (errLogin) setErrLogin('');
+                                                }}
+                                                disabled={loadingLogin}
+                                                aria-invalid={Boolean(errLogin)}
+                                                aria-describedby={errLogin ? 'err-login' : undefined}
+                                                placeholder="943 000 000 o nombre@correo.com"
+                                                className={`${inputBase} ${errLogin ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 required
                                             />
                                         </div>
                                     </div>
 
-                                    {/* Contraseña */}
-                                    <div className="flex flex-col gap-y-1">
-                                        <div className="flex items-center justify-between">
-                                            <label
-                                                htmlFor="login-password"
-                                                className="block text-xs font-semibold text-slate-700"
-                                            >
-                                                Contraseña
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => setOlvidoModal(true)}
-                                                className="text-xs text-sky-600 hover:text-sky-700 font-semibold hover:underline focus:outline-none cursor-pointer"
-                                            >
-                                                ¿Olvidaste tu contraseña?
-                                            </button>
-                                        </div>
+                                    {/* Campo: contraseña */}
+                                    <div className="mt-5 flex flex-col gap-y-2">
+                                        <label htmlFor="login-pass" className={labelClass}>
+                                            Contraseña
+                                        </label>
                                         <div className="relative group">
-                                            <Lock className="w-5 h-5 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                            <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                             <input
-                                                id="login-password"
+                                                id="login-pass"
                                                 name="password"
-                                                type={mostrarPasswordLogin ? 'text' : 'password'}
+                                                type={verPassLogin ? 'text' : 'password'}
                                                 autoComplete="current-password"
-                                                value={passwordLogin}
-                                                onChange={(e) => setPasswordLogin(e.target.value)}
-                                                disabled={cargandoLogin}
-                                                aria-invalid={Boolean(errorLogin)}
-                                                aria-describedby={errorLogin ? 'login-error-msg' : undefined}
-                                                placeholder="••••••••"
-                                                className={`w-full rounded-xl pl-11 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs transition-all duration-150 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed border ${
-                                                    errorLogin
-                                                        ? 'border-rose-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
-                                                        : 'border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15'
-                                                } focus:outline-none`}
+                                                value={passLogin}
+                                                onChange={(e) => {
+                                                    setPassLogin(e.target.value);
+                                                    if (errLogin) setErrLogin('');
+                                                }}
+                                                disabled={loadingLogin}
+                                                placeholder="Tu contraseña"
+                                                className={`${inputBase.replace('pr-4', 'pr-11')} ${errLogin ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 required
                                             />
                                             <button
                                                 type="button"
-                                                onClick={() => setMostrarPasswordLogin(!mostrarPasswordLogin)}
-                                                aria-label={mostrarPasswordLogin ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                                                aria-pressed={mostrarPasswordLogin}
-                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 transition-colors cursor-pointer"
+                                                onClick={() => setVerPassLogin(!verPassLogin)}
+                                                aria-label={verPassLogin ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                                             >
-                                                {mostrarPasswordLogin ? (
-                                                    <EyeOff className="w-4 h-4" aria-hidden="true" />
-                                                ) : (
-                                                    <Eye className="w-4 h-4" aria-hidden="true" />
-                                                )}
+                                                {verPassLogin
+                                                    ? <EyeOff className="w-4 h-4" aria-hidden="true" />
+                                                    : <Eye className="w-4 h-4" aria-hidden="true" />}
                                             </button>
                                         </div>
                                     </div>
 
-                                    {/* Botón de Ingreso Táctil */}
+                                    {/* Fila: Recordarme y ¿Olvidaste tu contraseña? */}
+                                    <div className="flex items-center justify-between gap-3 mt-3.5">
+                                        <label htmlFor="login-recordar" className="inline-flex items-center gap-2 cursor-pointer select-none group">
+                                            <input
+                                                id="login-recordar"
+                                                name="recordar"
+                                                type="checkbox"
+                                                checked={recordar}
+                                                onChange={(e) => setRecordar(e.target.checked)}
+                                                disabled={loadingLogin}
+                                                className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-2 focus:ring-sky-500/20 focus:ring-offset-0 transition-all duration-150 cursor-pointer"
+                                            />
+                                            <span className="text-[13.5px] text-slate-600 group-hover:text-slate-900 transition-colors font-sans">
+                                                Recordarme
+                                            </span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setModalRecuperar(true)}
+                                            className="text-[13.5px] text-sky-600 hover:text-sky-700 font-semibold hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded px-0.5 cursor-pointer"
+                                        >
+                                            ¿Olvidaste tu contraseña?
+                                        </button>
+                                    </div>
+
+                                    {/* Botón principal azul: Ingresar */}
                                     <button
                                         type="submit"
-                                        disabled={cargandoLogin}
-                                        aria-busy={cargandoLogin}
-                                        className="w-full py-3 bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white font-bold rounded-xl shadow-xs hover:shadow-sm transition-[transform,background-color,box-shadow] duration-150 ease-out flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-sky-500 mt-1"
+                                        disabled={loadingLogin}
+                                        aria-busy={loadingLogin}
+                                        className={btnPrimary + ' mt-5'}
                                     >
-                                        {cargandoLogin ? (
+                                        {loadingLogin ? (
                                             <>
                                                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
-                                                <span>Ingresando...</span>
+                                                <span>Ingresando…</span>
                                             </>
                                         ) : (
                                             <>
-                                                <span>
-                                                    Ingresar a {tipoAcceso === 'cliente' ? 'Clientes B2B' : tipoAcceso === 'caja' ? 'Planta' : 'Reparto'}
-                                                </span>
-                                                <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                                                <span>Ingresar</span>
+                                                <ArrowRight className="w-4 h-4" aria-hidden="true" />
                                             </>
                                         )}
                                     </button>
 
-                                    {/* Alternar a Registro con Transición Fluida */}
-                                    {tipoAcceso === 'cliente' && (
-                                        <p className="text-xs text-center text-slate-500 pt-1">
-                                            ¿Tu negocio aún no está registrado?{' '}
-                                            <button
-                                                type="button"
-                                                onClick={() => transicionarA('registro')}
-                                                className="text-sky-600 hover:text-sky-700 font-bold hover:underline cursor-pointer focus:outline-none"
-                                            >
-                                                Regístrate aquí
-                                            </button>
-                                        </p>
-                                    )}
-                                </form>
+                                    {/* Separador horizontal: O continuar con */}
+                                    <div className="flex items-center gap-3 my-5" aria-hidden="true">
+                                        <div className="h-px flex-1 bg-slate-200" />
+                                        <span className="text-[13px] font-medium text-slate-400 select-none px-1">
+                                            O continuar con
+                                        </span>
+                                        <div className="h-px flex-1 bg-slate-200" />
+                                    </div>
 
-                                {/* Pie Sobrio de Entorno Seguro */}
-                                <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                                    <span className="flex items-center gap-1.5 font-medium">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                        <span>Credenciales demo preconfiguradas</span>
-                                    </span>
-                                    <span className="font-mono text-slate-400">StarLife v2.4</span>
-                                </div>
-                            </div>
-                        ) : (
-                            /* ========================================================= */
-                            /* MODO REGISTRO                                             */
-                            /* ========================================================= */
-                            <div className="flex flex-col gap-y-4">
-                                {/* Botón Volver y Encabezado */}
-                                <div>
-                                    <Link
-                                        to="/"
-                                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-sky-600 transition-colors mb-2 group focus-visible:outline-none"
+                                    {/* Botón secundario: Continuar con Google */}
+                                    <button
+                                        type="button"
+                                        onClick={handleGoogleLogin}
+                                        disabled={loadingLogin || loadingGoogle}
+                                        className="w-full h-11 bg-white hover:bg-slate-50/90 active:bg-slate-100 text-slate-700 text-[14.5px] font-medium rounded-xl border border-slate-200 hover:border-slate-300 shadow-xs transition-all duration-150 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                                     >
-                                        <ArrowLeft className="w-3.5 h-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" aria-hidden="true" />
-                                        <span>Volver a Inicio</span>
-                                    </Link>
+                                        {loadingGoogle ? (
+                                            <>
+                                                <div className="w-4 h-4 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                                                <span>Conectando con Google…</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                {/* Icono vectorial oficial de Google (4 colores estándar) */}
+                                                <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                                                </svg>
+                                                <span>Continuar con Google</span>
+                                            </>
+                                        )}
+                                    </button>
 
-                                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                                        Crea tu Cuenta Comercial
+                                    {/* Mensaje de registro */}
+                                    <p className="text-[14px] text-center text-slate-500 font-sans mt-5">
+                                        ¿Tu negocio aún no tiene cuenta?{' '}
+                                        <button
+                                            type="button"
+                                            onClick={() => ir('registro')}
+                                            className="text-sky-600 hover:text-sky-700 font-semibold hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded px-1 cursor-pointer"
+                                        >
+                                            Regístrate
+                                        </button>
+                                    </p>
+                                </form>
+                            </div>
+
+                        ) : (
+                            /* ══════════════════════════════════════════════════
+                                MODO REGISTRO
+                            ══════════════════════════════════════════════════ */
+                            <div className="flex flex-col">
+
+                                <div>
+                                    <h1 className="font-heading text-[30px] sm:text-[32px] font-bold text-slate-900 leading-tight tracking-tight">
+                                        Crea tu cuenta
                                     </h1>
-                                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                                        Empieza a abastecer tu local de agua purificada
+                                    <p className="mt-2 text-[15px] font-normal text-slate-500 leading-normal font-sans">
+                                        Para bodegas, minimarkets y negocios en Chimbote.
                                     </p>
                                 </div>
 
-                                {/* Alerta de error accesible */}
-                                {errorReg && (
+                                {/* Error inline general */}
+                                {errReg && (
                                     <div
-                                        id="reg-error-msg"
+                                        id="err-reg"
                                         role="alert"
                                         aria-live="assertive"
-                                        className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs sm:text-sm flex items-start gap-2.5"
+                                        className="mt-3.5 flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[13px] font-medium"
                                     >
-                                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
-                                        <span className="font-semibold">{errorReg}</span>
+                                        <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" aria-hidden="true" />
+                                        {errReg}
                                     </div>
                                 )}
 
-                                {/* Formulario Registro */}
-                                <form onSubmit={handleSubmitRegistro} className="flex flex-col gap-y-3.5">
-                                    {/* Nombre */}
-                                    <div className="flex flex-col gap-y-1">
-                                        <label htmlFor="reg-nombre" className="block text-xs font-semibold text-slate-700">
-                                            Razón Social o Nombre <span className="text-rose-600">*</span>
+                                <form id="form-registro" onSubmit={submitRegistro} className={`flex flex-col gap-y-3.5 ${errReg ? 'mt-3.5' : 'mt-5'}`} noValidate>
+
+                                    {/* 1. Nombre del negocio o titular */}
+                                    <div className="flex flex-col gap-y-1.5">
+                                        <label htmlFor="reg-nombre" className={labelClass}>
+                                            Nombre de tu negocio o titular
                                         </label>
                                         <div className="relative group">
-                                            <Store className="w-5 h-5 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                            <Building2 className="w-4 h-4 text-slate-400 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                             <input
                                                 id="reg-nombre"
                                                 name="nombre"
                                                 type="text"
-                                                autoComplete="name"
-                                                value={nombreReg}
-                                                onChange={(e) => setNombreReg(e.target.value)}
-                                                disabled={cargandoReg}
-                                                placeholder="Ej. Bodega San Martín o Juan Pérez"
-                                                className="w-full rounded-xl pl-11 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none transition-all duration-150 disabled:bg-slate-100"
-                                                required
+                                                autoComplete="organization"
+                                                value={nombre}
+                                                onChange={(e) => {
+                                                    setNombre(e.target.value);
+                                                    limpiarErrorCampo('nombre');
+                                                }}
+                                                disabled={loadingReg}
+                                                placeholder="Ej. Bodega San Pedro o Juan Pérez"
+                                                className={`${inputCompact} ${erroresReg.nombre ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                             />
                                         </div>
                                     </div>
 
-                                    {/* Celular */}
-                                    <div className="flex flex-col gap-y-1">
-                                        <label htmlFor="reg-celular" className="block text-xs font-semibold text-slate-700">
-                                            Celular / WhatsApp <span className="text-rose-600">*</span>
+                                    {/* 2. Celular o correo (Unificado como en Login) */}
+                                    <div className="flex flex-col gap-y-1.5">
+                                        <label htmlFor="reg-contacto" className={labelClass}>
+                                            Celular o correo
                                         </label>
                                         <div className="relative group">
-                                            <Phone className="w-5 h-5 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                            <User className="w-4 h-4 text-slate-400 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                             <input
-                                                id="reg-celular"
-                                                name="celular"
-                                                type="tel"
-                                                autoComplete="tel"
-                                                inputMode="numeric"
-                                                maxLength={9}
-                                                value={celularReg}
-                                                onChange={(e) => setCelularReg(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                                                disabled={cargandoReg}
-                                                placeholder="943000000"
-                                                className="w-full rounded-xl pl-11 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none transition-all duration-150 disabled:bg-slate-100"
-                                                required
+                                                id="reg-contacto"
+                                                name="contacto"
+                                                type="text"
+                                                autoComplete="username"
+                                                value={contacto}
+                                                onChange={(e) => {
+                                                    setContacto(e.target.value);
+                                                    limpiarErrorCampo('contacto');
+                                                }}
+                                                disabled={loadingReg}
+                                                placeholder="943 000 000 o nombre@correo.com"
+                                                className={`${inputCompact} ${erroresReg.contacto ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                             />
                                         </div>
                                     </div>
 
-                                    {/* Contraseña y Confirmación */}
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <div className="flex flex-col gap-y-1">
-                                            <label htmlFor="reg-password" className="block text-xs font-semibold text-slate-700">
-                                                Contraseña <span className="text-rose-600">*</span>
+                                    {/* 3. Contraseña y Confirmación (Alineadas perfectamente sin deformar la fila) */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
+                                        <div className="flex flex-col gap-y-1.5">
+                                            <label htmlFor="reg-pass" className={labelClass}>
+                                                Contraseña
                                             </label>
                                             <div className="relative group">
-                                                <Lock className="w-4 h-4 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                                <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                                 <input
-                                                    id="reg-password"
+                                                    id="reg-pass"
                                                     name="password"
-                                                    type={mostrarPasswordReg ? 'text' : 'password'}
+                                                    type={verPassReg ? 'text' : 'password'}
                                                     autoComplete="new-password"
-                                                    value={passwordReg}
-                                                    onChange={(e) => setPasswordReg(e.target.value)}
-                                                    disabled={cargandoReg}
-                                                    placeholder="Mín. 6 car."
-                                                    className="w-full rounded-xl pl-10 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none transition-all duration-150 disabled:bg-slate-100"
-                                                    required
+                                                    value={passReg}
+                                                    onChange={(e) => {
+                                                        setPassReg(e.target.value);
+                                                        limpiarErrorCampo('passReg');
+                                                    }}
+                                                    disabled={loadingReg}
+                                                    placeholder="Mín. 6 caracteres"
+                                                    className={`${inputCompact.replace('pr-4', 'pr-10')} ${erroresReg.passReg ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 />
                                                 <button
                                                     type="button"
-                                                    onClick={() => setMostrarPasswordReg(!mostrarPasswordReg)}
-                                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                                                    onClick={() => setVerPassReg(!verPassReg)}
+                                                    aria-label={verPassReg ? 'Ocultar contraseña' : 'Ver contraseña'}
+                                                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                                                 >
-                                                    {mostrarPasswordReg ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                                    {verPassReg
+                                                        ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                                        : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
                                                 </button>
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-col gap-y-1">
-                                            <label htmlFor="reg-confirmar" className="block text-xs font-semibold text-slate-700">
-                                                Confirmar <span className="text-rose-600">*</span>
+                                        <div className="flex flex-col gap-y-1.5">
+                                            <label htmlFor="reg-pass-confirm" className={labelClass}>
+                                                Repetir contraseña
                                             </label>
                                             <div className="relative group">
-                                                <Lock className="w-4 h-4 text-slate-500 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                                <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-sky-600 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                                                 <input
-                                                    id="reg-confirmar"
-                                                    name="confirmarPassword"
-                                                    type={mostrarPasswordReg ? 'text' : 'password'}
+                                                    id="reg-pass-confirm"
+                                                    name="confirmPassword"
+                                                    type={verPassReg ? 'text' : 'password'}
                                                     autoComplete="new-password"
-                                                    value={confirmarPasswordReg}
-                                                    onChange={(e) => setConfirmarPasswordReg(e.target.value)}
-                                                    disabled={cargandoReg}
-                                                    placeholder="Repetir"
-                                                    className="w-full rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none transition-all duration-150 disabled:bg-slate-100"
-                                                    required
+                                                    value={passConfirm}
+                                                    onChange={(e) => {
+                                                        setPassConfirm(e.target.value);
+                                                        limpiarErrorCampo('passConfirm');
+                                                    }}
+                                                    disabled={loadingReg}
+                                                    placeholder="Misma contraseña"
+                                                    className={`${inputCompact} ${erroresReg.passConfirm ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 />
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Fortaleza de contraseña */}
-                                    {passwordReg && (
-                                        <div className="flex items-center gap-2">
-                                            <div className="flex-1 h-1 bg-slate-200 rounded-full overflow-hidden">
+                                    {/* Indicador de fortaleza */}
+                                    {fortaleza && (
+                                        <div className="flex items-center gap-2 -mt-1 pt-0.5">
+                                            <div className="flex-1 h-[3px] bg-slate-100 rounded-full overflow-hidden">
                                                 <div
-                                                    className={`h-full rounded-full transition-all duration-200 ${fuerza.color}`}
-                                                    style={{ width: `${fuerza.porcentaje}%` }}
+                                                    className={`h-full rounded-full transition-[width,background-color] duration-200 ${fortaleza.color}`}
+                                                    style={{ width: fortaleza.w }}
                                                 />
                                             </div>
-                                            <span className="text-[10px] font-bold text-slate-500">{fuerza.texto}</span>
+                                            <span className="text-[11.5px] text-slate-500 font-sans shrink-0">{fortaleza.label}</span>
                                         </div>
                                     )}
 
-                                    {/* RUC Opcional Colapsable */}
-                                    <div>
-                                        <button
-                                            type="button"
-                                            onClick={() => setMostrarRucReg(!mostrarRucReg)}
-                                            className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-sky-700 font-semibold cursor-pointer"
-                                        >
-                                            <FileText className="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
-                                            <span>¿Deseas factura? Agrega tu RUC</span>
-                                            {mostrarRucReg ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                                        </button>
-                                        {mostrarRucReg && (
-                                            <div className="mt-1.5 animate-in fade-in duration-150">
-                                                <input
-                                                    type="text"
-                                                    inputMode="numeric"
-                                                    maxLength={11}
-                                                    value={rucReg}
-                                                    onChange={(e) => setRucReg(e.target.value.replace(/\D/g, '').slice(0, 11))}
-                                                    disabled={cargandoReg}
-                                                    placeholder="RUC de 11 dígitos"
-                                                    className="w-full rounded-xl px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 bg-white shadow-xs border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none"
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Términos y Condiciones */}
-                                    <div className="flex items-start gap-2 pt-0.5">
-                                        <input
-                                            id="reg-check-terminos"
-                                            type="checkbox"
-                                            checked={aceptarTerminos}
-                                            onChange={(e) => setAceptarTerminos(e.target.checked)}
-                                            disabled={cargandoReg}
-                                            className="w-4 h-4 mt-0.5 rounded text-sky-600 border-slate-300 focus:ring-sky-500 cursor-pointer"
-                                        />
-                                        <label htmlFor="reg-check-terminos" className="text-xs text-slate-600 select-none leading-relaxed">
-                                            Acepto las condiciones comerciales de reparto y canje de bidones 1x1 StarLife.
+                                    {/* Aceptación de Términos y Condiciones */}
+                                    <div className="flex flex-col gap-y-1 pt-0.5">
+                                        <label htmlFor="reg-terminos" className="flex items-start gap-2.5 cursor-pointer select-none group">
+                                            <input
+                                                id="reg-terminos"
+                                                name="terminos"
+                                                type="checkbox"
+                                                checked={terminos}
+                                                onChange={(e) => {
+                                                    setTerminos(e.target.checked);
+                                                    limpiarErrorCampo('terminos');
+                                                }}
+                                                disabled={loadingReg}
+                                                className={`w-4 h-4 mt-0.5 rounded text-sky-600 accent-sky-600 transition-colors duration-150 cursor-pointer shrink-0 ${erroresReg.terminos ? '!border-rose-500' : 'border-slate-300'}`}
+                                            />
+                                            <span className="text-[13px] sm:text-[13.5px] text-slate-600 group-hover:text-slate-800 font-sans leading-snug">
+                                                Acepto los <span className="font-semibold text-slate-800">Términos y Condiciones</span> del servicio StarLife.
+                                            </span>
                                         </label>
                                     </div>
 
-                                    {/* Botón Submit Registro */}
+                                    {/* 6. Acción principal: Crear cuenta comercial */}
                                     <button
                                         type="submit"
-                                        disabled={cargandoReg}
-                                        aria-busy={cargandoReg}
-                                        className="w-full py-3 bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white font-bold rounded-xl shadow-xs hover:shadow-sm transition-[transform,background-color,box-shadow] duration-150 ease-out flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-sky-500 mt-1"
+                                        disabled={loadingReg}
+                                        aria-busy={loadingReg}
+                                        className={`${btnPrimary} mt-0.5`}
                                     >
-                                        {cargandoReg ? (
+                                        {loadingReg ? (
                                             <>
                                                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
-                                                <span>Creando cuenta...</span>
+                                                <span>Creando cuenta…</span>
                                             </>
                                         ) : (
                                             <>
-                                                <span>Crear mi Cuenta Comercial</span>
-                                                <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                                                <span>Crear cuenta comercial</span>
+                                                <ArrowRight className="w-4 h-4" aria-hidden="true" />
                                             </>
                                         )}
                                     </button>
 
-                                    {/* Alternar a Login con Transición Fluida */}
-                                    <p className="text-xs text-center text-slate-500 pt-1">
-                                        ¿Ya tienes una cuenta comercial?{' '}
+                                    {/* Separador horizontal: O registrarse con */}
+                                    <div className="flex items-center gap-3 my-1" aria-hidden="true">
+                                        <div className="h-px flex-1 bg-slate-200" />
+                                        <span className="text-[12.5px] font-medium text-slate-400 select-none px-1">
+                                            O registrarse con
+                                        </span>
+                                        <div className="h-px flex-1 bg-slate-200" />
+                                    </div>
+
+                                    {/* Botón secundario: Continuar con Google */}
+                                    <button
+                                        type="button"
+                                        onClick={handleGoogleLogin}
+                                        disabled={loadingReg || loadingGoogle}
+                                        className="w-full h-11 bg-white hover:bg-slate-50/90 active:bg-slate-100 text-slate-700 text-[14px] font-medium rounded-xl border border-slate-200 hover:border-slate-300 shadow-xs transition-all duration-150 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+                                    >
+                                        {loadingGoogle ? (
+                                            <>
+                                                <div className="w-4 h-4 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                                                <span>Conectando con Google…</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                                                </svg>
+                                                <span>Continuar con Google</span>
+                                            </>
+                                        )}
+                                    </button>
+
+                                    {/* 7. Enlace para iniciar sesión */}
+                                    <p className="text-[13.5px] text-center text-slate-500 pt-0.5 mt-1 font-sans">
+                                        ¿Ya tienes cuenta?{' '}
                                         <button
                                             type="button"
-                                            onClick={() => transicionarA('login')}
-                                            className="text-sky-600 hover:text-sky-700 font-bold hover:underline cursor-pointer focus:outline-none"
+                                            onClick={() => ir('login')}
+                                            className="text-sky-600 hover:text-sky-700 font-semibold hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded px-1 cursor-pointer"
                                         >
-                                            Inicia sesión aquí
+                                            Inicia sesión
                                         </button>
                                     </p>
                                 </form>
@@ -799,47 +791,95 @@ export default function Auth({ modoInicial }) {
                 </div>
             </div>
 
-            {/* Modal Recuperar Contraseña Accesible */}
-            {olvidoModal && (
+            {/* ── MODAL RECUPERAR CONTRASEÑA ────────────────────────────── */}
+            {modalRecuperar && (
                 <div
                     role="dialog"
                     aria-modal="true"
-                    aria-labelledby="modal-recuperar-titulo"
-                    className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150 ease-out"
+                    aria-labelledby="modal-titulo"
+                    className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 animate-in fade-in duration-150"
                 >
-                    <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 relative animate-in zoom-in-95 duration-150 ease-out">
+                    <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl border border-slate-200 relative animate-in zoom-in-95 duration-150">
                         <button
                             type="button"
-                            onClick={() => setOlvidoModal(false)}
-                            aria-label="Cerrar modal"
-                            className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                            onClick={() => setModalRecuperar(false)}
+                            aria-label="Cerrar"
+                            className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer focus:outline-none"
                         >
                             <X className="w-4 h-4" aria-hidden="true" />
                         </button>
-                        <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center mb-3">
-                            <Phone className="w-5 h-5" aria-hidden="true" />
+
+                        <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center mb-3">
+                            <Phone className="w-5 h-5 text-sky-600" aria-hidden="true" />
                         </div>
-                        <h2 id="modal-recuperar-titulo" className="text-base font-bold text-slate-900 mb-1">
-                            Recuperar Contraseña
+
+                        <h2 id="modal-titulo" className="font-heading text-[1.1rem] font-bold text-slate-900 mb-1">
+                            Restablecer contraseña
                         </h2>
-                        <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                            Contáctanos por WhatsApp con tu número registrado para restablecer tu acceso:
+                        <p className="text-[13px] text-slate-600 mb-4 leading-relaxed font-sans">
+                            Escríbenos por WhatsApp con tu número o correo registrado. Nuestro equipo te asistirá en minutos.
                         </p>
+
                         <a
-                            href="https://wa.me/51943000000?text=Hola%20StarLife,%20necesito%20recuperar%20mi%20contrase%C3%B1a%20B2B"
+                            href="https://wa.me/51943000000?text=Hola%20StarLife,%20necesito%20restablecer%20mi%20contrase%C3%B1a."
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] transition-[transform,background-color] duration-150 ease-out text-center flex items-center justify-center gap-2 shadow-xs mb-2 cursor-pointer"
+                            className="w-full py-2.5 px-4 rounded-xl text-[14px] font-bold text-white bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] transition-[background-color,transform] duration-150 text-center flex items-center justify-center gap-2 cursor-pointer mb-2 focus:outline-none"
                         >
                             <Phone className="w-4 h-4" aria-hidden="true" />
-                            <span>Contactar por WhatsApp</span>
+                            Contactar por WhatsApp
                         </a>
                         <button
                             type="button"
-                            onClick={() => setOlvidoModal(false)}
-                            className="w-full py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 text-center cursor-pointer transition-colors"
+                            onClick={() => setModalRecuperar(false)}
+                            className="w-full py-2 rounded-xl text-[13px] font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none"
                         >
                             Cerrar
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* ── MODAL AVISO GOOGLE OAUTH ─────────────────────────────────── */}
+            {avisoGoogle && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="modal-google-titulo"
+                    className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 animate-in fade-in duration-150"
+                >
+                    <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl border border-slate-200 relative animate-in zoom-in-95 duration-150">
+                        <button
+                            type="button"
+                            onClick={() => setAvisoGoogle(false)}
+                            aria-label="Cerrar"
+                            className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer focus:outline-none"
+                        >
+                            <X className="w-4 h-4" aria-hidden="true" />
+                        </button>
+
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center mb-3">
+                            <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                            </svg>
+                        </div>
+
+                        <h2 id="modal-google-titulo" className="font-heading text-[1.1rem] font-bold text-slate-900 mb-1.5">
+                            Acceso con Google en preparación
+                        </h2>
+                        <p className="text-[13px] text-slate-600 mb-4 leading-relaxed font-sans">
+                            La autenticación comercial con Google requiere vincular credenciales OAuth autorizadas en Google Cloud. Por el momento, ingresa con tu celular o correo registrado.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={() => setAvisoGoogle(false)}
+                            className="w-full py-2.5 px-4 rounded-xl text-[13.5px] font-bold text-white bg-sky-600 hover:bg-sky-500 active:scale-[0.98] transition-all cursor-pointer focus:outline-none"
+                        >
+                            Entendido
                         </button>
                     </div>
                 </div>

@@ -3,9 +3,26 @@
 @tailwind utilities;
 
 :root {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Motion easings (spring-physics inspired) */
+  --ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Typography role scale */
+  --type-display:  2.75rem;   /* H1 hero — Outfit Black */
+  --type-title:    1.75rem;   /* H1 form  — Outfit Black */
+  --type-heading:  1.125rem;  /* H2/section */
+  --type-body:     0.9375rem; /* 15px — primary readable copy */
+  --type-small:    0.8125rem; /* 13px — labels, helper text */
+  --type-micro:    0.6875rem; /* 11px — badges, metadata */
+
+  /* Brand tokens */
+  --color-sky:     #0284c7;
+  --color-sky-dim: #0369a1;
+  --color-ink:     #0f172a;
+  --color-muted:   #64748b;
+  --color-surface: #ffffff;
+  --color-border:  #e2e8f0;
 }
 
 ::selection {
@@ -34,10 +51,33 @@
     scroll-behavior: smooth;
   }
   body {
-    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    /* Plus Jakarta Sans: legible, humane, commerce-friendly at body sizes */
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Outfit', sans-serif;
+    /* Outfit: wide, confident — carries weight and hierarchy in display roles */
+    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.03em; /* tighter tracking for large display type */
+  }
+
+  /* Themed browser surfaces — signals a built page, not an assembled template */
+  ::caret-color { caret-color: var(--color-sky); }
+  input, textarea { caret-color: var(--color-sky); }
+  input[type="checkbox"] { accent-color: var(--color-sky); }
+  :focus-visible {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 2px;
+  }
+  /* Evitar delineado o sombras dobles en inputs de texto que manejan su propio borde */
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  textarea:focus,
+  textarea:focus-visible,
+  select:focus,
+  select:focus-visible {
+    outline: none !important;
   }
 }
 

@@ -58,6 +58,7 @@ export default function LayoutCliente() {
 
     const handleCerrarSesion = () => {
         localStorage.removeItem('starlife_usuario');
+        localStorage.removeItem('starlife_token');
         navigate('/login');
     };
 
