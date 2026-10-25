@@ -104,7 +104,7 @@ export default function LayoutRepartidor() {
 
             {/* Espaciador del flujo de página (Desktop) */}
             <div
-                className={`hidden lg:block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+                className={`hidden lg:block shrink-0 transition-[width] duration-300 ease-smooth ${
                     menuFijado ? 'w-[290px]' : 'w-[84px]'
                 }`}
             />
@@ -118,7 +118,7 @@ export default function LayoutRepartidor() {
                         ? '12px 0 35px -5px rgba(15, 23, 42, 0.08), 1px 0 0 0 rgba(226, 232, 240, 0.9)'
                         : '4px 0 16px -4px rgba(15, 23, 42, 0.03), 1px 0 0 0 rgba(226, 232, 240, 0.8)'
                 }}
-                className={`fixed inset-y-0 left-0 z-40 h-full bg-white flex flex-col justify-between transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.2,0,0,1)] select-none will-change-[width] overflow-hidden ${
+                className={`fixed inset-y-0 left-0 z-40 h-full bg-white flex flex-col justify-between transition-[width,box-shadow] duration-300 ease-smooth select-none will-change-[width] overflow-hidden ${
                     sidebarAbiertoMovil ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'
                 } ${estaExpandido ? 'lg:w-[290px]' : 'lg:w-[84px]'}`}
             >
@@ -137,7 +137,7 @@ export default function LayoutRepartidor() {
 
                             {/* Marca con transición fluida */}
                             <div
-                                className={`leading-tight whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+                                className={`leading-tight whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
                                     estaExpandido
                                         ? 'max-w-[150px] opacity-100 translate-x-0'
                                         : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
@@ -157,7 +157,7 @@ export default function LayoutRepartidor() {
 
                         {/* Botón para Fijar el Menú Abierto */}
                         <div
-                            className={`hidden lg:flex items-center overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+                            className={`hidden lg:flex items-center overflow-hidden transition-all duration-300 ease-smooth ${
                                 estaExpandido
                                     ? 'max-w-[80px] opacity-100 scale-100'
                                     : 'max-w-0 opacity-0 scale-75 pointer-events-none'
@@ -236,7 +236,7 @@ export default function LayoutRepartidor() {
 
                                     {/* Texto deslizable */}
                                     <div
-                                        className={`min-w-0 flex-1 text-left whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+                                        className={`min-w-0 flex-1 text-left whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
                                             estaExpandido
                                                 ? 'max-w-[190px] opacity-100 translate-x-0'
                                                 : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
@@ -266,7 +266,7 @@ export default function LayoutRepartidor() {
 
                         {/* Datos del chofer */}
                         <div
-                            className={`min-w-0 flex-1 whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+                            className={`min-w-0 flex-1 whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
                                 estaExpandido
                                     ? 'max-w-[190px] opacity-100 translate-x-0'
                                     : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
@@ -287,10 +287,10 @@ export default function LayoutRepartidor() {
                         className="w-full flex items-center gap-3.5 px-2.5 py-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors duration-150 cursor-pointer overflow-hidden"
                     >
                         <div className="w-10 h-10 flex items-center justify-center shrink-0">
-                            <LogOut className="w-4.5 h-4.5" />
+                            <LogOut className="w-5 h-5" />
                         </div>
                         <span
-                            className={`text-xs font-semibold text-left whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+                            className={`text-xs font-semibold text-left whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
                                 estaExpandido
                                     ? 'max-w-[190px] opacity-100 translate-x-0'
                                     : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'

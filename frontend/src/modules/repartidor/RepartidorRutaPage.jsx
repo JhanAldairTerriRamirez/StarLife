@@ -581,13 +581,13 @@ Listos para descarga y cuadre en Planta Central.`;
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 {/* Buscador */}
                                 <div className="relative flex-1">
-                                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                                     <input
                                         type="text"
                                         value={busqueda}
                                         onChange={(e) => setBusqueda(e.target.value)}
                                         placeholder="Buscar por cliente, dirección o pedido..."
-                                        className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition shadow-2xs"
+                                        className="w-full pl-10 pr-9 py-2 rounded-xl bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition shadow-2xs"
                                     />
                                     {busqueda && (
                                         <button
@@ -1170,7 +1170,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                                 value={montoRecibidoCliente}
                                                 onChange={(e) => setMontoRecibidoCliente(e.target.value)}
                                                 placeholder={pedidoModal.montoCobro.toFixed(0)}
-                                                className="w-24 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-slate-900 font-bold text-xs text-right focus:outline-hidden"
+                                                className="w-24 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-slate-900 font-bold text-xs text-right focus:outline-none focus:ring-2 focus:ring-amber-400"
                                             />
                                         </div>
                                         {montoRecibidoCliente && (
@@ -1205,7 +1205,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                     value={notaEntrega}
                                     onChange={(e) => setNotaEntrega(e.target.value)}
                                     placeholder="Ej: Dejado en almacén, recibió encargado..."
-                                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-sky-500"
+                                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                 />
                                 <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[11px]">
                                     {[
