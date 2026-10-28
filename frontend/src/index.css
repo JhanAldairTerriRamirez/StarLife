@@ -4,25 +4,53 @@
 
 :root {
   /* Motion easings (spring-physics inspired) */
-  --ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* Typography role scale */
-  --type-display:  2.75rem;   /* H1 hero — Outfit Black */
-  --type-title:    1.75rem;   /* H1 form  — Outfit Black */
-  --type-heading:  1.125rem;  /* H2/section */
-  --type-body:     0.9375rem; /* 15px — primary readable copy */
-  --type-small:    0.8125rem; /* 13px — labels, helper text */
-  --type-micro:    0.6875rem; /* 11px — badges, metadata */
+  --type-display: 2.75rem;
+  /* H1 hero — Outfit Black */
+  --type-title: 1.75rem;
+  /* H1 form  — Outfit Black */
+  --type-heading: 1.125rem;
+  /* H2/section */
+  --type-body: 0.9375rem;
+  /* 15px — primary readable copy */
+  --type-small: 0.8125rem;
+  /* 13px — labels, helper text */
+  --type-micro: 0.6875rem;
+  /* 11px — badges, metadata */
 
   /* Brand tokens */
-  --color-sky:     #0284c7;
+  --color-sky: #0284c7;
   --color-sky-dim: #0369a1;
-  --color-ink:     #0f172a;
-  --color-muted:   #64748b;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
   --color-surface: #ffffff;
-  --color-border:  #e2e8f0;
+  --color-border: #e2e8f0;
+
+  /* Tokens Portal Cliente Starlife */
+  --azul-boton-inicio: #0A78C4;
+  --azul-boton-fin: #2563EB;
+  --azul-banda: #0A5C8E;
+  --azul-datos: #08476F;
+  --azul-marca: #0A78C4;
+  --azul-profundo: #0F172A;
+  --fondo-cuerpo: #E8F0F7;
+  --verde: #0B7A5A;
+  --superficie: #FFFFFF;
+  --superficie-tenue: #EDF3F9;
+  --borde: #D5DEE8;
+  --linea: #D5DEE8;
+  --linea-fila: #DDE6EE;
+  --texto: #10283C;
+  --texto-secundario: #4B5B6B;
+  --texto-banda-suave: #B7DAF1;
+  --acento: #FFD166;
+  --en-curso: #8A5300;
+  --entregado: #0B7A5A;
+  --sombra-tarjeta: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
 ::selection {
@@ -35,19 +63,24 @@
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
 .dark ::-webkit-scrollbar-thumb {
   background: #334155;
 }
+
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
@@ -56,26 +89,42 @@
   html {
     scroll-behavior: smooth;
   }
+
   body {
-    /* Plus Jakarta Sans: legible, humane, commerce-friendly at body sizes */
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  h1, h2, h3, h4, h5, h6 {
-    /* Outfit: wide, confident — carries weight and hierarchy in display roles */
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
-    letter-spacing: -0.03em; /* tighter tracking for large display type */
+    letter-spacing: -0.025em;
   }
 
   /* Themed browser surfaces — signals a built page, not an assembled template */
-  ::caret-color { caret-color: var(--color-sky); }
-  input, textarea { caret-color: var(--color-sky); }
-  input[type="checkbox"] { accent-color: var(--color-sky); }
+  ::caret-color {
+    caret-color: var(--color-sky);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-sky);
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--color-sky);
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-sky);
     outline-offset: 2px;
   }
+
   /* Evitar delineado o sombras dobles en inputs de texto que manejan su propio borde */
   input:not([type="checkbox"]):not([type="radio"]):focus,
   input:not([type="checkbox"]):not([type="radio"]):focus-visible,
@@ -88,6 +137,7 @@
 }
 
 @layer utilities {
+
   /* Texturas de fondo arquitectónicas */
   .bg-dot-matrix {
     background-image: radial-gradient(rgba(14, 165, 233, 0.25) 1.25px, transparent 1.25px);
@@ -101,6 +151,7 @@
       transform: translateY(24px) scale(0.98);
       filter: blur(4px);
     }
+
     100% {
       opacity: 1;
       transform: translateY(0) scale(1);
@@ -110,24 +161,32 @@
 
   /* Movimientos orgánicos continuos para orbes de iluminación de fondo */
   @keyframes floatSlow {
-    0%, 100% {
+
+    0%,
+    100% {
       transform: translate3d(0, 0, 0) scale(1);
     }
+
     33% {
       transform: translate3d(45px, -35px, 0) scale(1.08);
     }
+
     66% {
       transform: translate3d(-35px, 30px, 0) scale(0.95);
     }
   }
 
   @keyframes floatReverse {
-    0%, 100% {
+
+    0%,
+    100% {
       transform: translate3d(0, 0, 0) scale(1);
     }
+
     33% {
       transform: translate3d(-40px, 35px, 0) scale(1.06);
     }
+
     66% {
       transform: translate3d(30px, -25px, 0) scale(0.94);
     }
@@ -135,10 +194,13 @@
 
   /* Pulsación suave de halo de luz central */
   @keyframes pulseAura {
-    0%, 100% {
+
+    0%,
+    100% {
       opacity: 0.35;
       transform: scale(1);
     }
+
     50% {
       opacity: 0.6;
       transform: scale(1.15);
@@ -151,10 +213,12 @@
       transform: scale(0.85);
       opacity: 0.35;
     }
+
     50% {
       transform: scale(1.12);
       opacity: 0.12;
     }
+
     100% {
       transform: scale(0.85);
       opacity: 0.35;
@@ -166,6 +230,7 @@
     0% {
       transform: translateX(-150%) skewX(-20deg);
     }
+
     100% {
       transform: translateX(250%) skewX(-20deg);
     }
@@ -181,6 +246,7 @@
       opacity: 0;
       transform: translateY(4px);
     }
+
     100% {
       opacity: 1;
       transform: none;
@@ -220,6 +286,7 @@
     0% {
       background-position: 200% 0;
     }
+
     100% {
       background-position: -200% 0;
     }
@@ -237,6 +304,7 @@
       transform: translateY(100%);
       opacity: 0.6;
     }
+
     100% {
       transform: translateY(0%);
       opacity: 1;
@@ -249,10 +317,13 @@
   }
 
   @keyframes dropletPulse {
-    0%, 100% {
+
+    0%,
+    100% {
       transform: translate(-50%, -50%) scale(1);
       box-shadow: 0 0 8px #38bdf8, 0 0 16px rgba(14, 165, 233, 0.6);
     }
+
     50% {
       transform: translate(-50%, -50%) scale(1.3);
       box-shadow: 0 0 14px #38bdf8, 0 0 24px rgba(14, 165, 233, 0.9);
@@ -263,12 +334,30 @@
     animation: dropletPulse 1.8s ease-in-out infinite;
   }
 
+  /* Fila de tabla con hover que sobresale 16px sin alterar bordes ni layout */
+  .table-row-hover {
+    transition: background-color 0.15s ease;
+  }
+
+  .table-row-hover:hover {
+    background-color: rgba(16, 40, 60, 0.03);
+  }
+
+  .table-row-hover:hover>td:first-child {
+    box-shadow: -16px 0 0 0 rgba(16, 40, 60, 0.03);
+  }
+
+  .table-row-hover:hover>td:last-child {
+    box-shadow: 16px 0 0 0 rgba(16, 40, 60, 0.03);
+  }
+
   /* Utilidad para erradicar barras de scroll indeseadas */
   .no-scrollbar::-webkit-scrollbar {
     display: none;
     width: 0px;
     height: 0px;
   }
+
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;

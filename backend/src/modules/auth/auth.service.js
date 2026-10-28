@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
 import { prisma } from '../../config/prisma.js';
+import { validarCorreoReal } from '../../utils/emailValidator.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -71,6 +72,14 @@ class AuthService {
 
         // Seguridad: Mensaje genérico para no filtrar si el usuario existe o no
         if (!usuario) {
+            if (limpio.includes('@')) {
+                const checkTypo = await validarCorreoReal(limpio, { checkDns: false });
+                if (!checkTypo.isValid && checkTypo.suggestion) {
+                    const error = new Error(`Credenciales incorrectas. ${checkTypo.error}`);
+                    error.statusCode = 401;
+                    throw error;
+                }
+            }
             const error = new Error('Credenciales incorrectas. Verifique su correo/celular y contraseña.');
             error.statusCode = 401;
             throw error;
@@ -171,12 +180,13 @@ class AuthService {
 
         let cleanEmail = email && typeof email === 'string' ? email.toLowerCase().trim() : null;
         if (cleanEmail) {
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!emailRegex.test(cleanEmail)) {
-                const error = new Error('El formato del correo electrónico es inválido');
+            const validacionEmail = await validarCorreoReal(cleanEmail);
+            if (!validacionEmail.isValid) {
+                const error = new Error(validacionEmail.error);
                 error.statusCode = 400;
                 throw error;
             }
+            cleanEmail = validacionEmail.cleanEmail;
         }
 
         if (!cleanTelefono && !cleanEmail) {
@@ -200,10 +210,10 @@ class AuthService {
             throw error;
         }
 
-        const cleanDireccion = (direccion_texto && typeof direccion_texto === 'string')
+        const cleanDireccion = (direccion_texto && typeof direccion_texto === 'string' && direccion_texto.trim().length > 0)
             ? sanitizeInput(direccion_texto)
-            : 'Chimbote, Áncash (Punto de entrega comercial)';
-        if (cleanDireccion.length > 255) {
+            : null;
+        if (cleanDireccion && cleanDireccion.length > 255) {
             const error = new Error('La dirección no puede exceder los 255 caracteres');
             error.statusCode = 400;
             throw error;
@@ -321,22 +331,26 @@ class AuthService {
                 }
             });
 
-            // Paso C: Crear Dirección Principal de Entrega
-            const nuevaDireccion = await tx.direccion_entrega.create({
-                data: {
-                    id_cliente: nuevoCliente.id_cliente,
-                    direccion_texto: cleanDireccion,
-                    distrito: cleanDistrito,
-                    referencia: cleanReferencia,
-                    es_principal: true
-                }
-            });
+            // Paso C: Crear Dirección Principal de Entrega SOLO SI el cliente la ingresó
+            let direcciones = [];
+            if (cleanDireccion) {
+                const nuevaDireccion = await tx.direccion_entrega.create({
+                    data: {
+                        id_cliente: nuevoCliente.id_cliente,
+                        direccion_texto: cleanDireccion,
+                        distrito: cleanDistrito,
+                        referencia: cleanReferencia,
+                        es_principal: true
+                    }
+                });
+                direcciones.push(nuevaDireccion);
+            }
 
             return {
                 usuario: nuevoUsuario,
                 cliente: {
                     ...nuevoCliente,
-                    direccion_entrega: [nuevaDireccion]
+                    direccion_entrega: direcciones
                 },
                 rol: rolCliente
             };
@@ -532,15 +546,6 @@ class AuthService {
                     }
                 });
 
-                await tx.direccion_entrega.create({
-                    data: {
-                        id_cliente: clienteCreated.id_cliente,
-                        direccion_texto: 'Chimbote, Áncash (Punto de entrega comercial)',
-                        distrito: 'Chimbote',
-                        referencia: 'Registrado con Google',
-                        es_principal: true
-                    }
-                });
 
                 return await tx.usuario.findUnique({
                     where: { id_usuario: userCreated.id_usuario },

@@ -30,9 +30,12 @@ import {
     Sparkles
 } from 'lucide-react';
 import { obtenerPedidos, esYapePagado, esPedidoPagado } from '../../utils/mockPedidos';
+import { getTodosMisPedidosApi } from '../../api/pedidos.api';
+import { useAuth } from '../../context/AuthContext';
 
 export default function HistorialPedidos() {
     const navigate = useNavigate();
+    const { token } = useAuth();
     const [pedidos, setPedidos] = useState([]);
     const [filtroActivo, setFiltroActivo] = useState('Todos'); // 'Todos' | 'En Ruta' | 'Pendientes' | 'Entregados'
     const [busqueda, setBusqueda] = useState('');
@@ -42,7 +45,21 @@ export default function HistorialPedidos() {
     const chipRefs = useRef({});
 
     useEffect(() => {
-        const cargar = () => setPedidos(obtenerPedidos());
+        const cargar = async () => {
+            const tokenGuardado = token || localStorage.getItem('starlife_token');
+            if (tokenGuardado) {
+                try {
+                    const res = await getTodosMisPedidosApi(tokenGuardado);
+                    if (res?.data && Array.isArray(res.data)) {
+                        setPedidos(res.data);
+                        return;
+                    }
+                } catch (e) {
+                    console.warn('[Historial] Error cargando de API, usando fallback:', e.message);
+                }
+            }
+            setPedidos(obtenerPedidos());
+        };
         cargar();
 
         window.addEventListener('starlife_pedidos_updated', cargar);
@@ -51,7 +68,7 @@ export default function HistorialPedidos() {
             window.removeEventListener('starlife_pedidos_updated', cargar);
             window.removeEventListener('storage', cargar);
         };
-    }, []);
+    }, [token]);
 
     // Cierre accesible con tecla Escape (WCAG 2.1.1)
     useEffect(() => {
@@ -93,6 +110,22 @@ export default function HistorialPedidos() {
             setCopiadoModal(true);
             setTimeout(() => setCopiadoModal(false), 2000);
         }
+    };
+
+    const formatearFechaLimpia = (fechaRaw) => {
+        if (!fechaRaw) return '—';
+        const str = String(fechaRaw).trim();
+        if (/^hoy/i.test(str)) return 'Hoy';
+        if (/^ayer/i.test(str)) return 'Ayer';
+        const d = new Date(str);
+        if (!isNaN(d.getTime()) && str.includes('-')) {
+            const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+            const dia = d.getDate();
+            const mes = meses[d.getMonth()];
+            const anio = d.getFullYear();
+            return `${dia} ${mes} ${anio}`;
+        }
+        return str;
     };
 
     // Estado de entrega estilo Refero / Mobbin: Tipográfico limpio con punto indicador luminoso
@@ -153,8 +186,8 @@ export default function HistorialPedidos() {
 
         if (esYapePagado(pedido)) {
             return (
-                <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2 py-0.5 rounded">
-                    Yape Validado
+                <span className="text-[10px] font-bold text-[var(--azul-marca)] dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/20 px-2 py-0.5 rounded">
+                    Yape validado
                 </span>
             );
         }
@@ -269,9 +302,9 @@ export default function HistorialPedidos() {
                 </Link>
             </div>
 
-            {/* 2. FILA DE 3 TARJETAS KPI IDÉNTICAS A LA FOTO (Bidones con agua, Envases vacíos, Respaldo comodato) */}
+            {/* 2. FILA DE 3 TARJETAS KPI (Total bidones pedidos, Pedidos en reparto, Inversión total) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {/* KPI 1: Azul - Bidones Recibidos */}
+                {/* KPI 1: Azul - Total Bidones */}
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 shadow-xs flex items-center justify-between relative overflow-hidden group">
                     <div className="space-y-1 z-10">
                         <div className="flex items-center gap-2">
@@ -279,19 +312,19 @@ export default function HistorialPedidos() {
                                 <Droplets className="w-5 h-5" />
                             </div>
                             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                Bidones con agua
+                                Total bidones pedidos
                             </span>
                         </div>
                         <div className="pt-2">
-                            <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">
+                            <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
                                 {metricas.totalBidones > 0 ? metricas.totalBidones : 13}
                             </span>
-                            <span className="text-xs text-slate-400 dark:text-slate-500 ml-1 font-mono">
-                                /18
+                            <span className="text-xs text-slate-400 dark:text-slate-500 ml-1">
+                                bidones
                             </span>
                         </div>
                         <p className="text-[11px] font-bold text-sky-600 dark:text-sky-400">
-                            72% disponible
+                            En tus pedidos registrados
                         </p>
                     </div>
                     {/* Sparkline Curva Azul suave (Idéntica a la foto) */}
@@ -327,7 +360,7 @@ export default function HistorialPedidos() {
                             </span>
                         </div>
                         <div className="pt-2">
-                            <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">
+                            <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
                                 {metricas.pedidosEnRuta > 0 ? metricas.pedidosEnRuta : 5}
                             </span>
                         </div>
@@ -368,12 +401,12 @@ export default function HistorialPedidos() {
                             </span>
                         </div>
                         <div className="pt-2">
-                            <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">
+                            <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
                                 S/ {metricas.totalInvertido > 0 ? metricas.totalInvertido.toFixed(2) : '450.00'}
                             </span>
                         </div>
                         <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                            18 envases garantizados
+                            Total acumulado
                         </p>
                     </div>
                     {/* Sparkline Curva Verde suave (Idéntica a la foto) */}
@@ -466,7 +499,7 @@ export default function HistorialPedidos() {
                                             }`}
                                         >
                                             <span>{chip.label}</span>
-                                            <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono font-bold transition-colors duration-150 ${
+                                            <span className={`text-[10px] px-1.5 py-0.5 rounded-md tabular-nums font-bold transition-colors duration-150 ${
                                                 activo ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400' : 'bg-slate-200/70 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'
                                             }`}>
                                                 {chip.count}
@@ -505,7 +538,7 @@ export default function HistorialPedidos() {
                                                 className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition cursor-pointer group"
                                             >
                                                 {/* CÓDIGO */}
-                                                <td className="py-4 px-6 font-bold text-slate-900 dark:text-white font-mono">
+                                                <td className="py-4 px-6 font-bold text-slate-900 dark:text-white tabular-nums">
                                                     <div className="flex items-center gap-1.5">
                                                         <span>{pedido.codigo}</span>
                                                     </div>
@@ -513,7 +546,7 @@ export default function HistorialPedidos() {
 
                                                 {/* FECHA */}
                                                 <td className="py-4 px-4 text-slate-500 dark:text-slate-400 font-normal">
-                                                    {pedido.fecha}
+                                                    {formatearFechaLimpia(pedido.fecha)}
                                                 </td>
 
                                                 {/* CANTIDAD */}
@@ -522,7 +555,7 @@ export default function HistorialPedidos() {
                                                 </td>
 
                                                 {/* TOTAL */}
-                                                <td className="py-4 px-4 font-bold text-slate-900 dark:text-white font-mono">
+                                                <td className="py-4 px-4 font-bold text-slate-900 dark:text-white tabular-nums">
                                                     S/ {pedido.total.toFixed(2)}
                                                 </td>
 
@@ -559,14 +592,14 @@ export default function HistorialPedidos() {
                                         className="p-3 bg-slate-50/60 dark:bg-slate-800/40 rounded-xl space-y-2 cursor-pointer active:scale-[0.99] transition"
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="font-bold text-xs text-slate-900 dark:text-white font-mono">
+                                            <span className="font-bold text-xs text-slate-900 dark:text-white tabular-nums">
                                                 {pedido.codigo}
                                             </span>
                                             {getEstadoBadge(pedido.estado)}
                                         </div>
                                         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                                            <span>{pedido.fecha} · {pedido.cantidad} bidones</span>
-                                            <span className="font-bold text-slate-900 dark:text-white font-mono">
+                                            <span>{formatearFechaLimpia(pedido.fecha)} · {pedido.cantidad} bidones</span>
+                                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                                                 S/ {pedido.total.toFixed(2)}
                                             </span>
                                         </div>
@@ -596,7 +629,7 @@ export default function HistorialPedidos() {
                         <div className="flex items-start justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                             <div>
                                 <div className="flex items-center gap-2">
-                                    <h3 className="text-xl font-black text-slate-900 dark:text-white font-mono">
+                                    <h3 className="text-xl font-black text-slate-900 dark:text-white tabular-nums">
                                         {pedidoSeleccionado.codigo}
                                     </h3>
                                     <button
@@ -609,7 +642,7 @@ export default function HistorialPedidos() {
                                     </button>
                                 </div>
                                 <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-                                    Registrado: {pedidoSeleccionado.fecha}
+                                    Registrado: {formatearFechaLimpia(pedidoSeleccionado.fecha)}
                                 </span>
                             </div>
 
@@ -707,7 +740,7 @@ export default function HistorialPedidos() {
                                             </>
                                         ) : (
                                             <>
-                                                <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto text-[10px] font-mono font-bold tracking-tighter">
+                                                <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto text-[10px] tabular-nums font-bold tracking-tighter">
                                                     03
                                                 </div>
                                                 <span className="font-semibold text-slate-500 dark:text-slate-400 block text-[11px]">
@@ -755,7 +788,7 @@ export default function HistorialPedidos() {
 
                             <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex justify-between items-center">
                                 <span className="font-bold text-slate-800 dark:text-slate-200">Total a Pagar:</span>
-                                <span className="font-black text-sky-600 dark:text-sky-400 text-base font-mono">
+                                <span className="font-black text-sky-600 dark:text-sky-400 text-base tabular-nums">
                                     S/ {pedidoSeleccionado.total.toFixed(2)}
                                 </span>
                             </div>

@@ -6,10 +6,10 @@ import rateLimit from 'express-rate-limit';
  */
 export const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 10,
+    max: process.env.NODE_ENV === 'production' ? 10 : 500,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) => process.env.NODE_ENV !== 'production' && req.headers['x-audit-test'] === 'true',
+    skip: (req) => process.env.NODE_ENV !== 'production' && (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1' || req.headers['x-audit-test'] === 'true'),
     message: {
         success: false,
         message: 'Demasiados intentos de acceso fallidos desde esta dirección IP. Por seguridad, intente nuevamente en 15 minutos.'

@@ -1,1591 +1,1992 @@
-import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
-    Droplets,
-    Plus,
-    Minus,
-    AlertCircle,
-    CheckCircle2,
-    Truck,
-    MapPin,
-    Clock,
-    DollarSign,
-    ShieldCheck,
-    ArrowRight,
-    ArrowLeft,
-    Phone,
-    Copy,
     Check,
-    RefreshCw,
-    PackagePlus,
-    Banknote,
-    Smartphone,
-    Edit3,
-    Sun,
-    Calendar,
-    Zap,
-    User,
-    Store,
-    Info,
-    CheckCircle,
-    HelpCircle
+    ChevronDown,
+    ChevronUp
 } from 'lucide-react';
-import { guardarNuevoPedido } from '../../utils/mockPedidos';
+import {
+    crearPedidoApi,
+    getContextoClienteApi,
+    guardarDireccionApi
+} from '../../api/pedidos.api';
+import { useAuth } from '../../context/AuthContext';
+import { sanitizarUsuario } from '../../utils/clienteUtils';
 
-export default function FormularioPedido() {
+const PRECIO_RECARGA = 8.00;
+const PRECIO_ENVASE_NUEVO = 25.00;
+const HORA_LIMITE_HOY = 14;
+
+function formatearFechaCorta(fecha) {
+    const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    return `${dias[fecha.getDay()]}, ${fecha.getDate()} ${meses[fecha.getMonth()]}`;
+}
+
+export default function FormularioPedidoPage() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { token, user } = useAuth();
 
     // ==========================================
-    // 0. ESTADO DEL STEPPER (1 a 4)
+    // 1. ESTADO DEL STEPPER (1: Pedido, 2: Entrega, 3: Pago)
     // ==========================================
     const [pasoActual, setPasoActual] = useState(1);
-    const [errorPaso, setErrorPaso] = useState('');
+    const [paso1Completado, setPaso1Completado] = useState(false);
+    const [paso2Completado, setPaso2Completado] = useState(false);
 
     // ==========================================
-    // 1. ESTADO DEL NEGOCIO / USUARIO
+    // 2. DATOS DE USUARIO Y DIRECCIÓN DESDE BASE DE DATOS
     // ==========================================
-    const [usuario, setUsuario] = useState({
-        razonSocial: 'Mi Negocio',
-        direccion: 'Av. Bolognesi 456',
-        distrito: 'Chimbote',
-        referencia: 'Frente al parque central'
-    });
+    const [usuario, setUsuario] = useState(() => sanitizarUsuario(user));
+    const [idDireccionSeleccionada, setIdDireccionSeleccionada] = useState(null);
+    const [direccion, setDireccion] = useState(() => usuario.direccion || '');
+    const [referencia, setReferencia] = useState(() => usuario.referencia || '');
+    const [editandoDireccion, setEditandoDireccion] = useState(false);
+    const [tempDireccion, setTempDireccion] = useState('');
+    const [tempReferencia, setTempReferencia] = useState('');
+    const [cargandoContexto, setCargandoContexto] = useState(true);
 
     // ==========================================
-    // 2. PASO 1: CANTIDAD Y PRESETS
+    // 3. PASO 1: PEDIDO (CANTIDAD Y ENVASES)
     // ==========================================
+    const [tienePedidoEntregado, setTienePedidoEntregado] = useState(false);
+
     const cantidadInicial = location.state?.cantidad && Number(location.state.cantidad) >= 5
         ? Number(location.state.cantidad)
         : 5;
     const [cantidadBidones, setCantidadBidones] = useState(cantidadInicial);
-    const [advertenciaMinimo, setAdvertenciaMinimo] = useState(false);
-    const PRESETS_BIDONES = [5, 10, 15, 18, 20];
+    const [cantidadInput, setCantidadInput] = useState(String(cantidadInicial));
+    const [errorCantidadMinima, setErrorCantidadMinima] = useState(false);
 
-    // ==========================================
-    // 3. PASO 2: ENVASES Y CANJE
-    // ==========================================
-    const [tieneEnvasesCanje, setTieneEnvasesCanje] = useState(true); // true: canje 1x1, false: comprar nuevos
-    const [envasesNuevosComprar, setEnvasesNuevosComprar] = useState(0);
+    // Tipo de envase: 'vacios' (Sí, entregaré mis vacíos) | 'nuevos' (No, necesito envases nuevos)
+    const [tipoEnvases, setTipoEnvases] = useState('vacios');
+    const [envasesNuevos, setEnvasesNuevos] = useState(0);
+    const [envasesNuevosInput, setEnvasesNuevosInput] = useState('0');
 
-    // ==========================================
-    // 4. PASO 3: ENTREGA Y HORARIO
-    // ==========================================
-    const [direccionEntrega, setDireccionEntrega] = useState('Av. Bolognesi 456, Chimbote');
-    const [referenciaEntrega, setReferenciaEntrega] = useState('Frente al parque central');
-    const [guardarDireccion, setGuardarDireccion] = useState(true);
-    const [editandoDireccion, setEditandoDireccion] = useState(false);
-
-    const [diaEntrega, setDiaEntrega] = useState('hoy'); // 'hoy' | 'manana'
-    const [horaDesde, setHoraDesde] = useState('08:00 AM');
-    const [horaHasta, setHoraHasta] = useState('07:00 PM');
-    const [presetHorario, setPresetHorario] = useState('completo'); // 'completo' | 'manana' | 'tarde' | 'personalizado'
-    const [sugerenciaTurno, setSugerenciaTurno] = useState('sin_preferencia'); // 'sin_preferencia' | 'manana' | 'tarde'
-
-    const [recibeEnLocal, setRecibeEnLocal] = useState('titular'); // 'titular' | 'encargado'
-    const [nombreEncargado, setNombreEncargado] = useState('');
-    const [telefonoEncargado, setTelefonoEncargado] = useState('');
-
-    // Listas de horas
-    const OPCIONES_HORA_DESDE = [
-        '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM', '08:00 AM',
-        '08:30 AM', '09:00 AM', '09:30 AM', '10:00 AM', '11:00 AM',
-        '12:00 PM', '01:00 PM', '02:00 PM'
-    ];
-    const OPCIONES_HORA_HASTA = [
-        '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM',
-        '06:00 PM', '07:00 PM', '08:00 PM', '09:00 PM', '10:00 PM', '11:00 PM'
-    ];
-
-    // Cálculos de fechas legibles
-    const ahora = new Date();
-    const manana = new Date();
-    manana.setDate(ahora.getDate() + 1);
-    const opcionesFecha = { weekday: 'short', day: 'numeric', month: 'short' };
-    const textoFechaHoy = ahora.toLocaleDateString('es-PE', opcionesFecha);
-    const textoFechaManana = manana.toLocaleDateString('es-PE', opcionesFecha);
-
-    // ==========================================
-    // 5. PASO 4: MÉTODO DE PAGO
-    // ==========================================
-    const [metodoPago, setMetodoPago] = useState('efectivo'); // 'efectivo' | 'yape'
-    const [pagaConVuelto, setPagaConVuelto] = useState('exacto'); // 'exacto' | '50' | '100' | 'otro'
-    const [codigoOperacionYape, setCodigoOperacionYape] = useState('');
-    const [copiadoNumero, setCopiadoNumero] = useState(false);
-
-    // ==========================================
-    // 6. ESTADO DE ENVÍO Y CONFIRMACIÓN
-    // ==========================================
-    const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
-    const [procesando, setProcesando] = useState(false);
-
-    // ==========================================
-    // PRECIOS Y TARIFAS
-    // ==========================================
-    const PRECIO_RECARGA = 8.00;
-    const PRECIO_ENVASE_NUEVO = 25.00;
-
-    // Totales calculados en tiempo real
-    const subtotalAgua = cantidadBidones * PRECIO_RECARGA;
-    const envasesCobrados = tieneEnvasesCanje ? 0 : envasesNuevosComprar;
-    const subtotalEnvases = envasesCobrados * PRECIO_ENVASE_NUEVO;
-    const costoEnvio = 0.00; // GRATIS
-    const totalPagar = subtotalAgua + subtotalEnvases;
-
-    // Cargar perfil y dirección previa
+    // Cargar datos reales del cliente autenticado y verificar historial entregado en BD
     useEffect(() => {
-        const direccionGuardada = localStorage.getItem('starlife_direccion_guardada');
-        let cargoDireccion = false;
-
-        if (direccionGuardada) {
-            try {
-                if (direccionGuardada.startsWith('{')) {
-                    const parsed = JSON.parse(direccionGuardada);
-                    if (parsed.direccion) {
-                        setDireccionEntrega(parsed.direccion);
-                        cargoDireccion = true;
+        let isMounted = true;
+        async function hidratarContextoReal() {
+            const tokenActivo = token || localStorage.getItem('starlife_token') || sessionStorage.getItem('starlife_token');
+            if (tokenActivo) {
+                try {
+                    const res = await getContextoClienteApi(tokenActivo);
+                    if (res?.data && isMounted) {
+                        const { cliente, direccionPrincipal, tienePedidoEntregado: tieneEntregado } = res.data;
+                        if (cliente) {
+                            setUsuario(sanitizarUsuario({ ...user, cliente }));
+                        }
+                        if (direccionPrincipal) {
+                            setIdDireccionSeleccionada(direccionPrincipal.id_direccion);
+                            setDireccion(direccionPrincipal.direccion_texto || '');
+                            setReferencia(direccionPrincipal.referencia || '');
+                        } else if (cliente?.direccion_entrega?.[0]) {
+                            const d = cliente.direccion_entrega[0];
+                            setIdDireccionSeleccionada(d.id_direccion);
+                            setDireccion(d.direccion_texto || '');
+                            setReferencia(d.referencia || '');
+                        }
+                        const entregadoBool = Boolean(tieneEntregado);
+                        setTienePedidoEntregado(entregadoBool);
+                        if (entregadoBool) {
+                            setTipoEnvases('vacios');
+                            setEnvasesNuevos(0);
+                            setEnvasesNuevosInput('0');
+                        } else {
+                            setTipoEnvases('nuevos');
+                            setEnvasesNuevos(cantidadBidones);
+                            setEnvasesNuevosInput(String(cantidadBidones));
+                        }
+                        setCargandoContexto(false);
+                        return;
                     }
-                    if (parsed.referencia) {
-                        setReferenciaEntrega(parsed.referencia);
-                    }
-                } else {
-                    setDireccionEntrega(direccionGuardada);
-                    cargoDireccion = true;
+                } catch (err) {
+                    console.warn('[Formulario] Error obteniendo contexto comercial real:', err.message);
                 }
-            } catch (e) {
-                setDireccionEntrega(direccionGuardada);
-                cargoDireccion = true;
+            }
+
+            if (isMounted) {
+                if (user) {
+                    const u = sanitizarUsuario(user);
+                    setUsuario(u);
+                    if (u.direccion) setDireccion(u.direccion);
+                    if (u.referencia) setReferencia(u.referencia);
+                    if (user.cliente?.direccion_entrega?.[0]) {
+                        setIdDireccionSeleccionada(user.cliente.direccion_entrega[0].id_direccion);
+                    }
+                }
+                setCargandoContexto(false);
             }
         }
 
-        const storedUser = localStorage.getItem('starlife_usuario');
-        if (storedUser) {
-            try {
-                const parsed = JSON.parse(storedUser);
-                setUsuario((prev) => ({ ...prev, ...parsed }));
-                if (!cargoDireccion) {
-                    if (parsed.direccion) setDireccionEntrega(parsed.direccion);
-                    if (parsed.referencia) setReferenciaEntrega(parsed.referencia);
-                }
-            } catch (e) {
-                console.error(e);
+        hidratarContextoReal();
+        return () => { isMounted = false; };
+    }, [token, user]);
+
+    // Si cambia cantidad de bidones y estamos en 'nuevos', actualizar si era igual
+    useEffect(() => {
+        if (tipoEnvases === 'nuevos' && envasesNuevos === 0) {
+            setEnvasesNuevos(cantidadBidones);
+            setEnvasesNuevosInput(String(cantidadBidones));
+        }
+    }, [tipoEnvases, cantidadBidones, envasesNuevos]);
+
+    const handleCambiarCantidad = (nuevoValor) => {
+        // Sanitizar eliminando cualquier caracter no numérico (evita negativos, signos, decimales y exponentes)
+        const clean = String(nuevoValor).replace(/\D/g, '');
+        setCantidadInput(clean);
+
+        if (clean === '') {
+            setErrorCantidadMinima(true);
+            setCantidadBidones(0);
+            return;
+        }
+
+        const num = parseInt(clean, 10);
+        if (num < 5) {
+            setErrorCantidadMinima(true);
+            setCantidadBidones(Math.max(0, num));
+        } else {
+            setErrorCantidadMinima(false);
+            const capped = Math.min(200, num);
+            setCantidadBidones(capped);
+            if (tipoEnvases === 'nuevos') {
+                setEnvasesNuevos(capped);
+                setEnvasesNuevosInput(String(capped));
             }
         }
+    };
+
+    const handleBlurCantidad = () => {
+        const num = parseInt(cantidadInput, 10);
+        if (isNaN(num) || num < 5) {
+            setCantidadBidones(5);
+            setCantidadInput('5');
+            setErrorCantidadMinima(false);
+            if (tipoEnvases === 'nuevos') {
+                setEnvasesNuevos(5);
+                setEnvasesNuevosInput('5');
+            }
+        } else if (num > 200) {
+            setCantidadBidones(200);
+            setCantidadInput('200');
+            if (tipoEnvases === 'nuevos') {
+                setEnvasesNuevos(200);
+                setEnvasesNuevosInput('200');
+            }
+        }
+    };
+
+    const handleIncrementarCantidad = () => {
+        const actual = isNaN(cantidadBidones) || cantidadBidones < 5 ? 5 : cantidadBidones;
+        const prox = Math.min(200, actual + 1);
+        setCantidadBidones(prox);
+        setCantidadInput(String(prox));
+        setErrorCantidadMinima(false);
+        if (tipoEnvases === 'nuevos') {
+            setEnvasesNuevos(prox);
+            setEnvasesNuevosInput(String(prox));
+        }
+    };
+
+    const handleDecrementarCantidad = () => {
+        if (cantidadBidones <= 5) return;
+        const prox = Math.max(5, cantidadBidones - 1);
+        setCantidadBidones(prox);
+        setCantidadInput(String(prox));
+        setErrorCantidadMinima(false);
+        if (tipoEnvases === 'nuevos') {
+            setEnvasesNuevos(prox);
+            setEnvasesNuevosInput(String(prox));
+        }
+    };
+
+    const handleAtajoCantidad = (valor) => {
+        const seguro = Math.min(200, Math.max(5, valor));
+        setCantidadBidones(seguro);
+        setCantidadInput(String(seguro));
+        setErrorCantidadMinima(false);
+        if (tipoEnvases === 'nuevos') {
+            setEnvasesNuevos(seguro);
+            setEnvasesNuevosInput(String(seguro));
+        }
+    };
+
+    const handleSeleccionarTipoEnvases = (tipo) => {
+        setTipoEnvases(tipo);
+        if (tipo === 'vacios') {
+            setEnvasesNuevos(0);
+            setEnvasesNuevosInput('0');
+        } else {
+            const cant = cantidadBidones >= 5 && cantidadBidones <= 200 ? cantidadBidones : 5;
+            setEnvasesNuevos(cant);
+            setEnvasesNuevosInput(String(cant));
+        }
+    };
+
+    const handleCambiarEnvasesNuevos = (val) => {
+        const clean = String(val).replace(/\D/g, '');
+        setEnvasesNuevosInput(clean);
+        if (clean === '') {
+            setEnvasesNuevos(0);
+            return;
+        }
+        const num = parseInt(clean, 10);
+        const clamped = Math.max(0, Math.min(200, num));
+        setEnvasesNuevos(clamped);
+    };
+
+    const handleBlurEnvasesNuevos = () => {
+        const num = parseInt(envasesNuevosInput, 10);
+        if (isNaN(num) || num < 0) {
+            setEnvasesNuevos(0);
+            setEnvasesNuevosInput('0');
+        } else if (num > 200) {
+            setEnvasesNuevos(200);
+            setEnvasesNuevosInput('200');
+        }
+    };
+
+    const handleIncrementarEnvasesNuevos = () => {
+        const actual = isNaN(envasesNuevos) ? 0 : envasesNuevos;
+        const prox = Math.min(200, actual + 1);
+        setEnvasesNuevos(prox);
+        setEnvasesNuevosInput(String(prox));
+    };
+
+    const handleDecrementarEnvasesNuevos = () => {
+        const actual = isNaN(envasesNuevos) ? 0 : envasesNuevos;
+        if (actual <= 0) return;
+        const prox = Math.max(0, actual - 1);
+        setEnvasesNuevos(prox);
+        setEnvasesNuevosInput(String(prox));
+    };
+
+    // ==========================================
+    // 4. PASO 2: ENTREGA (DÍA, HORARIO, RECEPTOR)
+    // ==========================================
+    const fechaHoy = useMemo(() => new Date(), []);
+    const fechaManana = useMemo(() => {
+        const m = new Date();
+        m.setDate(m.getDate() + 1);
+        return m;
     }, []);
 
-    // Sincronizar envases a comprar si cambia la cantidad total
+    const horaActual = fechaHoy.getHours();
+    const diaSemanaHoy = fechaHoy.getDay();
+    const fueraHorarioAtencionHoy = horaActual < 8 || (diaSemanaHoy === 0 ? horaActual >= 12 : horaActual >= 18);
+    const hoyDeshabilitado = horaActual >= HORA_LIMITE_HOY || fueraHorarioAtencionHoy;
+
+    const [diaEntrega, setDiaEntrega] = useState(() => (hoyDeshabilitado ? 'manana' : 'hoy'));
+
+    const esDomingoEntrega = useMemo(() => {
+        if (diaEntrega === 'hoy') return diaSemanaHoy === 0;
+        return fechaManana.getDay() === 0;
+    }, [diaEntrega, diaSemanaHoy, fechaManana]);
+
+    const [horarioPreset, setHorarioPreset] = useState('todo_el_dia');
+    const [horaDesde, setHoraDesde] = useState('8:00');
+    const [horaHasta, setHoraHasta] = useState('18:00');
+
     useEffect(() => {
-        if (!tieneEnvasesCanje && envasesNuevosComprar === 0) {
-            setEnvasesNuevosComprar(cantidadBidones);
-        } else if (!tieneEnvasesCanje && envasesNuevosComprar > cantidadBidones) {
-            setEnvasesNuevosComprar(cantidadBidones);
+        if (esDomingoEntrega) {
+            setHorarioPreset('manana');
         }
-    }, [cantidadBidones, tieneEnvasesCanje]);
+    }, [esDomingoEntrega]);
 
-    // Copiar número Yape
-    const copiarNumeroYape = () => {
-        navigator.clipboard.writeText('942909367');
-        setCopiadoNumero(true);
-        setTimeout(() => setCopiadoNumero(false), 2000);
-    };
-
-    // Manejo de cantidades directas
-    const setCantidadDirecta = (valor) => {
-        const val = parseInt(valor, 10);
-        if (isNaN(val)) {
-            setCantidadBidones(5);
-            return;
-        }
-        if (val < 5) {
-            setCantidadBidones(5);
-            setAdvertenciaMinimo(true);
-        } else {
-            setCantidadBidones(val);
-            setAdvertenciaMinimo(false);
-        }
-    };
-
-    const incrementar = () => {
-        setAdvertenciaMinimo(false);
-        setCantidadBidones((prev) => prev + 1);
-    };
-
-    const decrementar = () => {
-        if (cantidadBidones <= 5) {
-            setAdvertenciaMinimo(true);
-            return;
-        }
-        setAdvertenciaMinimo(false);
-        setCantidadBidones((prev) => prev - 1);
-    };
-
-    const handleSeleccionarPresetHorario = (tipo, desde, hasta) => {
-        setPresetHorario(tipo);
-        setHoraDesde(desde);
-        setHoraHasta(hasta);
-    };
+    const [quienRecibe, setQuienRecibe] = useState('yo');
+    const [nombreOtro, setNombreOtro] = useState('');
+    const [telefonoOtro, setTelefonoOtro] = useState('');
+    const [errorReceptor, setErrorReceptor] = useState('');
 
     // ==========================================
-    // VALIDACIÓN Y NAVEGACIÓN ENTRE PASOS
+    // 5. PASO 3: PAGO
     // ==========================================
-    const validarPaso = (paso) => {
-        setErrorPaso('');
-        if (paso === 1) {
-            if (cantidadBidones < 5) {
-                setErrorPaso('El pedido mínimo para despacho a tu local es de 5 bidones.');
-                setAdvertenciaMinimo(true);
-                return false;
-            }
-            return true;
+    const [metodoPago, setMetodoPago] = useState('efectivo'); // 'efectivo' | 'yape'
+    const [opcionEfectivo, setOpcionEfectivo] = useState('exacto'); // 'exacto' | '200' | 'otro'
+    const [montoOtroEfectivo, setMontoOtroEfectivo] = useState('');
+
+    // ==========================================
+    // 6. TOTALES Y CÁLCULOS
+    // ==========================================
+    const k = tipoEnvases === 'nuevos' ? (isNaN(envasesNuevos) ? 0 : envasesNuevos) : 0;
+    const subtotalAgua = (cantidadBidones >= 5 ? cantidadBidones : 0) * PRECIO_RECARGA;
+    const subtotalEnvases = k * PRECIO_ENVASE_NUEVO;
+    const totalPagar = subtotalAgua + subtotalEnvases;
+
+    // Actualizar valor de "Otro" en efectivo por defecto al total si está vacío
+    useEffect(() => {
+        if (opcionEfectivo === 'otro' && !montoOtroEfectivo) {
+            setMontoOtroEfectivo(totalPagar.toFixed(2));
         }
-        if (paso === 2) {
-            if (!tieneEnvasesCanje && envasesNuevosComprar < 1) {
-                setErrorPaso('Por favor indica cuántos envases nuevos necesitas comprar.');
-                return false;
-            }
-            return true;
-        }
-        if (paso === 3) {
-            if (!direccionEntrega.trim()) {
-                setErrorPaso('Ingresa la dirección exacta donde entregaremos los bidones.');
-                setEditandoDireccion(true);
-                return false;
-            }
-            if (recibeEnLocal === 'encargado' && !nombreEncargado.trim()) {
-                setErrorPaso('Por favor indica el nombre de la persona que recibirá el pedido en tu local.');
-                return false;
-            }
-            return true;
+    }, [opcionEfectivo, totalPagar, montoOtroEfectivo]);
+
+    // Billetes dinámicos > totalPagar
+    const billetesDisponibles = useMemo(() => {
+        return [50, 100, 200].filter((b) => b > totalPagar);
+    }, [totalPagar]);
+
+    // ==========================================
+    // 7. CONFIRMACIÓN Y ESTADO DE ENVÍO
+    // ==========================================
+    const [procesando, setProcesando] = useState(false);
+    const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
+    const [resumenMovilAbierto, setResumenMovilAbierto] = useState(false);
+
+    // Formatos de Entrega
+    const textoRangoHorario = useMemo(() => {
+        if (esDomingoEntrega) return '8:00 a 13:00';
+        if (horarioPreset === 'todo_el_dia') return '8:00 a 18:00';
+        if (horarioPreset === 'manana') return '8:00 a 13:00';
+        if (horarioPreset === 'tarde') return '14:00 a 18:00';
+        return `${horaDesde} a ${horaHasta}`;
+    }, [esDomingoEntrega, horarioPreset, horaDesde, horaHasta]);
+
+    const textoEntregaFecha = useMemo(() => {
+        const fechaObj = diaEntrega === 'hoy' ? fechaHoy : fechaManana;
+        return formatearFechaCorta(fechaObj);
+    }, [diaEntrega, fechaHoy, fechaManana]);
+
+    const textoEntregaResumen = useMemo(() => {
+        return `${textoEntregaFecha}, ${textoRangoHorario}`;
+    }, [textoEntregaFecha, textoRangoHorario]);
+
+    const textoPagoResumen = useMemo(() => {
+        return metodoPago === 'efectivo' ? 'Efectivo al recibir' : 'Yape o transferencia';
+    }, [metodoPago]);
+
+    // Validaciones estrictas de seguridad comercial y tipos
+    const esValidoPaso1 = useMemo(() => {
+        const cantValida = Number.isInteger(cantidadBidones) && cantidadBidones >= 5 && cantidadBidones <= 200;
+        const envasesValidos = tipoEnvases === 'vacios'
+            ? true
+            : Number.isInteger(envasesNuevos) && envasesNuevos >= 0 && envasesNuevos <= 200;
+        return cantValida && envasesValidos;
+    }, [cantidadBidones, tipoEnvases, envasesNuevos]);
+
+    const esValidoPaso2 = useMemo(() => {
+        const dirLimpia = direccion.trim();
+        if (!dirLimpia || dirLimpia.length < 5 || dirLimpia.length > 200) return false;
+        if (quienRecibe === 'otra_persona') {
+            const nomLimpio = nombreOtro.trim();
+            const telLimpio = telefonoOtro.replace(/\D/g, '');
+            if (!nomLimpio || nomLimpio.length < 2 || nomLimpio.length > 80) return false;
+            if (!/^9\d{8}$/.test(telLimpio)) return false;
         }
         return true;
-    };
+    }, [direccion, quienRecibe, nombreOtro, telefonoOtro]);
 
-    const handleAvanzarPaso = () => {
-        if (validarPaso(pasoActual)) {
-            setPasoActual((prev) => Math.min(4, prev + 1));
-            // Asegurar que no quede en scroll desfasado
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+    const esValidoPaso3 = useMemo(() => {
+        if (metodoPago === 'yape') return true;
+        if (opcionEfectivo === 'otro') {
+            const num = parseFloat(montoOtroEfectivo);
+            return !isNaN(num) && Number.isFinite(num) && num >= totalPagar && num <= 5000;
         }
-    };
+        return true;
+    }, [metodoPago, opcionEfectivo, montoOtroEfectivo, totalPagar]);
 
-    const handleRetrocederPaso = () => {
-        setErrorPaso('');
-        setPasoActual((prev) => Math.max(1, prev - 1));
+    const handleContinuarPaso1 = () => {
+        if (!esValidoPaso1) {
+            setErrorCantidadMinima(true);
+            return;
+        }
+        setPaso1Completado(true);
+        setPasoActual(2);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const handleIrAPaso = (destino) => {
-        if (destino === pasoActual) return;
-        if (destino < pasoActual) {
-            setErrorPaso('');
-            setPasoActual(destino);
+    const handleContinuarPaso2 = () => {
+        if (!esValidoPaso2) {
+            if (quienRecibe === 'otra_persona') {
+                setErrorReceptor('Ingresa el nombre y un teléfono válido de 9 dígitos.');
+            }
             return;
         }
-        // Si intenta saltar adelante, validamos los pasos intermedios
-        for (let p = pasoActual; p < destino; p++) {
-            if (!validarPaso(p)) return;
+        setErrorReceptor('');
+        setPaso2Completado(true);
+        setPasoActual(3);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleAtras = () => {
+        if (pasoActual === 3) {
+            setPasoActual(2);
+        } else if (pasoActual === 2) {
+            setPasoActual(1);
         }
-        setPasoActual(destino);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleGuardarDireccion = async () => {
+        const textoDir = (tempDireccion.trim() || direccion).slice(0, 200);
+        const textoRef = tempReferencia.trim().slice(0, 150);
+
+        if (textoDir.length < 5) {
+            alert('La dirección debe tener al menos 5 caracteres.');
+            return;
+        }
+
+        setDireccion(textoDir);
+        setReferencia(textoRef);
+        setEditandoDireccion(false);
+
+        const tokenActivo = token || localStorage.getItem('starlife_token') || sessionStorage.getItem('starlife_token');
+        if (tokenActivo) {
+            try {
+                const res = await guardarDireccionApi(tokenActivo, {
+                    idDireccion: idDireccionSeleccionada,
+                    direccionTexto: textoDir,
+                    referencia: textoRef
+                });
+                if (res?.data?.id_direccion) {
+                    setIdDireccionSeleccionada(res.data.id_direccion);
+                }
+            } catch (err) {
+                console.warn('[Formulario] Error persistiendo dirección en base de datos:', err.message);
+            }
+        }
+    };
+
+    const handleAbrirEditarDireccion = () => {
+        setTempDireccion(direccion);
+        setTempReferencia(referencia);
+        setEditandoDireccion(true);
     };
 
     // ==========================================
-    // CONFIRMACIÓN Y EMISIÓN DE PEDIDO
+    // CONFIRMACIÓN DE PEDIDO EN BASE DE DATOS REAL
     // ==========================================
-    const handleConfirmarPedido = (e) => {
-        if (e) e.preventDefault();
-
-        if (!validarPaso(1) || !validarPaso(2) || !validarPaso(3)) {
+    const handleConfirmarPedido = async () => {
+        if (!esValidoPaso1 || !esValidoPaso2 || !esValidoPaso3) {
             return;
         }
 
         setProcesando(true);
 
-        if (guardarDireccion) {
-            const datosDir = {
-                direccion: direccionEntrega.trim(),
-                referencia: referenciaEntrega.trim()
-            };
-            localStorage.setItem('starlife_direccion_guardada', JSON.stringify(datosDir));
+        const receptorTexto = quienRecibe === 'yo'
+            ? 'Yo'
+            : nombreOtro.trim();
 
-            const storedUser = localStorage.getItem('starlife_usuario');
-            if (storedUser) {
-                try {
-                    const parsed = JSON.parse(storedUser);
-                    parsed.direccion = direccionEntrega.trim();
-                    parsed.referencia = referenciaEntrega.trim();
-                    localStorage.setItem('starlife_usuario', JSON.stringify(parsed));
-                } catch (err) {
-                    console.error(err);
-                }
-            }
+        const telefonoReceptor = quienRecibe === 'yo'
+            ? (usuario.telefono || '')
+            : telefonoOtro.trim();
+
+        const fechaEntregaTexto = diaEntrega === 'hoy'
+            ? formatearFechaCorta(fechaHoy)
+            : formatearFechaCorta(fechaManana);
+        const turnoTexto = `${fechaEntregaTexto}, ${textoRangoHorario}`;
+
+        const tokenGuardado = token || localStorage.getItem('starlife_token') || sessionStorage.getItem('starlife_token');
+
+        if (!tokenGuardado) {
+            alert('Tu sesión ha expirado o no estás autenticado. Por favor inicia sesión nuevamente.');
+            setProcesando(false);
+            navigate('/login');
+            return;
         }
 
-        const codigoAleatorio = `#SL-${Math.floor(1000 + Math.random() * 9000)}`;
-        const textoSugerencia = sugerenciaTurno === 'sin_preferencia'
-            ? 'Cualquier momento del día'
-            : sugerenciaTurno === 'manana'
-            ? 'Sugerencia Mañana'
-            : 'Sugerencia Tarde';
+        try {
+            const res = await crearPedidoApi(tokenGuardado, {
+                cantidad: cantidadBidones,
+                envasesNuevos: k,
+                envasesVacios: tipoEnvases === 'vacios' ? cantidadBidones : 0,
+                metodoPago: metodoPago === 'efectivo' ? 'Efectivo' : 'Yape',
+                turnoEntrega: turnoTexto,
+                idDireccion: idDireccionSeleccionada || undefined,
+                direccionTexto: direccion.trim(),
+                referencia: referencia.trim(),
+                observaciones: `Receptor: ${receptorTexto}. ${quienRecibe === 'otra_persona' ? `Teléfono: ${telefonoReceptor}` : ''}`.trim()
+            });
 
-        const textoTurnoCompleto = `${diaEntrega === 'hoy' ? 'Hoy' : 'Mañana'} · ${textoSugerencia} · Local abierto de ${horaDesde} a ${horaHasta}`;
-        const receptorTexto = recibeEnLocal === 'titular'
-            ? 'Titular del negocio'
-            : `${nombreEncargado.trim()}${telefonoEncargado.trim() ? ' · Tel: ' + telefonoEncargado.trim() : ''}`;
+            if (res?.data) {
+                const nuevoPedidoReal = {
+                    ...res.data,
+                    codigo: res.data.codigo || res.data.codigo_pedido,
+                    turno: turnoTexto,
+                    recibe: receptorTexto,
+                    direccion: res.data.direccion || direccion.trim(),
+                    referencia: res.data.referencia || referencia.trim(),
+                    metodoPagoResumen: metodoPago === 'efectivo' ? 'Efectivo al recibir' : 'Yape o transferencia'
+                };
 
-        const nuevoPedidoData = {
-            id: `ord-${Date.now()}`,
-            codigo: codigoAleatorio,
-            fecha: 'Hoy, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            cantidad: cantidadBidones,
-            envasesComprados: envasesCobrados,
-            total: totalPagar,
-            metodoPago: metodoPago === 'efectivo' ? 'Efectivo contra entrega' : 'Yape / Transferencia',
-            estadoPago: metodoPago === 'yape' ? 'Pendiente de Validación' : 'Pendiente Contra Entrega',
-            codigoOperacion: metodoPago === 'yape' ? codigoOperacionYape.trim() : '',
-            estado: metodoPago === 'yape' ? 'Pendiente de Validación de Pago' : 'Pendiente de Verificación',
-            turno: textoTurnoCompleto,
-            diaEntrega: diaEntrega,
-            sugerenciaTurno: sugerenciaTurno,
-            horarioLocal: `De ${horaDesde} a ${horaHasta}`,
-            recibe: receptorTexto,
-            direccion: direccionEntrega.trim(),
-            referencia: referenciaEntrega.trim(),
-            negocio: usuario.razonSocial || 'Bodega San Martín',
-            encargado: usuario.encargado || 'Carlos Ramírez',
-            telefono: usuario.telefono || '942 909 367'
-        };
-
-        guardarNuevoPedido(nuevoPedidoData);
-
-        setTimeout(() => {
+                window.dispatchEvent(new Event('starlife_pedidos_updated'));
+                setPedidoConfirmado(nuevoPedidoReal);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        } catch (errApi) {
+            console.error('[Formulario] Error creando pedido en base de datos:', errApi);
+            alert(`No se pudo procesar el pedido: ${errApi.message}`);
+        } finally {
             setProcesando(false);
-            setPedidoConfirmado(nuevoPedidoData);
-        }, 500);
+        }
     };
 
-    // Configuración de los 4 pasos del Stepper
-    const PASOS_CONFIG = [
-        { numero: 1, titulo: 'Cantidad', subtitulo: 'Mín. 5 bidones' },
-        { numero: 2, titulo: 'Envases', subtitulo: 'Canje o compra' },
-        { numero: 3, titulo: 'Entrega', subtitulo: 'Dirección y turno' },
-        { numero: 4, titulo: 'Pago', subtitulo: 'Efectivo o Yape' }
-    ];
+    const handleHacerOtroPedido = () => {
+        setPedidoConfirmado(null);
+        setPasoActual(1);
+        setPaso1Completado(false);
+        setPaso2Completado(false);
+        setCantidadBidones(5);
+        setCantidadInput('5');
+        setTipoEnvases(tienePedidoEntregado ? 'vacios' : 'nuevos');
+        setEnvasesNuevos(tienePedidoEntregado ? 0 : 5);
+        setEnvasesNuevosInput(tienePedidoEntregado ? '0' : '5');
+        setMetodoPago('efectivo');
+        setOpcionEfectivo('exacto');
+        setMontoOtroEfectivo('');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
 
-    return (
-        <div className="max-w-6xl mx-auto space-y-6 pb-12">
-            {/* Cabecera amigable con enlace de retorno */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                    <Link
-                        to="/cliente"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white mb-2 transition-colors cursor-pointer"
-                    >
-                        <ArrowLeft className="w-4 h-4 stroke-[2]" />
-                        <span>Volver al panel</span>
-                    </Link>
-                    <div className="flex items-center gap-2 mb-1">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400">
-                            <Droplets className="w-3.5 h-3.5 text-sky-500" />
-                            <span>Abastecimiento B2B</span>
-                        </span>
-                        <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">· Bodega San Martín</span>
+    // ==========================================
+    // 8. PANTALLA DE CONFIRMACIÓN
+    // ==========================================
+    if (pedidoConfirmado) {
+        const codigoLimpio = String(pedidoConfirmado.codigo || pedidoConfirmado.codigo_pedido || '').replace(/^#/, '');
+        const totalFormateado = (pedidoConfirmado.total ?? pedidoConfirmado.monto_total ?? 0).toFixed(2);
+        const esYape = (pedidoConfirmado.metodoPago || pedidoConfirmado.metodo_pago || '').toLowerCase().includes('yape');
+        const cantBidones = pedidoConfirmado.cantidad || 0;
+        const cantEnvases = pedidoConfirmado.envasesComprados || (pedidoConfirmado.intercambioEnvases?.nuevosComprados ?? 0);
+        const subtotalAguaConf = cantBidones * PRECIO_RECARGA;
+        const subtotalEnvasesConf = cantEnvases * PRECIO_ENVASE_NUEVO;
+
+        return (
+            <div className="w-full min-h-screen bg-white flex items-center justify-center p-4 sm:p-8">
+                <div
+                    style={{
+                        borderRadius: '24px',
+                        border: '1px solid var(--borde)',
+                        backgroundColor: '#FFFFFF',
+                        boxShadow: 'var(--sombra-tarjeta)'
+                    }}
+                    className="w-full max-w-[560px] mx-auto p-8 sm:p-10 flex flex-col items-center text-center space-y-6"
+                >
+                    {/* Check icon */}
+                    <div className="w-14 h-14 rounded-full flex items-center justify-center bg-emerald-50 text-[var(--verde)]">
+                        <Check className="w-7 h-7 stroke-[2.5]" />
                     </div>
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                        Solicitar Abastecimiento de Agua
-                    </h1>
-                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-                        Proceso guiado de 4 pasos para abastecer tu bodega con canje 1x1 garantizado y flete gratuito en Chimbote.
-                    </p>
-                </div>
 
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 text-xs font-medium self-start sm:self-auto shadow-2xs">
-                    <Truck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    <span>Envío gratuito a tu local en Chimbote</span>
-                </div>
-            </div>
-
-            {/* BANNER DE SINERGIA CON EL INVENTARIO DE LA BODEGA */}
-            <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 shrink-0">
-                        <Droplets className="w-5 h-5" />
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                                Inventario Actual de Bodega
-                            </h3>
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                <span>5 vacíos para canje</span>
-                            </span>
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            Tienes <strong>5 envases listos para canje 1x1</strong> (solo pagas S/ 8.00 por recarga). Capacidad total de comodato: 18 bidones.
+                    {/* H1 "Pedido registrado" (28 px, 700) y subtítulo "Pedido #{código}" */}
+                    <div className="space-y-1">
+                        <h1 className="text-[28px] font-bold text-[var(--texto)] tracking-tight">
+                            Pedido registrado
+                        </h1>
+                        <p className="text-[16px] font-normal text-[var(--texto-secundario)] tabular-nums">
+                            Pedido #{codigoLimpio}
                         </p>
                     </div>
-                </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto shrink-0 text-xs">
-                    <span className="text-slate-400 dark:text-slate-500">13 con agua</span>
-                    <span className="text-slate-300 dark:text-slate-700">·</span>
-                    <span className="font-bold text-sky-600 dark:text-sky-400">72% ocupación</span>
-                </div>
-            </div>
-
-            {/* Alerta de validación flotante si hay error */}
-            {errorPaso && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 animate-in fade-in duration-150">
-                    <div className="flex items-center gap-2.5">
-                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span>{errorPaso}</span>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setErrorPaso('')}
-                        className="text-amber-700 dark:text-amber-300 hover:text-amber-950 dark:hover:text-white text-xs font-bold px-2 py-0.5 rounded cursor-pointer"
-                    >
-                        Entendido
-                    </button>
-                </div>
-            )}
-
-            {/* GRID PRINCIPAL: 2 Columnas (Izquierda: Stepper + Panel Activo | Derecha: Ticket de Pedido Sticky) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-
-                {/* COLUMNA IZQUIERDA: Stepper y Panel del Paso Activo (8 cols) */}
-                <div className="lg:col-span-8 space-y-5">
-
-                    {/* STEPPER DINÁMICO: Diales Concéntricos de Precisión y Riel de Agua Líquida */}
-                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl rounded-2xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs transition-colors duration-200">
-                        <div className="relative flex items-start justify-between">
-                            {/* Riel conduit de fondo: Centrado exactamente en el eje de los diales (top-[22px] sm:top-[24px]) */}
-                            <div className="absolute left-6 right-6 top-[22px] sm:top-[24px] -translate-y-1/2 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 shadow-[inset_0_1px_1px_rgba(0,0,0,0.06)] z-0" />
-
-                            {/* Barra de progreso activa: Flujo de agua líquida continua */}
-                            <div
-                                className="absolute left-6 top-[22px] sm:top-[24px] -translate-y-1/2 h-1.5 rounded-full water-flow-line transition-all duration-700 ease-out z-[1]"
-                                style={{ width: `calc(${((pasoActual - 1) / 3)} * (100% - 3rem))` }}
-                            />
-
-                            {/* Gota luminosa en la punta del flujo de agua */}
-                            {pasoActual > 1 && (
-                                <div
-                                    className="absolute top-[22px] sm:top-[24px] -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-cyan-300 ring-2 ring-white dark:ring-slate-900 animate-droplet-pulse pointer-events-none transition-all duration-700 ease-out z-[2] shadow-sm"
-                                    style={{ left: `calc(1.5rem + ${((pasoActual - 1) / 3)} * (100% - 3rem))` }}
-                                />
-                            )}
-
-                            {/* Los 4 Diales Concéntricos Interactivos con Llenado de Agua Líquida */}
-                            {PASOS_CONFIG.map((paso) => {
-                                const esCompletado = pasoActual > paso.numero;
-                                const esActivo = pasoActual === paso.numero;
-                                const numeroFormateado = `0${paso.numero}`;
-
-                                return (
-                                    <button
-                                        key={paso.numero}
-                                        type="button"
-                                        onClick={() => handleIrAPaso(paso.numero)}
-                                        className="relative z-10 flex flex-col items-center group cursor-pointer focus:outline-none active:scale-[0.98] transition-transform duration-150"
-                                        title={`Ir al Paso ${paso.numero}: ${paso.titulo}`}
-                                    >
-                                        <div
-                                            className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center font-bold text-xs sm:text-sm overflow-hidden select-none transition-all duration-200 ${
-                                                esActivo
-                                                    ? 'bg-sky-500 text-white shadow-sm shadow-sky-500/25 ring-4 ring-sky-500/20 dark:ring-sky-400/20 border border-sky-300/40'
-                                                    : esCompletado
-                                                    ? 'bg-sky-500 text-white border border-sky-400/60 dark:border-sky-400/40 shadow-xs'
-                                                    : 'bg-slate-50/90 dark:bg-slate-800/90 text-slate-400 dark:text-slate-500 border border-slate-200/90 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600'
-                                            }`}
-                                        >
-                                            {esCompletado ? (
-                                                <>
-                                                    {/* Animación estilo agua líquida que se rellena */}
-                                                    <div className="absolute inset-0 rounded-full overflow-hidden">
-                                                        <div className="w-full h-full bg-gradient-to-t from-sky-600 via-sky-500 to-cyan-400 animate-liquid-fill" />
-                                                    </div>
-                                                    <div className="absolute top-0 left-0 right-0 h-1 bg-white/30 rounded-full" />
-                                                    <Check className="w-5 h-5 stroke-[2] text-white relative z-10 transition-transform scale-100 duration-200" />
-                                                </>
-                                            ) : esActivo ? (
-                                                <span className="relative z-10 font-mono tracking-tight font-bold">{numeroFormateado}</span>
-                                            ) : (
-                                                <span className="font-mono tracking-tight text-xs font-semibold">{numeroFormateado}</span>
-                                            )}
-                                        </div>
-                                        <div className="text-center mt-2 hidden sm:block">
-                                            <span className={`block text-xs font-bold leading-tight font-sans tracking-tight ${esActivo ? 'text-sky-600 dark:text-sky-400' : esCompletado ? 'text-slate-800 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'}`}>
-                                                {paso.titulo}
-                                            </span>
-                                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                                                {paso.subtitulo}
-                                            </span>
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        {/* Título móvil del paso actual */}
-                        <div className="sm:hidden mt-3 pt-2 border-t border-slate-100 dark:border-white/5 flex items-center justify-between text-xs">
-                            <span className="font-bold text-slate-900 dark:text-white">
-                                Paso {pasoActual} de 4: {PASOS_CONFIG[pasoActual - 1].titulo}
+                    {/* Resumen del pedido agrupado */}
+                    <div className="w-full text-left space-y-4 pt-2">
+                        {/* Sección Pedido */}
+                        <div className="space-y-2">
+                            <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
+                                Pedido
                             </span>
-                            <span className="text-slate-500 dark:text-slate-400 font-medium">
-                                {PASOS_CONFIG[pasoActual - 1].subtitulo}
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* CONTENEDOR DEL PASO ACTIVO (Superficie Arquitectónica de Alta Precisión) */}
-                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-xs transition-colors duration-200">
-
-                        {/* ============================================================== */}
-                        {/* PANEL 1: CANTIDAD DE BIDONES */}
-                        {/* ============================================================== */}
-                        {pasoActual === 1 && (
-                            <div className="space-y-6 animate-in fade-in duration-200">
-                                <div className="border-b border-slate-100 dark:border-white/5 pb-4 flex items-start justify-between gap-3">
-                                    <div>
-                                        <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider block mb-1">
-                                            Paso 1 · Demanda
-                                        </span>
-                                        <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                                            ¿Cuántos bidones de agua necesitas?
-                                        </h2>
-                                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-                                            Bidón certificado de 20 Litros · Tarifa regular <strong className="text-sky-600 dark:text-sky-400 font-semibold">S/ 8.00</strong> por recarga.
-                                        </p>
-                                    </div>
-                                    <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 font-mono shrink-0">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                                        <span>Mínimo 5 unid.</span>
+                            <div className="space-y-1.5 text-[16px]">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[var(--texto)] font-normal">
+                                        {pedidoConfirmado.cantidad} {pedidoConfirmado.cantidad === 1 ? 'bidón' : 'bidones'}
+                                    </span>
+                                    <span className="text-[var(--texto)] font-normal tabular-nums">
+                                        S/ {subtotalAguaConf.toFixed(2)}
                                     </span>
                                 </div>
 
-                                {/* Presets Rápidos */}
-                                <div>
-                                    <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2.5">
-                                        Cantidades rápidas sugeridas:
+                                {(pedidoConfirmado.envasesComprados || 0) > 0 && (
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[var(--texto)] font-normal">
+                                            {pedidoConfirmado.envasesComprados} {pedidoConfirmado.envasesComprados === 1 ? 'envase nuevo' : 'envases nuevos'}
+                                        </span>
+                                        <span className="text-[var(--texto)] font-normal tabular-nums">
+                                            S/ {subtotalEnvasesConf.toFixed(2)}
+                                        </span>
+                                    </div>
+                                )}
+
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[var(--texto)] font-normal">
+                                        Envío a tu local
                                     </span>
-                                    <div className="grid grid-cols-5 gap-2 sm:gap-3">
-                                        {PRESETS_BIDONES.map((preset) => {
-                                            const activo = cantidadBidones === preset;
+                                    <span className="text-[var(--verde)] font-semibold">
+                                        Gratis
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Separador */}
+                        <div className="border-b border-[var(--linea-fila)]" />
+
+                        {/* Sección Entrega */}
+                        <div className="space-y-2">
+                            <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
+                                Entrega
+                            </span>
+                            <div className="space-y-1 text-[16px] text-[var(--texto)] font-normal leading-snug">
+                                <p>{pedidoConfirmado.turno}</p>
+                                <p className="break-words">{pedidoConfirmado.direccion}</p>
+                                <p>{pedidoConfirmado.recibe === 'Yo' ? 'Recibe: Yo' : `Recibe: ${pedidoConfirmado.recibe}`}</p>
+                            </div>
+                        </div>
+
+                        {/* Separador */}
+                        <div className="border-b border-[var(--linea-fila)]" />
+
+                        {/* Sección Pago */}
+                        <div className="space-y-2">
+                            <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
+                                Pago
+                            </span>
+                            <p className="text-[16px] font-normal text-[var(--texto)]">
+                                {pedidoConfirmado.metodoPagoResumen || (esYape ? 'Yape o transferencia' : 'Efectivo al recibir')}
+                            </p>
+                        </div>
+
+                        {/* Bloque del total */}
+                        <div className="pt-4 border-t border-[var(--borde)] flex items-baseline justify-between">
+                            <span className="text-[16px] font-normal text-[var(--texto)]">
+                                Total a pagar
+                            </span>
+                            <div className="text-right">
+                                <span className="text-[28px] font-bold text-[var(--texto)] tabular-nums leading-none">
+                                    S/ {totalFormateado}
+                                </span>
+                                <p className="text-[14px] text-[var(--texto-secundario)] font-normal mt-1 mb-0">
+                                    Incluye IGV
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Acciones según método de pago */}
+                    {esYape ? (
+                        <div className="w-full space-y-4 pt-2">
+                            <div className="p-4 rounded-[12px] bg-amber-50/90 border border-amber-200 text-center space-y-1">
+                                <p className="text-[15px] font-semibold text-amber-900">
+                                    Falta enviar tu captura
+                                </p>
+                                <p className="text-[13px] text-amber-800 leading-snug">
+                                    Transfiere por Yape o Plin al <strong>942 909 367</strong> y envía tu captura para despachar tu pedido.
+                                </p>
+                            </div>
+
+                            <div className="flex flex-col gap-3">
+                                <a
+                                    href={`https://wa.me/51942909367?text=${encodeURIComponent(
+                                        `Hola, envío la captura de mi pedido #${codigoLimpio} por S/ ${totalFormateado}.`
+                                    )}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ backgroundColor: 'var(--verde)' }}
+                                    className="w-full h-[52px] rounded-[14px] text-white text-[16px] font-semibold flex items-center justify-center transition-opacity hover:opacity-95 cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--verde)] focus-visible:outline-offset-2 outline-none"
+                                >
+                                    Enviar captura por WhatsApp
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/cliente')}
+                                    className="w-full h-[52px] rounded-[14px] border border-[var(--borde)] bg-white text-[var(--texto)] text-[16px] font-semibold hover:bg-[var(--superficie-tenue)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                >
+                                    Ir al inicio
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="w-full space-y-4 pt-2">
+                            <p className="text-[14px] text-[var(--texto-secundario)] text-center leading-relaxed">
+                                La planta confirmará tu turno por WhatsApp.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/cliente')}
+                                style={{
+                                    background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))'
+                                }}
+                                className="w-full h-[52px] rounded-[14px] text-white text-[16px] font-semibold flex items-center justify-center hover:brightness-[1.05] transition-all cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                            >
+                                Ir al inicio
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Enlace Hacer otro pedido */}
+                    <div className="pt-1 text-center">
+                        <button
+                            type="button"
+                            onClick={handleHacerOtroPedido}
+                            className="text-[15px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                        >
+                            Hacer otro pedido
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // ==========================================
+    // 9. VISTA PRINCIPAL DEL ASISTENTE
+    // ==========================================
+    const pasos = [
+        { id: 1, label: 'Pedido' },
+        { id: 2, label: 'Entrega' },
+        { id: 3, label: 'Pago' }
+    ];
+
+    return (
+        <div className="w-full min-h-screen bg-white text-[var(--texto)]">
+            <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-8 pt-8 pb-36 lg:pb-16">
+                {/* Enlace Volver al inicio */}
+                <div className="mb-2">
+                    <Link
+                        to="/cliente"
+                        className="inline-flex items-center text-[14px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                    >
+                        Volver al inicio
+                    </Link>
+                </div>
+
+                {/* H1 "Solicitar pedido" */}
+                <h1 className="text-[28px] font-bold text-[var(--texto)] tracking-tight mb-8">
+                    Solicitar pedido
+                </h1>
+
+                {/* ============================================================== */}
+                {/* STEPPER ORIGINAL (3 pasos, nodos redondos sobre pista continua) */}
+                {/* ============================================================== */}
+                <div className="w-full mb-10 px-3 pb-8">
+                    <div className="flex items-center w-full">
+                        {/* Paso 1: Pedido */}
+                        <div className="relative flex flex-col items-center shrink-0">
+                            {pasoActual > 1 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setPasoActual(1)}
+                                    aria-label="Volver al paso 1: Pedido"
+                                    className="w-5 h-5 rounded-full bg-[var(--azul-marca)] flex items-center justify-center cursor-pointer hover:brightness-110 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none z-10"
+                                >
+                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                                </button>
+                            ) : pasoActual === 1 ? (
+                                <div className="w-5 h-5 rounded-full border-2 border-[var(--azul-marca)] bg-white flex items-center justify-center z-10">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                </div>
+                            ) : (
+                                <div className="w-5 h-5 rounded-full border-2 border-[#6B8499] bg-white z-10" />
+                            )}
+                            <span
+                                onClick={() => pasoActual > 1 && setPasoActual(1)}
+                                className={`absolute top-7 left-0 whitespace-nowrap text-[14px] select-none ${
+                                    pasoActual > 1
+                                        ? 'font-semibold text-[var(--texto-secundario)] cursor-pointer hover:text-[var(--azul-marca)]'
+                                        : pasoActual === 1
+                                            ? 'font-semibold text-[var(--texto)]'
+                                            : 'font-normal text-[var(--texto-secundario)]'
+                                }`}
+                            >
+                                Pedido
+                            </span>
+                        </div>
+
+                        {/* Línea de avance entre Paso 1 y Paso 2 */}
+                        <div className="flex-1 h-[2px] bg-[var(--borde)] relative overflow-hidden">
+                            <div
+                                className={`h-full bg-[var(--azul-marca)] transition-all duration-300 ${
+                                    pasoActual >= 2 ? 'w-full' : 'w-0'
+                                }`}
+                            />
+                        </div>
+
+                        {/* Paso 2: Entrega */}
+                        <div className="relative flex flex-col items-center shrink-0">
+                            {pasoActual > 2 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setPasoActual(2)}
+                                    aria-label="Volver al paso 2: Entrega"
+                                    className="w-5 h-5 rounded-full bg-[var(--azul-marca)] flex items-center justify-center cursor-pointer hover:brightness-110 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none z-10"
+                                >
+                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                                </button>
+                            ) : pasoActual === 2 ? (
+                                <div className="w-5 h-5 rounded-full border-2 border-[var(--azul-marca)] bg-white flex items-center justify-center z-10">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                </div>
+                            ) : (
+                                <div className="w-5 h-5 rounded-full border-2 border-[#6B8499] bg-white z-10" />
+                            )}
+                            <span
+                                onClick={() => pasoActual > 2 && setPasoActual(2)}
+                                className={`absolute top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[14px] select-none ${
+                                    pasoActual > 2
+                                        ? 'font-semibold text-[var(--texto-secundario)] cursor-pointer hover:text-[var(--azul-marca)]'
+                                        : pasoActual === 2
+                                            ? 'font-semibold text-[var(--texto)]'
+                                            : 'font-normal text-[var(--texto-secundario)]'
+                                }`}
+                            >
+                                Entrega
+                            </span>
+                        </div>
+
+                        {/* Línea de avance entre Paso 2 y Paso 3 */}
+                        <div className="flex-1 h-[2px] bg-[var(--borde)] relative overflow-hidden">
+                            <div
+                                className={`h-full bg-[var(--azul-marca)] transition-all duration-300 ${
+                                    pasoActual >= 3 ? 'w-full' : 'w-0'
+                                }`}
+                            />
+                        </div>
+
+                        {/* Paso 3: Pago */}
+                        <div className="relative flex flex-col items-center shrink-0">
+                            {pasoActual > 3 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setPasoActual(3)}
+                                    aria-label="Volver al paso 3: Pago"
+                                    className="w-5 h-5 rounded-full bg-[var(--azul-marca)] flex items-center justify-center cursor-pointer hover:brightness-110 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none z-10"
+                                >
+                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                                </button>
+                            ) : pasoActual === 3 ? (
+                                <div className="w-5 h-5 rounded-full border-2 border-[var(--azul-marca)] bg-white flex items-center justify-center z-10">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                </div>
+                            ) : (
+                                <div className="w-5 h-5 rounded-full border-2 border-[#6B8499] bg-white z-10" />
+                            )}
+                            <span
+                                className={`absolute top-7 right-0 whitespace-nowrap text-[14px] select-none ${
+                                    pasoActual === 3
+                                        ? 'font-semibold text-[var(--texto)]'
+                                        : 'font-normal text-[var(--texto-secundario)]'
+                                }`}
+                            >
+                                Pago
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* ============================================================== */}
+                {/* GRID DE TARJETAS (8 columnas tarjeta / 4 columnas resumen)    */}
+                {/* ============================================================== */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    {/* ============================================================== */}
+                    {/* TARJETA DEL PASO ACTIVO (8 columnas, padding 32 px, radio 24 px)*/}
+                    {/* ============================================================== */}
+                    <div
+                        style={{
+                            borderRadius: '24px',
+                            border: '1px solid var(--borde)',
+                            backgroundColor: '#FFFFFF',
+                            boxShadow: 'var(--sombra-tarjeta)'
+                        }}
+                        className="lg:col-span-8 p-6 sm:p-8"
+                    >
+                        {/* ========================================== */}
+                        {/* PASO 1 · PEDIDO                           */}
+                        {/* ========================================== */}
+                        {pasoActual === 1 && (
+                            <div className="space-y-8">
+                                {/* Título de la tarjeta */}
+                                <h2 className="text-[20px] font-semibold text-[var(--texto)]">
+                                    Pedido
+                                </h2>
+
+                                {/* Bloque 1: Cantidad de bidones */}
+                                <div className="space-y-3">
+                                    <div>
+                                        <h3 className="text-[16px] font-semibold text-[var(--texto)]">
+                                            ¿Cuántos bidones necesitas?
+                                        </h3>
+                                        <p className="text-[14px] font-normal text-[var(--texto-secundario)] mt-1">
+                                            Tarifa: S/ 8.00 por recarga de 20 L
+                                        </p>
+                                    </div>
+
+                                    {/* Selector [−] N [+] y atajos 5, 10, 15, 20 */}
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-4 pt-1">
+                                        {/* Selector [−] N [+] con "bidones" */}
+                                        <div className="flex items-center gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={handleDecrementarCantidad}
+                                                disabled={cantidadBidones <= 5}
+                                                aria-label="Disminuir cantidad"
+                                                className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                            >
+                                                −
+                                            </button>
+
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                pattern="[0-9]*"
+                                                value={cantidadInput}
+                                                onKeyDown={(e) => {
+                                                    if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+                                                        e.preventDefault();
+                                                    }
+                                                }}
+                                                onChange={(e) => handleCambiarCantidad(e.target.value)}
+                                                onBlur={handleBlurCantidad}
+                                                aria-label="Cantidad de bidones"
+                                                className="w-[96px] h-[52px] text-center text-[28px] font-semibold text-[var(--texto)] tabular-nums bg-transparent border border-[var(--borde)] focus:border-[var(--azul-marca)] rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                            />
+
+                                            <button
+                                                type="button"
+                                                onClick={handleIncrementarCantidad}
+                                                disabled={cantidadBidones >= 200}
+                                                aria-label="Aumentar cantidad"
+                                                className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                            >
+                                                +
+                                            </button>
+
+                                            <span className="text-[16px] font-normal text-[var(--texto-secundario)] ml-1">
+                                                bidones
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* Mínimo 5 bidones */}
+                                    <div>
+                                        {errorCantidadMinima || cantidadBidones < 5 ? (
+                                            <p className="text-[14px] text-rose-600 font-normal">
+                                                El pedido mínimo es de 5 bidones
+                                            </p>
+                                        ) : (
+                                            <p className="text-[14px] text-[var(--texto-secundario)] font-normal">
+                                                Mínimo 5 bidones
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    {/* Atajos 5, 10, 15, 20 */}
+                                    <div className="flex items-center gap-2 pt-1">
+                                        {[5, 10, 15, 20].map((num) => {
+                                            const seleccionado = cantidadBidones === num;
                                             return (
                                                 <button
-                                                    key={preset}
+                                                    key={num}
                                                     type="button"
-                                                    onClick={() => {
-                                                        setCantidadBidones(preset);
-                                                        setAdvertenciaMinimo(false);
-                                                        setErrorPaso('');
-                                                    }}
-                                                    className={`py-3 px-2 rounded-2xl font-bold text-xs sm:text-sm transition-all duration-150 cursor-pointer flex flex-col items-center justify-center active:scale-[0.98] ${
-                                                        activo
-                                                            ? 'bg-sky-500 text-white shadow-xs ring-2 ring-sky-500/20 dark:ring-sky-400/20 border border-sky-400/40'
-                                                            : 'bg-slate-50/90 dark:bg-slate-800/80 hover:bg-slate-100/90 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80'
+                                                    onClick={() => handleAtajoCantidad(num)}
+                                                    className={`min-w-[44px] h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                        seleccionado
+                                                            ? 'bg-[var(--azul-marca)] text-white shadow-xs'
+                                                            : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
                                                     }`}
                                                 >
-                                                    <span className="text-lg sm:text-xl font-black font-mono">{preset}</span>
-                                                    <span className={`text-[11px] font-normal ${activo ? 'text-sky-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                                                        bidones
-                                                    </span>
-                                                    {preset === 5 && (
-                                                        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md mt-1 border ${activo ? 'bg-white/20 text-white border-white/30' : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-800/60'}`}>
-                                                            Tus 5 vacíos
-                                                        </span>
-                                                    )}
-                                                    {preset === 18 && (
-                                                        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md mt-1 border ${activo ? 'bg-white/20 text-white border-white/30' : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200/60 dark:border-sky-800/60'}`}>
-                                                            Flota total
-                                                        </span>
-                                                    )}
+                                                    {num}
                                                 </button>
                                             );
                                         })}
                                     </div>
                                 </div>
 
-{/* Contador Detallado con Teclado Directo */}
-                                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 flex flex-col sm:flex-row items-center justify-between gap-4">
-                                    <div>
-                                        <span className="text-sm font-bold text-slate-900 dark:text-white block">
-                                            O ajusta la cantidad exacta:
-                                        </span>
-                                        <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-                                            Puedes escribir el número o sumar/restar con los botones.
-                                        </span>
-                                    </div>
+                                {/* Separador */}
+                                <div className="border-b border-[var(--linea-fila)]" />
 
-                                    <div className="flex items-center gap-3 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs">
-                                        <button
-                                            type="button"
-                                            onClick={decrementar}
-                                            disabled={cantidadBidones <= 5}
-                                            title={cantidadBidones <= 5 ? "El pedido mínimo es de 5 bidones" : "Disminuir"}
-                                            className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all ${
-                                                cantidadBidones <= 5
-                                                    ? 'text-slate-300 dark:text-slate-600 cursor-not-allowed bg-slate-50 dark:bg-slate-800'
-                                                    : 'bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 active:scale-[0.98] cursor-pointer'
+                                {/* Bloque 2: Envases vacíos / nuevos */}
+                                <div className="space-y-4">
+                                    <h3 className="text-[16px] font-semibold text-[var(--texto)]">
+                                        ¿Tienes bidones vacíos para entregar?
+                                    </h3>
+
+                                    <div className="space-y-3">
+                                        {/* Opción 1: Sí, entregaré mis vacíos */}
+                                        <div
+                                            onClick={() => handleSeleccionarTipoEnvases('vacios')}
+                                            role="radio"
+                                            aria-checked={tipoEnvases === 'vacios'}
+                                            tabIndex={0}
+                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && handleSeleccionarTipoEnvases('vacios')}
+                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                tipoEnvases === 'vacios'
+                                                    ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
+                                                    : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
                                             }`}
                                         >
-                                            <Minus className="w-5 h-5 stroke-[2]" />
-                                        </button>
+                                            <div className="flex items-center gap-4">
+                                                <div
+                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                                        tipoEnvases === 'vacios'
+                                                            ? 'border-[var(--azul-marca)] bg-white'
+                                                            : 'border-[#6B8499] bg-white'
+                                                    }`}
+                                                >
+                                                    {tipoEnvases === 'vacios' && (
+                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                                    )}
+                                                </div>
 
-                                        <div className="flex items-baseline justify-center px-2 min-w-[90px]">
-                                            <input
-                                                type="number"
-                                                min={5}
-                                                value={cantidadBidones}
-                                                onChange={(e) => setCantidadDirecta(e.target.value)}
-                                                className="w-16 text-center font-black text-2xl text-slate-900 dark:text-white bg-transparent focus:outline-none focus:ring-0"
-                                            />
-                                            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">unid.</span>
+                                                <div className="flex flex-col text-left">
+                                                    <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                        Sí, entregaré mis vacíos
+                                                    </span>
+                                                    <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
+                                                        Canje 1x1 al recibir. Aceptamos bidones de cualquier marca en buen estado y sin roturas.
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <span className="text-[16px] font-semibold text-[var(--verde)] shrink-0">
+                                                Gratis
+                                            </span>
                                         </div>
 
-                                        <button
-                                            type="button"
-                                            onClick={incrementar}
-                                            title="Aumentar"
-                                            className="w-11 h-11 rounded-xl bg-sky-600 hover:bg-sky-500 text-white flex items-center justify-center transition-all active:scale-[0.98] cursor-pointer shadow-xs"
+                                        {/* Opción 2: No, necesito envases nuevos */}
+                                        <div
+                                            onClick={() => handleSeleccionarTipoEnvases('nuevos')}
+                                            role="radio"
+                                            aria-checked={tipoEnvases === 'nuevos'}
+                                            tabIndex={0}
+                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && handleSeleccionarTipoEnvases('nuevos')}
+                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                tipoEnvases === 'nuevos'
+                                                    ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
+                                                    : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
+                                            }`}
                                         >
-                                            <Plus className="w-5 h-5 stroke-[2]" />
-                                        </button>
-                                    </div>
-                                </div>
-
-                                {/* Aviso de mínimo */}
-                                {advertenciaMinimo && (
-                                    <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs sm:text-sm font-medium flex items-center gap-2.5 animate-in fade-in">
-                                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                                        <span>
-                                            Para mantener el <strong className="font-bold text-amber-950 dark:text-amber-100">flete 100% gratis</strong> a tu local, el volumen mínimo es de 5 bidones.
-                                        </span>
-                                    </div>
-                                )}
-
-                                <div className="p-3.5 rounded-xl bg-sky-50/50 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-800/60 text-xs text-sky-900 dark:text-sky-200 flex items-center gap-2.5">
-                                    <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                                    <span>Agua purificada por 7 etapas de filtración con sello hermético inviolable.</span>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* ============================================================== */}
-                        {/* PANEL 2: ENVASES Y CANJE */}
-                        {/* ============================================================== */}
-                        {pasoActual === 2 && (
-                            <div className="space-y-6 animate-in fade-in duration-200">
-                                <div className="border-b border-slate-100 dark:border-white/5 pb-4">
-                                    <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider block mb-1">
-                                        Paso 2 · Envases
-                                    </span>
-                                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                                        ¿Tienes envases vacíos para entregar?
-                                    </h2>
-                                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-                                        Selecciona si canjearás tus envases vacíos (1x1 sin costo) o si requieres envases nuevos.
-                                    </p>
-                                </div>
-
-                                {/* Tarjetas de Opción */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    {/* Opción 1: Tengo vacíos */}
-                                    <div
-                                        onClick={() => {
-                                            setTieneEnvasesCanje(true);
-                                            setEnvasesNuevosComprar(0);
-                                            setErrorPaso('');
-                                        }}
-                                        className={`p-5 rounded-2xl border-2 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-[0.99] ${
-                                            tieneEnvasesCanje
-                                                ? 'border-sky-600 bg-sky-50/60 dark:bg-sky-950/40 ring-2 ring-sky-500/10 shadow-xs'
-                                                : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80'
-                                        }`}
-                                    >
-                                        <div className="space-y-3">
-                                            <div className="flex items-center justify-between">
-                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                                    tieneEnvasesCanje ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                }`}>
-                                                    <RefreshCw className="w-5 h-5 stroke-[2]" />
-                                                </div>
-                                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                                                    <Check className="w-3.5 h-3.5" />
-                                                    <span>Canje 1×1 Gratis</span>
-                                                </span>
-                                            </div>
-
-                                            <div>
-                                                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                                                    Sí, entregaré vacíos en ruta
-                                                </h3>
-                                                <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-1 leading-relaxed">
-                                                    Entregas tus bidones vacíos al recibir los llenos. Solo abonas el agua a S/ 8.00 por unidad.
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between text-xs">
-                                            <span className="text-slate-500 dark:text-slate-400 font-medium">Costo adicional envase:</span>
-                                            <span className="font-bold text-emerald-700 dark:text-emerald-400 text-sm font-mono">S/ 0.00</span>
-                                        </div>
-                                    </div>
-
-                                    {/* Opción 2: Comprar envases nuevos */}
-                                    <div
-                                        onClick={() => {
-                                            setTieneEnvasesCanje(false);
-                                            if (envasesNuevosComprar === 0) {
-                                                setEnvasesNuevosComprar(cantidadBidones);
-                                            }
-                                            setErrorPaso('');
-                                        }}
-                                        className={`p-5 rounded-2xl border-2 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-[0.99] ${
-                                            !tieneEnvasesCanje
-                                                ? 'border-sky-600 bg-sky-50/60 dark:bg-sky-950/40 ring-2 ring-sky-500/10 shadow-xs'
-                                                : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80'
-                                        }`}
-                                    >
-                                        <div className="space-y-3">
-                                            <div className="flex items-center justify-between">
-                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                                    !tieneEnvasesCanje ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                }`}>
-                                                    <PackagePlus className="w-5 h-5 stroke-[2]" />
-                                                </div>
-                                                <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                                                    + S/ 25.00 c/u
-                                                </span>
-                                            </div>
-
-                                            <div>
-                                                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                                                    Comprar envases nuevos
-                                                </h3>
-                                                <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-1 leading-relaxed">
-                                                    Si abres un nuevo punto o no cuentas con envases retornables, adquiere bidones nuevos de policarbonato virgen.
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between text-xs">
-                                            <span className="text-slate-500 dark:text-slate-400 font-medium">Por cada envase nuevo:</span>
-                                            <span className="font-bold text-slate-900 dark:text-white text-sm">S/ 25.00</span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Desglose si compra envases nuevos */}
-                                {!tieneEnvasesCanje && (
-                                    <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3 animate-in fade-in">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                            <div>
-                                                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block">
-                                                    ¿Cuántos envases nuevos deseas adquirir?
-                                                </span>
-                                                <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-                                                    Puedes comprar los {cantidadBidones} o una parte si tienes algunos vacíos.
-                                                </span>
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEnvasesNuevosComprar(Math.max(1, envasesNuevosComprar - 1))}
-                                                    disabled={envasesNuevosComprar <= 1}
-                                                    className="w-9 h-9 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold disabled:opacity-40 cursor-pointer shadow-2xs active:scale-95"
+                                            <div className="flex items-center gap-4">
+                                                <div
+                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                                        tipoEnvases === 'nuevos'
+                                                            ? 'border-[var(--azul-marca)] bg-white'
+                                                            : 'border-[#6B8499] bg-white'
+                                                    }`}
                                                 >
-                                                    <Minus className="w-4 h-4 stroke-[2]" />
-                                                </button>
-                                                <span className="w-12 text-center font-bold text-lg text-slate-900 dark:text-white bg-white dark:bg-slate-800 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-                                                    {envasesNuevosComprar}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEnvasesNuevosComprar(Math.min(cantidadBidones, envasesNuevosComprar + 1))}
-                                                    disabled={envasesNuevosComprar >= cantidadBidones}
-                                                    className="w-9 h-9 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold disabled:opacity-40 cursor-pointer shadow-2xs active:scale-95"
-                                                >
-                                                    <Plus className="w-4 h-4 stroke-[2]" />
-                                                </button>
-                                            </div>
-                                        </div>
+                                                    {tipoEnvases === 'nuevos' && (
+                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                                    )}
+                                                </div>
 
-                                        <div className="flex items-center justify-between pt-2.5 border-t border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                            <span>Subtotal envases ({envasesNuevosComprar} × S/ 25.00):</span>
-                                            <span className="font-bold text-sm text-sky-800 dark:text-sky-300">
-                                                + S/ {(envasesNuevosComprar * PRECIO_ENVASE_NUEVO).toFixed(2)}
+                                                <div className="flex flex-col text-left">
+                                                    <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                        No, necesito envases nuevos
+                                                    </span>
+                                                    <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
+                                                        Bidones nuevos de policarbonato.
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <span className="text-[16px] font-semibold text-[var(--texto)] shrink-0">
+                                                S/ 25.00
                                             </span>
                                         </div>
                                     </div>
-                                )}
+
+                                    {/* Sub-bloque si elige envases nuevos (Imagen 2) */}
+                                    {tipoEnvases === 'nuevos' && (
+                                        <div className="pt-3 space-y-2">
+                                            <label className="block text-[16px] font-semibold text-[var(--texto)]">
+                                                ¿Cuántos envases nuevos?
+                                            </label>
+
+                                            <div className="flex items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleDecrementarEnvasesNuevos}
+                                                    disabled={envasesNuevos <= 0}
+                                                    aria-label="Disminuir envases nuevos"
+                                                    className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                >
+                                                    −
+                                                </button>
+
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    pattern="[0-9]*"
+                                                    value={envasesNuevosInput}
+                                                    onKeyDown={(e) => {
+                                                        if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+                                                            e.preventDefault();
+                                                        }
+                                                    }}
+                                                    onChange={(e) => handleCambiarEnvasesNuevos(e.target.value)}
+                                                    onBlur={handleBlurEnvasesNuevos}
+                                                    aria-label="Cantidad de envases nuevos"
+                                                    className="w-[96px] h-[52px] text-center text-[28px] font-semibold text-[var(--texto)] tabular-nums bg-transparent border border-[var(--borde)] focus:border-[var(--azul-marca)] rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                />
+
+                                                <button
+                                                    type="button"
+                                                    onClick={handleIncrementarEnvasesNuevos}
+                                                    disabled={envasesNuevos >= 200}
+                                                    aria-label="Aumentar envases nuevos"
+                                                    className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                >
+                                                    +
+                                                </button>
+
+                                                <span className="text-[16px] font-normal text-[var(--texto-secundario)] ml-1">
+                                                    envases
+                                                </span>
+                                            </div>
+
+                                            <p className="text-[14px] text-[var(--texto-secundario)] font-normal tabular-nums pt-1">
+                                                {envasesNuevos} x S/ 25.00 = S/ {(envasesNuevos * PRECIO_ENVASE_NUEVO).toFixed(2)}
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         )}
 
-                        {/* ============================================================== */}
-                        {/* PANEL 3: ENTREGA Y HORARIO */}
-                        {/* ============================================================== */}
-                        {pasoActual === 3 && (
-                            <div className="space-y-6 animate-in fade-in duration-200">
-                                <div className="border-b border-slate-100 dark:border-slate-800/80 pb-4">
-                                    <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider block mb-1">
-                                        Paso 3 · Logística
-                                    </span>
-                                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                                        ¿Dónde y cuándo te lo llevamos?
+                        {/* ========================================== */}
+                        {/* PASO 2 · ENTREGA (Imágenes 3 y 4)          */}
+                        {/* ========================================== */}
+                        {pasoActual === 2 && (
+                            <div className="space-y-8">
+                                <div>
+                                    <h2 className="text-[20px] font-semibold text-[var(--texto)]">
+                                        ¿Dónde y cuándo lo entregamos?
                                     </h2>
-                                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-                                        Confirma la dirección de tu negocio y la ventana de atención para que el camión no encuentre tu local cerrado.
+                                    <p className="text-[14px] font-normal text-[var(--texto-secundario)] mt-1">
+                                        Elige tu preferencia. La planta confirma el turno según la ruta del día.
                                     </p>
                                 </div>
 
-                                {/* 3.1: Dirección de Entrega */}
-                                <div className="space-y-2.5">
+                                {/* Bloque 1: Dirección */}
+                                <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                            Dirección del Local
+                                        <span className="block text-[16px] font-semibold text-[var(--texto)]">
+                                            Dirección
                                         </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditandoDireccion(!editandoDireccion)}
-                                            className="text-xs font-bold text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
-                                        >
-                                            <Edit3 className="w-3.5 h-3.5 stroke-[2]" />
-                                            <span>{editandoDireccion ? 'Cerrar edición' : 'Cambiar dirección'}</span>
-                                        </button>
+                                        {!editandoDireccion && (
+                                            <button
+                                                type="button"
+                                                onClick={handleAbrirEditarDireccion}
+                                                className="text-[14px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                            >
+                                                Cambiar
+                                            </button>
+                                        )}
                                     </div>
 
                                     {!editandoDireccion ? (
-                                        <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-start gap-3.5">
-                                            <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0 mt-0.5">
-                                                <MapPin className="w-5 h-5 stroke-[2]" />
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <span className="font-bold text-slate-900 dark:text-white text-sm block truncate">
-                                                    {direccionEntrega || 'Sin dirección ingresada'}
-                                                </span>
-                                                <span className="text-xs text-slate-500 dark:text-slate-400 block mt-0.5">
-                                                    {referenciaEntrega ? `Ref: ${referenciaEntrega}` : 'Sin referencia adicional'}
-                                                </span>
-                                            </div>
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                <span>Confirmada</span>
+                                        <div className="flex flex-col text-left">
+                                            <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                {direccion || 'Dirección de tu local'}
                                             </span>
+                                            {referencia ? (
+                                                <span className="text-[14px] text-[var(--texto-secundario)] mt-0.5 font-normal">
+                                                    {referencia}
+                                                </span>
+                                            ) : null}
                                         </div>
                                     ) : (
-                                        <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3 animate-in fade-in">
+                                        <div className="p-4 rounded-[12px] bg-[var(--superficie-tenue)] border border-[var(--borde)] space-y-3">
                                             <div>
-                                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                                    Calle, Avenida y Número *
+                                                <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
+                                                    Dirección
                                                 </label>
                                                 <input
                                                     type="text"
-                                                    value={direccionEntrega}
-                                                    onChange={(e) => setDireccionEntrega(e.target.value)}
-                                                    placeholder="Ej. Av. José Pardo 1234, Chimbote"
-                                                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-medium text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                                                    required
+                                                    value={tempDireccion}
+                                                    onChange={(e) => setTempDireccion(e.target.value.slice(0, 200))}
+                                                    placeholder="Dirección de entrega"
+                                                    maxLength={200}
+                                                    className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
                                                 />
                                             </div>
+
                                             <div>
-                                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                                    Referencia de entrega
+                                                <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
+                                                    Referencia
                                                 </label>
                                                 <input
                                                     type="text"
-                                                    value={referenciaEntrega}
-                                                    onChange={(e) => setReferenciaEntrega(e.target.value)}
-                                                    placeholder="Ej. Portón azul al costado de la botica"
-                                                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-medium text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                                                    value={tempReferencia}
+                                                    onChange={(e) => setTempReferencia(e.target.value.slice(0, 150))}
+                                                    placeholder="Referencia para el chofer"
+                                                    maxLength={150}
+                                                    className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
                                                 />
                                             </div>
-                                            <div className="flex items-center justify-between pt-1">
-                                                <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={guardarDireccion}
-                                                        onChange={(e) => setGuardarDireccion(e.target.checked)}
-                                                        className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-slate-300 dark:border-slate-600"
-                                                    />
-                                                    <span>Guardar para próximos pedidos</span>
-                                                </label>
+
+                                            <div className="flex items-center gap-2 pt-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleGuardarDireccion}
+                                                    className="h-[40px] px-4 rounded-[10px] bg-[var(--azul-marca)] text-white text-[14px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                >
+                                                    Guardar
+                                                </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setEditandoDireccion(false)}
-                                                    className="px-3.5 py-1.5 rounded-xl bg-sky-600 text-white font-bold text-xs hover:bg-sky-500 cursor-pointer transition shadow-2xs"
+                                                    className="h-[40px] px-4 rounded-[10px] border border-[var(--borde)] bg-white text-[var(--texto)] text-[14px] font-medium hover:bg-[var(--superficie-tenue)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
                                                 >
-                                                    Aplicar
+                                                    Cancelar
                                                 </button>
                                             </div>
                                         </div>
                                     )}
                                 </div>
 
-                                {/* 3.2: Día de Entrega (Hoy vs Mañana) */}
-                                <div className="space-y-2">
-                                    <span className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                        ¿Para qué día programas el pedido?
-                                    </span>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => setDiaEntrega('hoy')}
-                                            className={`p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99] ${
-                                                diaEntrega === 'hoy'
-                                                    ? 'border-sky-600 bg-sky-50/70 dark:bg-sky-950/40 ring-2 ring-sky-500/10 shadow-xs'
-                                                    : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80'
-                                            }`}
-                                        >
-                                            <div className="flex items-center gap-3">
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                                                    diaEntrega === 'hoy' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                }`}>
-                                                    <Zap className="w-4 h-4" />
-                                                </div>
-                                                <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-bold text-sm text-slate-900 dark:text-white">Hoy</span>
-                                                        <span className="text-[11px] font-semibold text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 px-2 py-0.5 rounded capitalize border border-sky-200 dark:border-sky-800">
-                                                            {textoFechaHoy}
-                                                        </span>
-                                                    </div>
-                                                    <span className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-0.5 block">
-                                                        En ruta de despacho del día
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                                diaEntrega === 'hoy' ? 'border-sky-600 bg-sky-600' : 'border-slate-300 dark:border-slate-600'
-                                            }`}>
-                                                {diaEntrega === 'hoy' && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
-                                            </div>
-                                        </button>
+                                {/* Separador */}
+                                <div className="border-b border-[var(--linea-fila)]" />
 
-                                        <button
-                                            type="button"
-                                            onClick={() => setDiaEntrega('manana')}
-                                            className={`p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99] ${
-                                                diaEntrega === 'manana'
-                                                    ? 'border-sky-600 bg-sky-50/70 dark:bg-sky-950/40 ring-2 ring-sky-500/10 shadow-xs'
-                                                    : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80'
+                                {/* Bloque 2: Día */}
+                                <div className="space-y-3">
+                                    <span className="block text-[16px] font-semibold text-[var(--texto)]">
+                                        Día
+                                    </span>
+
+                                    <div className="space-y-3">
+                                        {/* Opción Hoy */}
+                                        <div
+                                            onClick={() => !hoyDeshabilitado && setDiaEntrega('hoy')}
+                                            role="radio"
+                                            aria-checked={diaEntrega === 'hoy'}
+                                            aria-disabled={hoyDeshabilitado}
+                                            tabIndex={hoyDeshabilitado ? -1 : 0}
+                                            onKeyDown={(e) => !hoyDeshabilitado && (e.key === ' ' || e.key === 'Enter') && setDiaEntrega('hoy')}
+                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                hoyDeshabilitado
+                                                    ? 'border border-[var(--borde)] bg-slate-50/70 opacity-70 cursor-not-allowed'
+                                                    : diaEntrega === 'hoy'
+                                                        ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)] cursor-pointer'
+                                                        : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50 cursor-pointer'
                                             }`}
                                         >
-                                            <div className="flex items-center gap-3">
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                                                    diaEntrega === 'manana' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                }`}>
-                                                    <Calendar className="w-4 h-4" />
+                                            <div className="flex items-center gap-4">
+                                                <div
+                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                                        diaEntrega === 'hoy' && !hoyDeshabilitado
+                                                            ? 'border-[var(--azul-marca)] bg-white'
+                                                            : 'border-[#6B8499] bg-white'
+                                                    }`}
+                                                >
+                                                    {diaEntrega === 'hoy' && !hoyDeshabilitado && (
+                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                                    )}
                                                 </div>
-                                                <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-bold text-sm text-slate-900 dark:text-white">Mañana</span>
-                                                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded capitalize border border-slate-200 dark:border-slate-600">
-                                                            {textoFechaManana}
-                                                        </span>
-                                                    </div>
-                                                    <span className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-0.5 block">
-                                                        Programación anticipada
+
+                                                <div className="flex flex-col text-left">
+                                                    <span className={`text-[16px] font-semibold ${hoyDeshabilitado ? 'text-[#5B6B7A]' : 'text-[var(--texto)]'}`}>
+                                                        Hoy, {formatearFechaCorta(fechaHoy).split(', ')[1]}
                                                     </span>
+                                                    {hoyDeshabilitado && (
+                                                        <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5">
+                                                            Ya no hay turnos para hoy
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
-                                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                                diaEntrega === 'manana' ? 'border-sky-600 bg-sky-600' : 'border-slate-300 dark:border-slate-600'
-                                            }`}>
-                                                {diaEntrega === 'manana' && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+                                        </div>
+
+                                        {/* Opción Mañana */}
+                                        <div
+                                            onClick={() => setDiaEntrega('manana')}
+                                            role="radio"
+                                            aria-checked={diaEntrega === 'manana'}
+                                            tabIndex={0}
+                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setDiaEntrega('manana')}
+                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                diaEntrega === 'manana'
+                                                    ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
+                                                    : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-4">
+                                                <div
+                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                                        diaEntrega === 'manana'
+                                                            ? 'border-[var(--azul-marca)] bg-white'
+                                                            : 'border-[#6B8499] bg-white'
+                                                    }`}
+                                                >
+                                                    {diaEntrega === 'manana' && (
+                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                                    )}
+                                                </div>
+
+                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                    Mañana, {formatearFechaCorta(fechaManana).split(', ')[1]}
+                                                </span>
                                             </div>
-                                        </button>
+                                        </div>
                                     </div>
                                 </div>
 
-                                {/* 3.3: Horario disponible y Quién recibe en 2 columnas */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    {/* Horario de Atención */}
-                                    <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                                Ventana del Local
-                                            </span>
-                                            <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                                                {horaDesde} a {horaHasta}
-                                            </span>
-                                        </div>
+                                {/* Separador */}
+                                <div className="border-b border-[var(--linea-fila)]" />
 
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {[
-                                                { id: 'completo', label: 'Todo el día', d: '08:00 AM', h: '07:00 PM' },
-                                                { id: 'manana', label: 'Mañanas (8-1)', d: '08:00 AM', h: '01:00 PM' },
-                                                { id: 'tarde', label: 'Tardes (2-7)', d: '02:00 PM', h: '07:00 PM' }
-                                            ].map((pr) => (
+                                {/* Bloque 3: Horario en que atiendes (Imagen 4) */}
+                                <div className="space-y-4">
+                                    <span className="block text-[16px] font-semibold text-[var(--texto)]">
+                                        Horario en que atiendes
+                                    </span>
+
+                                    {/* Chips de horario */}
+                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                        {[
+                                            { id: 'todo_el_dia', label: 'Todo el día' },
+                                            { id: 'manana', label: 'Mañana' },
+                                            { id: 'tarde', label: 'Tarde' },
+                                            { id: 'otro', label: 'Otro' }
+                                        ].map((chip) => {
+                                            const sel = horarioPreset === chip.id;
+                                            return (
                                                 <button
-                                                    key={pr.id}
+                                                    key={chip.id}
                                                     type="button"
-                                                    onClick={() => handleSeleccionarPresetHorario(pr.id, pr.d, pr.h)}
-                                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                                        presetHorario === pr.id
-                                                            ? 'bg-sky-600 text-white shadow-2xs'
-                                                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                                    onClick={() => setHorarioPreset(chip.id)}
+                                                    className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                        sel
+                                                            ? 'bg-[var(--azul-marca)] text-white shadow-xs'
+                                                            : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
                                                     }`}
                                                 >
-                                                    {pr.label}
+                                                    {chip.label}
                                                 </button>
-                                            ))}
-                                        </div>
+                                            );
+                                        })}
+                                    </div>
 
-                                        <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                                            <div className="flex items-center gap-1 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-                                                <span className="text-slate-400 font-medium">De:</span>
-                                                <select
-                                                    value={horaDesde}
-                                                    onChange={(e) => {
-                                                        setHoraDesde(e.target.value);
-                                                        setPresetHorario('personalizado');
-                                                    }}
-                                                    className="bg-transparent font-bold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
-                                                >
-                                                    {OPCIONES_HORA_DESDE.map((h) => (
-                                                        <option key={h} value={h} className="dark:bg-slate-900">{h}</option>
-                                                    ))}
-                                                </select>
+                                    {/* Selectores si eligió 'Otro' */}
+                                    {horarioPreset === 'otro' && !esDomingoEntrega && (
+                                        <div className="flex items-center gap-4 flex-wrap pt-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[14px] font-semibold text-[var(--texto)]">
+                                                    Desde:
+                                                </span>
+                                                <div className="relative">
+                                                    <select
+                                                        value={horaDesde}
+                                                        onChange={(e) => setHoraDesde(e.target.value)}
+                                                        className="h-[44px] pl-3.5 pr-9 rounded-[12px] border border-[var(--borde)] bg-white text-[14px] text-[var(--texto)] font-semibold appearance-none focus:border-[var(--azul-marca)] outline-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    >
+                                                        {['8:00', '9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'].map((h) => (
+                                                            <option key={h} value={h}>{h}</option>
+                                                        ))}
+                                                    </select>
+                                                    <ChevronDown className="w-4 h-4 text-[var(--texto-secundario)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                </div>
                                             </div>
-                                            <span className="text-slate-400 font-bold">—</span>
-                                            <div className="flex items-center gap-1 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-                                                <span className="text-slate-400 font-medium">A:</span>
-                                                <select
-                                                    value={horaHasta}
-                                                    onChange={(e) => {
-                                                        setHoraHasta(e.target.value);
-                                                        setPresetHorario('personalizado');
-                                                    }}
-                                                    className="bg-transparent font-bold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
-                                                >
-                                                    {OPCIONES_HORA_HASTA.map((h) => (
-                                                        <option key={h} value={h} className="dark:bg-slate-900">{h}</option>
-                                                    ))}
-                                                </select>
+
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[14px] font-semibold text-[var(--texto)]">
+                                                    Hasta:
+                                                </span>
+                                                <div className="relative">
+                                                    <select
+                                                        value={horaHasta}
+                                                        onChange={(e) => setHoraHasta(e.target.value)}
+                                                        className="h-[44px] pl-3.5 pr-9 rounded-[12px] border border-[var(--borde)] bg-white text-[14px] text-[var(--texto)] font-semibold appearance-none focus:border-[var(--azul-marca)] outline-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    >
+                                                        {['9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'].map((h) => (
+                                                            <option key={h} value={h}>{h}</option>
+                                                        ))}
+                                                    </select>
+                                                    <ChevronDown className="w-4 h-4 text-[var(--texto-secundario)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Texto del rango horario */}
+                                    <p className="text-[14px] text-[var(--texto-secundario)] font-normal tabular-nums">
+                                        {textoRangoHorario}
+                                    </p>
+                                </div>
+
+                                {/* Separador */}
+                                <div className="border-b border-[var(--linea-fila)]" />
+
+                                {/* Bloque 4: ¿Quién recibe? */}
+                                <div className="space-y-4">
+                                    <span className="block text-[16px] font-semibold text-[var(--texto)]">
+                                        ¿Quién recibe?
+                                    </span>
+
+                                    {/* Control segmentado */}
+                                    <div className="w-full sm:w-[320px] h-[48px] p-1 rounded-[12px] bg-[var(--superficie-tenue)] flex items-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setQuienRecibe('yo');
+                                                setErrorReceptor('');
+                                            }}
+                                            className={`flex-1 h-full rounded-[8px] text-[14px] font-semibold transition-all cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                quienRecibe === 'yo'
+                                                    ? 'bg-white text-[var(--texto)] shadow-xs'
+                                                    : 'text-[var(--texto-secundario)] hover:text-[var(--texto)]'
+                                            }`}
+                                        >
+                                            Yo
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setQuienRecibe('otra_persona')}
+                                            className={`flex-1 h-full rounded-[8px] text-[14px] font-semibold transition-all cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                quienRecibe === 'otra_persona'
+                                                    ? 'bg-white text-[var(--texto)] shadow-xs'
+                                                    : 'text-[var(--texto-secundario)] hover:text-[var(--texto)]'
+                                            }`}
+                                        >
+                                            Otra persona
+                                        </button>
+                                    </div>
+
+                                    {/* Campos si elige "Otra persona" */}
+                                    {quienRecibe === 'otra_persona' && (
+                                        <div className="space-y-3 pt-1">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
+                                                        Nombre
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={nombreOtro}
+                                                        onChange={(e) => setNombreOtro(e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '').slice(0, 80))}
+                                                        placeholder="Nombre de quien recibe"
+                                                        maxLength={80}
+                                                        className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    />
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
+                                                        Teléfono
+                                                    </label>
+                                                    <input
+                                                        type="tel"
+                                                        inputMode="numeric"
+                                                        pattern="[0-9]*"
+                                                        value={telefonoOtro}
+                                                        onChange={(e) => setTelefonoOtro(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                                                        placeholder="942 000 000"
+                                                        maxLength={9}
+                                                        className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {errorReceptor && (
+                                                <p className="text-[14px] text-rose-600 font-normal">
+                                                    {errorReceptor}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* ========================================== */}
+                        {/* PASO 3 · PAGO (Imágenes 5 y 6)             */}
+                        {/* ========================================== */}
+                        {pasoActual === 3 && (
+                            <div className="space-y-8">
+                                <div>
+                                    <h2 className="text-[20px] font-semibold text-[var(--texto)]">
+                                        ¿Cómo vas a pagar?
+                                    </h2>
+                                </div>
+
+                                <div className="space-y-3">
+                                    {/* Opción 1: Efectivo al recibir */}
+                                    <div
+                                        onClick={() => setMetodoPago('efectivo')}
+                                        role="radio"
+                                        aria-checked={metodoPago === 'efectivo'}
+                                        tabIndex={0}
+                                        onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setMetodoPago('efectivo')}
+                                        className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                            metodoPago === 'efectivo'
+                                                ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
+                                                : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-4">
+                                            <div
+                                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                                    metodoPago === 'efectivo'
+                                                        ? 'border-[var(--azul-marca)] bg-white'
+                                                        : 'border-[#6B8499] bg-white'
+                                                }`}
+                                            >
+                                                {metodoPago === 'efectivo' && (
+                                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-col text-left">
+                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                    Efectivo al recibir
+                                                </span>
+                                                <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
+                                                    Pagas al repartidor cuando llega.
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Quién recibe en el negocio */}
-                                    <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                                ¿Quién recibe?
-                                            </span>
-                                            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-600">
-                                                {recibeEnLocal === 'titular' ? 'Titular' : 'Encargado'}
-                                            </span>
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => setRecibeEnLocal('titular')}
-                                                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                                    recibeEnLocal === 'titular'
-                                                        ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
-                                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                    {/* Opción 2: Yape o transferencia */}
+                                    <div
+                                        onClick={() => setMetodoPago('yape')}
+                                        role="radio"
+                                        aria-checked={metodoPago === 'yape'}
+                                        tabIndex={0}
+                                        onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setMetodoPago('yape')}
+                                        className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                            metodoPago === 'yape'
+                                                ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
+                                                : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-4">
+                                            <div
+                                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                                    metodoPago === 'yape'
+                                                        ? 'border-[var(--azul-marca)] bg-white'
+                                                        : 'border-[#6B8499] bg-white'
                                                 }`}
                                             >
-                                                <User className="w-3.5 h-3.5" />
-                                                <span>Yo mismo</span>
-                                            </button>
+                                                {metodoPago === 'yape' && (
+                                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-col text-left">
+                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                    Yape o transferencia
+                                                </span>
+                                                <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
+                                                    Envías la captura por WhatsApp y la planta valida tu pago.
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Detalle si elige efectivo (Imágenes 5 y 6) */}
+                                {metodoPago === 'efectivo' && (
+                                    <div className="space-y-4 pt-2">
+                                        <span className="block text-[16px] font-semibold text-[var(--texto)]">
+                                            ¿Con cuánto pagarás?
+                                        </span>
+
+                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                            {/* Monto exacto */}
                                             <button
                                                 type="button"
-                                                onClick={() => setRecibeEnLocal('encargado')}
-                                                className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                                    recibeEnLocal === 'encargado'
-                                                        ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
-                                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                                onClick={() => setOpcionEfectivo('exacto')}
+                                                className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                    opcionEfectivo === 'exacto'
+                                                        ? 'bg-[var(--azul-marca)] text-white shadow-xs'
+                                                        : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
                                                 }`}
                                             >
-                                                <Store className="w-3.5 h-3.5" />
-                                                <span>Encargado</span>
+                                                Monto exacto
+                                            </button>
+
+                                            {/* Billete 200 o dinámicos */}
+                                            {(billetesDisponibles.length > 0 ? billetesDisponibles : [200]).map((billete) => {
+                                                const sel = opcionEfectivo === String(billete);
+                                                return (
+                                                    <button
+                                                        key={billete}
+                                                        type="button"
+                                                        onClick={() => setOpcionEfectivo(String(billete))}
+                                                        className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                            sel
+                                                                ? 'bg-[var(--azul-marca)] text-white shadow-xs'
+                                                                : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
+                                                        }`}
+                                                    >
+                                                        Con S/ {billete}
+                                                    </button>
+                                                );
+                                            })}
+
+                                            {/* Otro */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setOpcionEfectivo('otro')}
+                                                className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
+                                                    opcionEfectivo === 'otro'
+                                                        ? 'bg-[var(--azul-marca)] text-white shadow-xs'
+                                                        : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
+                                                }`}
+                                            >
+                                                Otro
                                             </button>
                                         </div>
 
-                                        {recibeEnLocal === 'encargado' && (
-                                            <div className="space-y-2 pt-1 animate-in fade-in">
+                                        {/* Input si elige "Otro" (Imagen 6) */}
+                                        {opcionEfectivo === 'otro' && (
+                                            <div className="flex items-center gap-2 max-w-[220px] pt-1">
+                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                    S/
+                                                </span>
                                                 <input
-                                                    type="text"
-                                                    value={nombreEncargado}
-                                                    onChange={(e) => setNombreEncargado(e.target.value)}
-                                                    placeholder="Nombre del encargado en local *"
-                                                    className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-1 focus:ring-sky-500"
-                                                    required={recibeEnLocal === 'encargado'}
-                                                />
-                                                <input
-                                                    type="tel"
-                                                    value={telefonoEncargado}
-                                                    onChange={(e) => setTelefonoEncargado(e.target.value)}
-                                                    placeholder="Teléfono directo (opcional)"
-                                                    className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-1 focus:ring-sky-500"
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min={totalPagar}
+                                                    max={5000}
+                                                    step="0.01"
+                                                    value={montoOtroEfectivo}
+                                                    onKeyDown={(e) => {
+                                                        if (['e', 'E', '+', '-'].includes(e.key)) {
+                                                            e.preventDefault();
+                                                        }
+                                                    }}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        if (val === '' || (!val.includes('-') && !val.includes('+'))) {
+                                                            setMontoOtroEfectivo(val);
+                                                        }
+                                                    }}
+                                                    onBlur={() => {
+                                                        const num = parseFloat(montoOtroEfectivo);
+                                                        if (isNaN(num) || num < totalPagar) {
+                                                            setMontoOtroEfectivo(totalPagar.toFixed(2));
+                                                        } else if (num > 5000) {
+                                                            setMontoOtroEfectivo('5000.00');
+                                                        }
+                                                    }}
+                                                    placeholder={totalPagar.toFixed(2)}
+                                                    className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] text-[16px] font-semibold text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
                                                 />
                                             </div>
                                         )}
                                     </div>
-                                </div>
-
-                                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs flex items-start gap-2.5">
-                                    <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-                                    <span className="leading-relaxed">
-                                        <strong className="font-semibold text-slate-900 dark:text-white">Ruta organizada por planta:</strong> Los camiones se desplazan agrupando comercios por cuadrantes. Te notificamos vía WhatsApp antes de llegar a tu dirección.
-                                    </span>
-                                </div>
+                                )}
                             </div>
                         )}
+                    </div>
 
-                        {/* ============================================================== */}
-                        {/* PANEL 4: MÉTODO DE PAGO Y CONFIRMACIÓN */}
-                        {/* ============================================================== */}
-                        {pasoActual === 4 && (
-                            <div className="space-y-6 animate-in fade-in duration-200">
-                                <div className="border-b border-slate-100 dark:border-slate-800/80 pb-4">
-                                    <span className="text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider block mb-1">
-                                        Paso 4 · Liquidación
-                                    </span>
-                                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                                        ¿Cómo deseas realizar el pago?
-                                    </h2>
-                                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-                                        Elige pago en efectivo al recibir o transferencia digital con validación de planta.
-                                    </p>
-                                </div>
+                    {/* ============================================================== */}
+                    {/* TARJETA DE RESUMEN BLANCA (4 columnas, sticky top 96 px)      */}
+                    {/* ============================================================== */}
+                    <div className="hidden lg:block lg:col-span-4 sticky top-24">
+                        <div
+                            style={{
+                                borderRadius: '24px',
+                                border: '1px solid var(--borde)',
+                                backgroundColor: '#FFFFFF',
+                                boxShadow: 'var(--sombra-tarjeta)'
+                            }}
+                            className="w-full p-8 text-[var(--texto)] flex flex-col justify-between"
+                        >
+                            <div className="space-y-6">
+                                <h2 className="text-[20px] font-bold text-[var(--texto)]">
+                                    Resumen del pedido
+                                </h2>
 
-                                {/* Selección de Método de Pago */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    {/* Efectivo */}
-                                    <div
-                                        onClick={() => setMetodoPago('efectivo')}
-                                        className={`p-4 sm:p-5 rounded-2xl border-2 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-[0.99] ${
-                                            metodoPago === 'efectivo'
-                                                ? 'border-sky-600 bg-sky-50/60 dark:bg-sky-950/40 ring-2 ring-sky-500/10 shadow-xs'
-                                                : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80'
-                                        }`}
-                                    >
-                                        <div className="space-y-2">
-                                            <div className="flex items-center justify-between">
-                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                                    metodoPago === 'efectivo' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                }`}>
-                                                    <Banknote className="w-5 h-5 stroke-[2]" />
-                                                </div>
-                                                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                                                    Contra entrega
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                                                    Efectivo al recibir
-                                                </h3>
-                                                <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-1 leading-relaxed">
-                                                    Pagas directamente al repartidor en tu local al descargar los bidones.
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between">
-                                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Sin comisiones</span>
-                                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                                metodoPago === 'efectivo' ? 'border-sky-600 bg-sky-600' : 'border-slate-300 dark:border-slate-600'
-                                            }`}>
-                                                {metodoPago === 'efectivo' && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Yape / Transferencia */}
-                                    <div
-                                        onClick={() => setMetodoPago('yape')}
-                                        className={`p-4 sm:p-5 rounded-2xl border-2 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-[0.99] ${
-                                            metodoPago === 'yape'
-                                                ? 'border-sky-600 bg-sky-50/60 dark:bg-sky-950/40 ring-2 ring-sky-500/10 shadow-xs'
-                                                : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80'
-                                        }`}
-                                    >
-                                        <div className="space-y-2">
-                                            <div className="flex items-center justify-between">
-                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                                    metodoPago === 'yape' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                }`}>
-                                                    <Smartphone className="w-5 h-5 stroke-[2]" />
-                                                </div>
-                                                <span className="text-xs font-medium text-purple-600 dark:text-purple-400">
-                                                    Digital / Yape / Plin
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                                                    Yape / Transferencia BCP
-                                                </h3>
-                                                <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-1 leading-relaxed">
-                                                    Transfiere el monto y envías la constancia por WhatsApp para validar el despacho.
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between">
-                                            <span className="text-xs font-medium text-purple-700 dark:text-purple-400">Validación de planta</span>
-                                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                                metodoPago === 'yape' ? 'border-sky-600 bg-sky-600' : 'border-slate-300 dark:border-slate-600'
-                                            }`}>
-                                                {metodoPago === 'yape' && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Opciones de Vuelto si es Efectivo */}
-                                {metodoPago === 'efectivo' && (
-                                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in">
-                                        <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                            ¿Pagarás con monto exacto o necesitas vuelto?
+                                <div className="space-y-3 text-[16px]">
+                                    {/* Fila cantidad de bidones */}
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[var(--texto)] font-normal">
+                                            {cantidadBidones} {cantidadBidones === 1 ? 'bidón' : 'bidones'}
                                         </span>
-                                        <div className="flex items-center gap-1.5">
-                                            {[
-                                                { id: 'exacto', label: 'Monto exacto' },
-                                                { id: '50', label: 'Con S/ 50' },
-                                                { id: '100', label: 'Con S/ 100' },
-                                                { id: 'otro', label: 'Otro' }
-                                            ].map((opt) => (
-                                                <button
-                                                    key={opt.id}
-                                                    type="button"
-                                                    onClick={() => setPagaConVuelto(opt.id)}
-                                                    className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-                                                        pagaConVuelto === opt.id
-                                                            ? 'bg-sky-600 text-white shadow-2xs'
-                                                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-                                                    }`}
-                                                >
-                                                    {opt.label}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <span className="text-[var(--texto)] font-normal tabular-nums">
+                                            S/ {subtotalAgua.toFixed(2)}
+                                        </span>
                                     </div>
-                                )}
 
-                                {/* Flujo Digital Yape / Plin */}
-                                {metodoPago === 'yape' && (
-                                    <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50/70 via-white to-sky-50/50 dark:from-purple-950/30 dark:via-slate-900 dark:to-sky-950/20 border border-purple-200 dark:border-purple-800/60 shadow-xs space-y-4 animate-in fade-in">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-purple-100 dark:border-purple-900/40">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
-                                                    <Smartphone className="w-5 h-5" />
-                                                </div>
-                                                <div>
-                                                    <span className="text-xs font-bold uppercase tracking-wider text-purple-900 dark:text-purple-300 block">
-                                                        Pago Digital Inmediato
-                                                    </span>
-                                                    <span className="text-sm font-black text-slate-900 dark:text-white">
-                                                        StarLife Agua Purificada (Chimbote)
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-purple-200 dark:border-purple-800/60 shadow-2xs self-start sm:self-auto">
-                                                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Yape / Plin:</span>
-                                                <span className="font-mono font-bold text-slate-900 dark:text-white text-sm">942 909 367</span>
-                                                <button
-                                                    type="button"
-                                                    onClick={copiarNumeroYape}
-                                                    className="p-1 rounded-lg text-purple-700 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition cursor-pointer"
-                                                    title="Copiar número"
-                                                >
-                                                    {copiadoNumero ? (
-                                                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                                                    ) : (
-                                                        <Copy className="w-4 h-4" />
-                                                    )}
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div className="p-3.5 rounded-xl bg-purple-100/60 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/60 flex items-center justify-between">
-                                            <span className="text-xs text-purple-950 dark:text-purple-200 font-semibold">
-                                                Monto exacto a transferir:
+                                    {/* Fila Envases nuevos (solo si tipoEnvases === 'nuevos') */}
+                                    {tipoEnvases === 'nuevos' && k > 0 && (
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[var(--texto)] font-normal">
+                                                {k} {k === 1 ? 'envase nuevo' : 'envases nuevos'}
                                             </span>
-                                            <span className="text-xl font-black text-purple-900 dark:text-purple-300">
-                                                S/ {totalPagar.toFixed(2)}
+                                            <span className="text-[var(--texto)] font-normal tabular-nums">
+                                                S/ {subtotalEnvases.toFixed(2)}
                                             </span>
                                         </div>
+                                    )}
 
-                                        <div>
-                                            <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                                                Código de Operación (Opcional si envías captura por WhatsApp):
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={codigoOperacionYape}
-                                                onChange={(e) => setCodigoOperacionYape(e.target.value)}
-                                                placeholder="Ej. 948201"
-                                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-mono"
-                                            />
-                                        </div>
+                                    {/* Fila Envío */}
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[var(--texto)] font-normal">
+                                            Envío a tu local
+                                        </span>
+                                        <span className="text-[var(--verde)] font-semibold">
+                                            Gratis
+                                        </span>
                                     </div>
-                                )}
 
-                                {/* Resumen previo a emitir */}
-                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
-                                    <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                                        <span>Destino:</span>
-                                        <strong className="text-slate-900 dark:text-white truncate max-w-[200px]">{direccionEntrega}</strong>
+                                    {/* Fila Entrega */}
+                                    <div className="flex items-start justify-between gap-3">
+                                        <span className="text-[var(--texto)] font-normal shrink-0">
+                                            Entrega
+                                        </span>
+                                        {pasoActual >= 2 ? (
+                                            <div className="text-right flex flex-col items-end">
+                                                <span className="text-[var(--texto-secundario)] font-normal whitespace-nowrap">
+                                                    {textoEntregaFecha}
+                                                </span>
+                                                <span className="text-[14px] text-[var(--texto-secundario)] font-normal whitespace-nowrap">
+                                                    {textoRangoHorario}
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <span className="text-[var(--texto-secundario)] font-normal text-right">
+                                                Por definir
+                                            </span>
+                                        )}
                                     </div>
-                                    <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                                        <span>Fecha y Horario:</span>
-                                        <strong className="text-slate-900 dark:text-white capitalize">{diaEntrega === 'hoy' ? 'Hoy' : 'Mañana'} ({horaDesde} - {horaHasta})</strong>
+
+                                    {/* Fila Pago */}
+                                    <div className="flex items-start justify-between gap-3">
+                                        <span className="text-[var(--texto)] font-normal shrink-0">
+                                            Pago
+                                        </span>
+                                        <span className="text-[var(--texto-secundario)] font-normal text-right">
+                                            {pasoActual >= 3 ? textoPagoResumen : 'Por elegir'}
+                                        </span>
                                     </div>
-                                    <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                                        <span>Recibe en local:</span>
-                                        <strong className="text-slate-900 dark:text-white">{recibeEnLocal === 'titular' ? 'Titular' : (nombreEncargado || 'Encargado')}</strong>
+                                </div>
+
+                                {/* Bloque del total */}
+                                <div className="pt-4 border-t border-[var(--borde)] flex items-baseline justify-between">
+                                    <span className="text-[16px] font-normal text-[var(--texto)]">
+                                        Total a pagar
+                                    </span>
+                                    <div className="text-right">
+                                        <span className="text-[28px] font-bold text-[var(--texto)] tabular-nums leading-none">
+                                            S/ {totalPagar.toFixed(2)}
+                                        </span>
+                                        <p className="text-[14px] text-[var(--texto-secundario)] font-normal mt-1 mb-0">
+                                            Incluye IGV
+                                        </p>
                                     </div>
                                 </div>
                             </div>
-                        )}
 
-                        {/* BOTONES DE NAVEGACIÓN INFERIOR (Anterior / Siguiente) */}
-                        <div className="flex items-center justify-between pt-6 mt-6 border-t border-slate-100">
-                            {pasoActual > 1 ? (
-                                <button
-                                    type="button"
-                                    onClick={handleRetrocederPaso}
-                                    className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all flex items-center gap-2 cursor-pointer active:scale-[0.98]"
-                                >
-                                    <ArrowLeft className="w-4 h-4" />
-                                    <span>Paso anterior</span>
-                                </button>
-                            ) : (
-                                <div />
-                            )}
+                            {/* Botones al pie del resumen */}
+                            <div className="pt-6 space-y-3">
+                                {pasoActual > 1 && (
+                                    <div className="text-center">
+                                        <button
+                                            type="button"
+                                            onClick={handleAtras}
+                                            className="text-[15px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                        >
+                                            Atrás
+                                        </button>
+                                    </div>
+                                )}
 
-                            {pasoActual < 4 ? (
-                                <button
-                                    type="button"
-                                    onClick={handleAvanzarPaso}
-                                    className="px-6 py-3 rounded-xl text-xs sm:text-sm font-bold text-white bg-sky-600 hover:bg-sky-500 shadow-xs transition-all flex items-center gap-2 cursor-pointer active:scale-[0.98]"
-                                >
-                                    <span>Continuar al Paso {pasoActual + 1}</span>
-                                    <ArrowRight className="w-4 h-4" />
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={handleConfirmarPedido}
-                                    disabled={procesando}
-                                    className="px-6 py-3 rounded-xl text-xs sm:text-sm font-black text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/25 transition-all flex items-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-70"
-                                >
-                                    {procesando ? (
-                                        <>
-                                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                            <span>Registrando pedido...</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <span>Confirmar y Enviar Pedido</span>
-                                            <CheckCircle2 className="w-4 h-4" />
-                                        </>
-                                    )}
-                                </button>
-                            )}
+                                {pasoActual === 1 ? (
+                                    <button
+                                        type="button"
+                                        onClick={handleContinuarPaso1}
+                                        disabled={!esValidoPaso1}
+                                        style={
+                                            esValidoPaso1
+                                                ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
+                                                : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
+                                        }
+                                        className={`w-full h-[52px] rounded-[14px] text-[16px] font-semibold flex items-center justify-center transition-all ${
+                                            esValidoPaso1
+                                                ? 'text-white hover:brightness-[1.05] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none'
+                                                : 'cursor-not-allowed shadow-none'
+                                        }`}
+                                    >
+                                        Continuar
+                                    </button>
+                                ) : pasoActual === 2 ? (
+                                    <button
+                                        type="button"
+                                        onClick={handleContinuarPaso2}
+                                        disabled={!esValidoPaso2}
+                                        style={
+                                            esValidoPaso2
+                                                ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
+                                                : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
+                                        }
+                                        className={`w-full h-[52px] rounded-[14px] text-[16px] font-semibold flex items-center justify-center transition-all ${
+                                            esValidoPaso2
+                                                ? 'text-white hover:brightness-[1.05] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none'
+                                                : 'cursor-not-allowed shadow-none'
+                                        }`}
+                                    >
+                                        Continuar
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={handleConfirmarPedido}
+                                        disabled={procesando || !esValidoPaso3}
+                                        style={
+                                            esValidoPaso3 && !procesando
+                                                ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
+                                                : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
+                                        }
+                                        className={`w-full h-[52px] rounded-[14px] text-[16px] font-semibold flex items-center justify-center transition-all ${
+                                            esValidoPaso3 && !procesando
+                                                ? 'text-white hover:brightness-[1.05] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none'
+                                                : 'cursor-not-allowed shadow-none'
+                                        }`}
+                                    >
+                                        {procesando ? 'Enviando...' : 'Confirmar pedido'}
+                                    </button>
+                                )}
+
+                                {/* Mensaje informativo bajo el botón */}
+                                <p className="text-[14px] text-[var(--texto-secundario)] font-normal text-left leading-relaxed pt-1">
+                                    La planta confirma el turno de entrega y te avisa por WhatsApp antes de llegar.
+                                </p>
+                            </div>
                         </div>
-
                     </div>
                 </div>
+            </div>
 
-                {/* COLUMNA DERECHA: Ticket de Pedido Sticky (4 cols) */}
-                <div className="lg:col-span-4 sticky top-6 self-start space-y-4">
-                    <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl rounded-2xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5 transition-colors duration-200">
-                        
-                        {/* Encabezado del Ticket */}
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/5">
-                            <div>
-                                <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
-                                    Resumen del Pedido
-                                </h3>
-                                <span className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                                    Desglose en tiempo real
-                                </span>
-                            </div>
-                            <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
-                                Paso {pasoActual} de 4
-                            </span>
-                        </div>
-
-                        {/* Desglose de Ítems */}
-                        <div className="space-y-3 text-xs sm:text-sm">
-                            <div className="flex justify-between items-center text-slate-600 dark:text-slate-300 font-normal">
-                                <span>Recarga de Agua · {cantidadBidones} bidones</span>
-                                <span className="font-bold text-slate-900 dark:text-white font-mono">
-                                    S/ {subtotalAgua.toFixed(2)}
-                                </span>
-                            </div>
-
-                            {tieneEnvasesCanje ? (
-                                <div className="flex justify-between items-center text-slate-600 dark:text-slate-300 font-normal">
-                                    <span className="flex items-center gap-1.5">
-                                        <span>Canje de envases vacíos</span>
-                                        <span className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded font-bold border border-emerald-200 dark:border-emerald-800">1x1</span>
-                                    </span>
-                                    <span className="font-bold text-emerald-700 dark:text-emerald-400 font-mono">
-                                        Gratis
-                                    </span>
-                                </div>
-                            ) : (
-                                <div className="flex justify-between items-center text-slate-600 dark:text-slate-300 font-normal">
-                                    <span>Envases nuevos · {envasesCobrados} unid.</span>
-                                    <span className="font-bold text-sky-900 dark:text-sky-200 font-mono text-xs">
-                                        + S/ {subtotalEnvases.toFixed(2)}
-                                    </span>
-                                </div>
-                            )}
-
-                            <div className="flex justify-between items-center text-slate-600 dark:text-slate-300 font-normal">
-                                <span>Envío a local (Chimbote)</span>
-                                <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs font-mono">
-                                    Gratis
-                                </span>
-                            </div>
-
-                            {/* Detalle contextual de logística */}
-                            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-white/5 border border-slate-100 dark:border-white/5 space-y-2 text-xs">
-                                <div className="flex justify-between items-center">
-                                    <span className="text-slate-500 dark:text-slate-400 font-normal">Entrega:</span>
-                                    <span className="font-bold text-slate-900 dark:text-slate-100 capitalize">
-                                        {diaEntrega === 'hoy' ? `Hoy (${textoFechaHoy})` : `Mañana (${textoFechaManana})`}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between items-center">
-                                    <span className="text-slate-500 dark:text-slate-400 font-normal">Horario local:</span>
-                                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                                        {horaDesde} – {horaHasta}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between items-center pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
-                                    <span className="text-slate-500 dark:text-slate-400 font-normal">Pago:</span>
-                                    <span className="font-bold text-slate-900 dark:text-slate-100">
-                                        {metodoPago === 'efectivo' ? 'Efectivo contra entrega' : 'Yape / Transferencia'}
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Total Final Destacado */}
-                            <div className="pt-3 border-t border-slate-100 dark:border-white/5 flex justify-between items-baseline">
-                                <div>
-                                    <span className="text-sm font-bold text-slate-900 dark:text-white block">Total a Pagar:</span>
-                                    <span className="text-[11px] text-slate-400 dark:text-slate-500 font-normal">
-                                        Incluye IGV y flete
-                                    </span>
-                                </div>
-                                <div className="text-right">
-                                    <span className="text-3xl font-black text-sky-600 dark:text-sky-400 font-mono tabular-nums tracking-tight">
-                                         S/ {totalPagar.toFixed(2)}
-                                     </span>
-                                 </div>
-                             </div>
-                         </div>
-
-                         {/* Botón de Acción Principal Sincronizado */}
-                         <div className="pt-1">
-                             {pasoActual < 4 ? (
-                                 <button
-                                     type="button"
-                                     onClick={handleAvanzarPaso}
-                                     className="w-full py-3.5 px-4 rounded-xl font-bold text-white text-sm bg-sky-500 hover:bg-sky-600 active:scale-[0.98] shadow-xs ring-1 ring-sky-400/40 transition duration-150 flex items-center justify-center gap-2 cursor-pointer"
-                                 >
-                                     <span>Continuar al Paso {pasoActual + 1}</span>
-                                     <ArrowRight className="w-4 h-4 stroke-[1.75]" />
-                                 </button>
-                             ) : (
-                                 <button
-                                     type="button"
-                                     onClick={handleConfirmarPedido}
-                                     disabled={procesando}
-                                     className="w-full py-3.5 px-4 rounded-xl font-black text-white text-sm bg-sky-500 hover:bg-sky-600 active:scale-[0.98] shadow-xs ring-1 ring-sky-400/40 transition duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-                                 >
-                                     {procesando ? (
-                                         <>
-                                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                             <span>Enviando pedido...</span>
-                                         </>
-                                     ) : (
-                                         <>
-                                             <span>Confirmar Pedido</span>
-                                             <CheckCircle2 className="w-4 h-4 stroke-[1.75]" />
-                                         </>
-                                     )}
-                                 </button>
-                             )}
-                         </div>
-
-                         {/* Garantía y Confianza */}
-                         <div className="text-center pt-1 border-t border-slate-100 dark:border-white/5">
-                             <span className="text-[11px] text-slate-400 dark:text-slate-500 font-normal block leading-tight">
-                                 Sin contratos forzosos · Coordinación directa por WhatsApp con despacho en planta.
-                             </span>
-                         </div>
-                     </div>
-                 </div>
-
-             </div>
-
-             {/* MODAL DE ÉXITO AL REGISTRAR PEDIDO (createPortal a document.body) */}
-             {typeof document !== 'undefined' && pedidoConfirmado && createPortal(
-                 <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-                     <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200 text-center space-y-4 my-auto">
-                         <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
-                             <CheckCircle2 className="w-10 h-10 stroke-[1.75]" />
-                         </div>
-
-                         <div>
-                             <span className="inline-block text-xs uppercase font-extrabold tracking-wider text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 mb-2 font-mono">
-                                 Pedido Registrado: {pedidoConfirmado.codigo}
-                             </span>
-
-                             <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                                 Pedido registrado con éxito
-                             </h3>
-
-                            <p className="mt-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
-                                {metodoPago === 'efectivo'
-                                    ? `Programado para ${pedidoConfirmado.turno}. Ten listos tus bidones vacíos para el canje y el monto exacto de S/ ${pedidoConfirmado.total.toFixed(2)}.`
-                                    : `Programado para ${pedidoConfirmado.turno}. Para autorizar la salida del camión, envía la captura de tu pago de S/ ${pedidoConfirmado.total.toFixed(2)} por WhatsApp. El personal de planta registrará tu código de operación y autorizará el despacho.`}
-                            </p>
-                        </div>
-
-                        {/* Acciones del Modal */}
-                        <div className="pt-2 space-y-2.5">
-                            <a
-                                href={`https://wa.me/51942909367?text=${encodeURIComponent(
-                                    metodoPago === 'yape'
-                                        ? `Hola StarLife, acabo de registrar el pedido ${pedidoConfirmado.codigo} · ${pedidoConfirmado.cantidad} bidones de 20L por S/. ${pedidoConfirmado.total.toFixed(2)}. Titular: ${pedidoConfirmado.negocio}. ${pedidoConfirmado.codigoOperacion ? `N° de Operación: #${pedidoConfirmado.codigoOperacion}. ` : ''}Adjunto mi captura de pago para validación y despacho.`
-                                        : `Hola StarLife, acabo de registrar el pedido ${pedidoConfirmado.codigo} · ${pedidoConfirmado.cantidad} bidones para ${pedidoConfirmado.turno}. Recibe en local: ${pedidoConfirmado.recibe}. Total en efectivo: S/. ${pedidoConfirmado.total.toFixed(2)}. Coordinemos la llegada.`
-                                )}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="w-full py-3.5 px-5 rounded-2xl font-black text-sm text-white bg-emerald-500 hover:bg-emerald-600 shadow-md shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                            >
-                                <Phone className="w-4 h-4" />
-                                <span>
-                                    {metodoPago === 'yape'
-                                        ? 'Enviar Comprobante por WhatsApp'
-                                        : 'Avisar a la Planta por WhatsApp'}
-                                </span>
-                            </a>
-
+            {/* ============================================================== */}
+            {/* BARRA INFERIOR PARA MÓVIL                                      */}
+            {/* ============================================================== */}
+            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[var(--borde)] shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+                {/* Desglose desplegable */}
+                {resumenMovilAbierto && (
+                    <div className="p-5 border-b border-[var(--borde)] max-h-[55vh] overflow-y-auto space-y-4 text-[14px] bg-white">
+                        <div className="flex items-center justify-between pb-2 border-b border-[var(--borde)]">
+                            <span className="font-semibold text-[var(--texto)] text-[15px]">Resumen del pedido</span>
                             <button
                                 type="button"
-                                onClick={() => navigate('/cliente/historial')}
-                                className="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer active:scale-[0.98]"
+                                onClick={() => setResumenMovilAbierto(false)}
+                                className="text-[var(--texto-secundario)] hover:text-[var(--texto)]"
                             >
-                                Ver mis pedidos en el historial
+                                <ChevronDown className="w-5 h-5" />
                             </button>
                         </div>
+
+                        <div className="space-y-2">
+                            <div className="flex justify-between">
+                                <span className="text-[var(--texto)]">{cantidadBidones} {cantidadBidones === 1 ? 'bidón' : 'bidones'}</span>
+                                <span className="text-[var(--texto)] tabular-nums">S/ {subtotalAgua.toFixed(2)}</span>
+                            </div>
+                            {tipoEnvases === 'nuevos' && k > 0 && (
+                                <div className="flex justify-between">
+                                    <span className="text-[var(--texto)]">{k} {k === 1 ? 'envase nuevo' : 'envases nuevos'}</span>
+                                    <span className="text-[var(--texto)] tabular-nums">S/ {subtotalEnvases.toFixed(2)}</span>
+                                </div>
+                            )}
+                            <div className="flex justify-between">
+                                <span className="text-[var(--texto)]">Envío a tu local</span>
+                                <span className="text-[var(--verde)] font-semibold">Gratis</span>
+                            </div>
+                            <div className="flex justify-between items-start gap-3">
+                                <span className="text-[var(--texto)] shrink-0">Entrega</span>
+                                {pasoActual >= 2 ? (
+                                    <div className="text-right flex flex-col items-end">
+                                        <span className="text-[var(--texto-secundario)] whitespace-nowrap">
+                                            {textoEntregaFecha}
+                                        </span>
+                                        <span className="text-[13px] text-[var(--texto-secundario)] whitespace-nowrap">
+                                            {textoRangoHorario}
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <span className="text-[var(--texto-secundario)] text-right">Por definir</span>
+                                )}
+                            </div>
+                            <div className="flex justify-between items-start gap-3">
+                                <span className="text-[var(--texto)] shrink-0">Pago</span>
+                                <span className="text-[var(--texto-secundario)] text-right">{pasoActual >= 3 ? textoPagoResumen : 'Por elegir'}</span>
+                            </div>
+                        </div>
                     </div>
-                </div>,
-                document.body
-            )}
+                )}
+
+                {/* Barra fija visible */}
+                <div className="p-4 flex items-center justify-between gap-3">
+                    {/* Botón Atrás a la izquierda si paso > 1 */}
+                    {pasoActual > 1 && (
+                        <button
+                            type="button"
+                            onClick={handleAtras}
+                            className="text-[var(--azul-marca)] text-[15px] font-semibold hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none shrink-0"
+                        >
+                            Atrás
+                        </button>
+                    )}
+
+                    {/* Total e indicador desplegable */}
+                    <div
+                        onClick={() => setResumenMovilAbierto(!resumenMovilAbierto)}
+                        className="flex flex-col cursor-pointer select-none"
+                    >
+                        <div className="flex items-center gap-1">
+                            <span className="text-[12px] text-[var(--texto-secundario)]">Total a pagar</span>
+                            {resumenMovilAbierto ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-[var(--texto-secundario)]" />
+                            ) : (
+                                <ChevronUp className="w-3.5 h-3.5 text-[var(--texto-secundario)]" />
+                            )}
+                        </div>
+                        <span className="text-[20px] font-bold text-[var(--texto)] tabular-nums leading-tight">
+                            S/ {totalPagar.toFixed(2)}
+                        </span>
+                    </div>
+
+                    {/* Botón principal */}
+                    <div className="flex items-center gap-2 flex-1 justify-end max-w-[200px]">
+                        {pasoActual === 1 ? (
+                            <button
+                                type="button"
+                                onClick={handleContinuarPaso1}
+                                disabled={!esValidoPaso1}
+                                style={
+                                    esValidoPaso1
+                                        ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
+                                        : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
+                                }
+                                className={`w-full h-[48px] rounded-[12px] text-[15px] font-semibold flex items-center justify-center ${
+                                    esValidoPaso1 ? 'text-white cursor-pointer' : 'cursor-not-allowed'
+                                }`}
+                            >
+                                Continuar
+                            </button>
+                        ) : pasoActual === 2 ? (
+                            <button
+                                type="button"
+                                onClick={handleContinuarPaso2}
+                                disabled={!esValidoPaso2}
+                                style={
+                                    esValidoPaso2
+                                        ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
+                                        : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
+                                }
+                                className={`w-full h-[48px] rounded-[12px] text-[15px] font-semibold flex items-center justify-center ${
+                                    esValidoPaso2 ? 'text-white cursor-pointer' : 'cursor-not-allowed'
+                                }`}
+                            >
+                                Continuar
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleConfirmarPedido}
+                                disabled={procesando || !esValidoPaso3}
+                                style={
+                                    esValidoPaso3 && !procesando
+                                        ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
+                                        : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
+                                }
+                                className={`w-full h-[48px] rounded-[12px] text-[15px] font-semibold flex items-center justify-center ${
+                                    esValidoPaso3 && !procesando ? 'text-white cursor-pointer' : 'cursor-not-allowed'
+                                }`}
+                            >
+                                {procesando ? 'Enviando...' : 'Confirmar'}
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }

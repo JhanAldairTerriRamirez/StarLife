@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './modules/auth/auth.routes.js';
+import pedidosRoutes from './modules/pedidos/pedidos.routes.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -51,6 +52,9 @@ app.get('/api/health', (req, res) => {
 // Rutas de Autenticación
 app.use('/api/auth', authRoutes);
 
+// Rutas de Gestión de Pedidos y Portal B2B
+app.use('/api/pedidos', pedidosRoutes);
+
 // Manejo de rutas inexistentes (404)
 app.use((req, res) => {
     res.status(404).json({
@@ -83,13 +87,16 @@ app.use((err, req, res, next) => {
 // ==========================================
 // INICIO DEL SERVIDOR
 // ==========================================
-app.listen(PORT, () => {
-    console.log(`\n==================================================`);
-    console.log(`💧 StarLife S.A.C. - Backend API REST Activo`);
-    console.log(`🚀 Servidor escuchando en: http://localhost:${PORT}`);
-    console.log(`📡 Rutas Auth:           http://localhost:${PORT}/api/auth`);
-    console.log(`🩺 Healthcheck:          http://localhost:${PORT}/api/health`);
-    console.log(`==================================================\n`);
-});
+if (process.env.NODE_ENV !== 'test') {
+    app.listen(PORT, () => {
+        console.log(`\n==================================================`);
+        console.log(`💧 StarLife S.A.C. - Backend API REST Activo`);
+        console.log(`🚀 Servidor escuchando en: http://localhost:${PORT}`);
+        console.log(`📡 Rutas Auth:           http://localhost:${PORT}/api/auth`);
+        console.log(`📦 Rutas Pedidos:        http://localhost:${PORT}/api/pedidos`);
+        console.log(`🩺 Healthcheck:          http://localhost:${PORT}/api/health`);
+        console.log(`==================================================\n`);
+    });
+}
 
 export default app;

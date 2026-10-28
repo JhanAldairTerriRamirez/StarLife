@@ -1,12 +1,8 @@
 import { authService } from './auth.service.js';
 
-/**
- * Controlador de Autenticación para StarLife S.A.C.
- */
+/* Controlador de Autenticación para StarLife*/
 class AuthController {
-    /**
-     * Endpoint: POST /api/auth/login
-     */
+    /* Endpoint: POST /api/auth/login */
     async login(req, res, next) {
         try {
             const { identificador, password } = req.body;
@@ -22,9 +18,7 @@ class AuthController {
         }
     }
 
-    /**
-     * Endpoint: POST /api/auth/register
-     */
+    /* Endpoint: POST /api/auth/register */
     async register(req, res, next) {
         try {
             const resultado = await authService.registerB2BClient(req.body);

@@ -23,11 +23,19 @@ export default function Landing() {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     const handleNavClick = (e, sectionId) => {
+        if (e) e.preventDefault();
         setMobileMenuOpen(false);
         const element = document.getElementById(sectionId);
         if (element) {
-            e.preventDefault();
-            element.scrollIntoView({ behavior: 'smooth' });
+            const header = document.querySelector('header');
+            const headerHeight = header ? header.getBoundingClientRect().height : (window.innerWidth >= 640 ? 72 : 64);
+            const elementPosition = element.getBoundingClientRect().top;
+            const targetScroll = Math.max(0, elementPosition + window.pageYOffset - headerHeight);
+
+            window.scrollTo({
+                top: targetScroll,
+                behavior: 'smooth'
+            });
             window.history.pushState(null, '', `#${sectionId}`);
         }
     };
@@ -72,7 +80,7 @@ export default function Landing() {
             {/* Navbar */}
             <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between h-20 sm:h-[88px]">
+                    <div className="flex items-center justify-between h-16 sm:h-18">
                         {/* Logo */}
                         <Link
                             to="/"
@@ -82,9 +90,9 @@ export default function Landing() {
                             <img
                                 src="/starlife-logo.webp"
                                 alt="StarLife Logo"
-                                width="180"
-                                height="64"
-                                className="h-14 sm:h-16 w-auto object-contain transition-transform group-hover:scale-105"
+                                width="140"
+                                height="36"
+                                className="h-7 sm:h-8 lg:h-8.5 max-h-9 w-auto object-contain object-left transition-transform duration-150 hover:opacity-95"
                             />
                         </Link>
 
@@ -131,13 +139,13 @@ export default function Landing() {
                         <div className="hidden md:flex items-center gap-3">
                             <Link
                                 to="/login"
-                                className="px-4 py-2 text-sm font-semibold text-slate-700 hover:text-sky-800 hover:bg-slate-100 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                                className="px-4 py-2 text-sm font-semibold text-slate-700 hover:text-sky-800 hover:bg-slate-100 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
                             >
                                 Iniciar Sesión
                             </Link>
                             <Link
                                 to="/registro"
-                                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-sky-700 hover:bg-sky-800 active:bg-sky-900 rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 rounded-lg shadow-sm hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 antialiased"
                             >
                                 <span>Registrar Negocio</span>
                                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -211,14 +219,14 @@ export default function Landing() {
                             <Link
                                 to="/login"
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="w-full text-center px-4 py-2.5 min-h-[44px] inline-flex items-center justify-center text-base font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                                className="w-full text-center px-4 py-2.5 min-h-[44px] inline-flex items-center justify-center text-base font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
                             >
                                 Iniciar Sesión
                             </Link>
                             <Link
                                 to="/registro"
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-base font-bold text-white bg-sky-700 hover:bg-sky-800 active:bg-sky-900 rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-base font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 rounded-lg shadow-sm hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 antialiased"
                             >
                                 <span>Registrar Negocio</span>
                                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -229,32 +237,36 @@ export default function Landing() {
             </header>
 
             {/* Hero Section */}
-            <section className="relative overflow-hidden pt-12 pb-20 md:pt-20 md:pb-28 bg-white" aria-labelledby="hero-title">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
-                        {/* Hero Text */}
-                        <div className="text-center lg:text-left flex flex-col gap-y-4">
-                            <span className="text-xs font-bold tracking-wider text-slate-700 uppercase block">
+            <section className="relative overflow-hidden min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-4.5rem)] flex flex-col justify-center pt-12 pb-20 md:pt-20 md:pb-28 bg-white" aria-labelledby="hero-title">
+                <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
+                        {/* Hero Text (58% de ancho de cuadrícula) */}
+                        <div className="lg:col-span-7 text-center lg:text-left">
+                            <span className="text-xs font-bold tracking-wider text-slate-700 uppercase block mb-4">
                                 Planta Embotelladora & Distribución B2B · Chimbote
                             </span>
 
-                            <h1 id="hero-title" className="text-3xl sm:text-4xl md:text-5xl xl:text-6xl font-black text-slate-900 tracking-tight leading-[1.12]">
+                            <h1
+                                id="hero-title"
+                                style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}
+                                className="font-heading text-3xl sm:text-4xl md:text-5xl lg:text-5xl xl:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.14]"
+                            >
                                 Abastecimiento continuo de{' '}
-                                <span className="text-sky-700">
+                                <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-600 via-cyan-600 to-blue-600">
                                     agua purificada
                                 </span>{' '}
                                 para tu empresa
                             </h1>
 
-                            <p className="text-base sm:text-lg md:text-xl text-slate-600 leading-relaxed max-w-2xl mx-auto lg:mx-0">
-                                Proveemos bidones de 20L a partir de 5 unidades con entregas coordinadas por volumen y turno para gimnasios, bodegas, oficinas e industrias en Chimbote y Nuevo Chimbote.
+                            <p className="mt-6 text-base sm:text-lg md:text-xl text-slate-600 leading-relaxed max-w-2xl mx-auto lg:mx-0 font-normal">
+                                Proveemos bidones de 20L con entregas coordinadas por volumen para gimnasios, bodegas, oficinas e industrias en Chimbote y Nuevo Chimbote.
                             </p>
 
                             {/* Action Buttons */}
-                            <div className="mt-4 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
+                            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
                                 <Link
                                     to="/registro"
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-7 py-3.5 text-base font-bold text-white bg-sky-700 hover:bg-sky-800 active:bg-sky-900 rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-3.5 text-base font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 rounded-xl shadow-sm hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 antialiased"
                                 >
                                     <span>Comenzar Ahora</span>
                                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -262,7 +274,7 @@ export default function Landing() {
 
                                 <Link
                                     to="/login"
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 text-base font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 rounded-xl shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 text-base font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 rounded-xl shadow-sm transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
                                 >
                                     <span>Acceso a Clientes</span>
                                 </Link>
@@ -281,8 +293,8 @@ export default function Landing() {
                             </ul>
                         </div>
 
-                        {/* Hero Image */}
-                        <div className="relative w-full h-[400px] sm:h-[480px] rounded-3xl overflow-hidden shadow-xl border-4 border-white group">
+                        {/* Hero Image (42% de ancho de cuadrícula) */}
+                        <div className="lg:col-span-5 relative w-full h-[400px] sm:h-[480px] rounded-3xl overflow-hidden shadow-xl border-4 border-white group">
                             <img
                                 src="/abstract-hero.jpg"
                                 alt="Línea de purificación y envasado de agua StarLife en Chimbote"
@@ -309,7 +321,7 @@ export default function Landing() {
             </section>
 
             {/* Benefits Section */}
-            <section id="beneficios" className="scroll-mt-24 pt-20 pb-0 bg-gradient-to-b from-sky-50/80 via-slate-50 to-sky-50/70 border-t border-slate-200/60 relative" aria-labelledby="beneficios-title">
+            <section id="beneficios" className="scroll-mt-24 pt-20 pb-0 bg-gradient-to-b from-sky-50/80 via-slate-50 to-sky-50/70 relative" aria-labelledby="beneficios-title">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     <div className="text-center max-w-3xl mx-auto">
                         <h2 id="beneficios-title" className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
@@ -391,13 +403,13 @@ export default function Landing() {
                 </div>
 
                 {/* Transición hacia Política de Envases */}
-                <div className="w-full overflow-hidden leading-none mt-16 text-slate-900" aria-hidden="true" role="presentation">
+                <div className="w-full overflow-hidden leading-none mt-16 -mb-px text-slate-900" aria-hidden="true" role="presentation">
                     <svg
-                        className="relative block w-full h-10 sm:h-14 lg:h-18 fill-current"
+                        className="relative block w-full h-12 sm:h-16 lg:h-20 fill-current"
                         viewBox="0 0 1440 80"
                         preserveAspectRatio="none"
                     >
-                        <path d="M0,25 C320,70 540,15 760,50 C980,85 1220,30 1440,60 L1440,80 L0,80 Z" />
+                        <path d="M0,25 C320,70 540,15 760,50 C980,85 1220,30 1440,60 L1440,82 L0,82 Z" />
                     </svg>
                 </div>
             </section>
@@ -482,7 +494,7 @@ export default function Landing() {
                             <div className="mt-6 text-center">
                                 <Link
                                     to="/registro"
-                                    className="inline-flex w-full items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-sky-700 hover:bg-sky-800 active:bg-sky-900 rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 transition-colors"
+                                    className="inline-flex w-full items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 rounded-xl shadow-sm hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 antialiased"
                                 >
                                     Solicitar Pedido Inicial
                                 </Link>
@@ -492,79 +504,97 @@ export default function Landing() {
                 </div>
 
                 {/* Transición hacia Sectores */}
-                <div className="w-full overflow-hidden leading-none mt-16 text-white" aria-hidden="true" role="presentation">
+                <div className="w-full overflow-hidden leading-none mt-16 -mb-px text-white" aria-hidden="true" role="presentation">
                     <svg
-                        className="relative block w-full h-10 sm:h-14 lg:h-18 fill-current"
+                        className="relative block w-full h-12 sm:h-16 lg:h-20 fill-current"
                         viewBox="0 0 1440 80"
                         preserveAspectRatio="none"
                     >
-                        <path d="M0,55 C260,15 520,70 780,25 C1040,-10 1260,55 1440,30 L1440,80 L0,80 Z" />
+                        <path d="M0,55 C260,15 520,70 780,25 C1040,-10 1260,55 1440,30 L1440,82 L0,82 Z" />
                     </svg>
                 </div>
             </section>
 
             {/* Sectores que Atendemos */}
-            <section id="sectores" className="scroll-mt-24 py-20 bg-white" aria-labelledby="sectores-title">
+            <section
+                id="sectores"
+                className="scroll-mt-24 py-20 bg-white"
+                aria-labelledby="sectores-title"
+            >
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="text-center max-w-3xl mx-auto">
+                    <div className="text-center max-w-3xl mx-auto pt-[28px]">
                         <h2 id="sectores-title" className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
                             Atendemos los requerimientos de tu tipo de negocio
                         </h2>
                         <p className="mt-4 text-base sm:text-lg text-slate-600">
-                            Abastecimiento adaptado a los flujos y demandas específicas de cada rubro en Chimbote.
+                            Abastecimiento adaptado a los flujos y demandas específicas de cada rubro comercial en Chimbote.
                         </p>
                     </div>
 
-                    <div className="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {/* Gimnasios */}
-                        <div className="bg-slate-50/80 p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-                            <div className="flex flex-col gap-y-2">
-                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center mb-2">
-                                    <Dumbbell className="w-6 h-6" aria-hidden="true" />
-                                </div>
-                                <h3 className="text-lg font-bold text-slate-900">Gimnasios y Crossfit</h3>
-                                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                                    Abastecimiento de alta rotación (a partir de 5 bidones) para mantener hidratados a tus deportistas.
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Bodegas */}
-                        <div className="bg-slate-50/80 p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-                            <div className="flex flex-col gap-y-2">
-                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center mb-2">
+                    <div className="mt-16 grid grid-cols-1 md:grid-cols-3 gap-8">
+                        {/* Bodegas y Minimarkets */}
+                        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
+                            <div className="flex flex-col gap-y-3">
+                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center">
                                     <Store className="w-6 h-6" aria-hidden="true" />
                                 </div>
-                                <h3 className="text-lg font-bold text-slate-900">Bodegas y Minimarkets</h3>
-                                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                                    Asegura stock constante para reventa con entregas programadas según ruta y volumen comercial.
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                                    Comercio & Reventa
+                                </span>
+                                <h3 className="text-xl font-bold text-slate-900">
+                                    Bodegas y Minimarkets
+                                </h3>
+                                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                                    Asegura stock constante de bidones retornables de 20L para reventa a tus vecinos. Entregas programadas según ruta comercial y reposición rápida para que tu negocio nunca se quede sin agua.
                                 </p>
+                            </div>
+                            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                                <span>Rutas diarias con reposición comercial</span>
                             </div>
                         </div>
 
-                        {/* Oficinas */}
-                        <div className="bg-slate-50/80 p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-                            <div className="flex flex-col gap-y-2">
-                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center mb-2">
+                        {/* Oficinas y Consultorios */}
+                        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
+                            <div className="flex flex-col gap-y-3">
+                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center">
                                     <Briefcase className="w-6 h-6" aria-hidden="true" />
                                 </div>
-                                <h3 className="text-lg font-bold text-slate-900">Oficinas y Consultorios</h3>
-                                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                                    Dispensadores con agua fresca sin interrumpir tu jornada, despachos coordinados para empresas.
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                                    Ambientes de Trabajo
+                                </span>
+                                <h3 className="text-xl font-bold text-slate-900">
+                                    Oficinas y Consultorios
+                                </h3>
+                                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                                    Dispensadores abastecidos con agua purificada y fresca para colaboradores, clientes y salas de espera. Despachos coordinados para que tu equipo trabaje con total comodidad sin interrupciones.
                                 </p>
+                            </div>
+                            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                                <span>Puntualidad e higiene para tus instalaciones</span>
                             </div>
                         </div>
 
-                        {/* Plantas e Industria */}
-                        <div className="bg-slate-50/80 p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-                            <div className="flex flex-col gap-y-2">
-                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center mb-2">
+                        {/* Industrias y Talleres */}
+                        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
+                            <div className="flex flex-col gap-y-3">
+                                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center">
                                     <Building2 className="w-6 h-6" aria-hidden="true" />
                                 </div>
-                                <h3 className="text-lg font-bold text-slate-900">Industrias y Talleres</h3>
-                                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                                    Volumen a gran escala para plantas o talleres en zonas urbanas de Chimbote y Nuevo Chimbote.
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                                    Operaciones & Gran Consumo
+                                </span>
+                                <h3 className="text-xl font-bold text-slate-900">
+                                    Industrias y Talleres
+                                </h3>
+                                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                                    Suministro de alto volumen para plantas operativas, constructoras y talleres en Chimbote y Nuevo Chimbote. Capacidad de respuesta con logística programada a partir de 5 unidades por entrega.
                                 </p>
+                            </div>
+                            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                                <span>Despacho por volumen y canje multimarca</span>
                             </div>
                         </div>
                     </div>
@@ -572,7 +602,7 @@ export default function Landing() {
             </section>
 
             {/* B2B Flow Section (Cómo funciona) */}
-            <section id="proceso" className="scroll-mt-24 pt-20 pb-0 bg-gradient-to-b from-sky-50/80 via-slate-50 to-sky-50/70 border-t border-slate-200/60 relative" aria-labelledby="proceso-title">
+            <section id="proceso" className="scroll-mt-24 pt-20 pb-0 bg-gradient-to-b from-sky-50/80 via-slate-50 to-sky-50/70 relative" aria-labelledby="proceso-title">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     <div className="text-center max-w-3xl mx-auto">
                         <h2 id="proceso-title" className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
@@ -621,7 +651,7 @@ export default function Landing() {
                     <div className="mt-14 text-center">
                         <Link
                             to="/registro"
-                            className="inline-flex items-center gap-3 px-8 py-3.5 text-base font-bold text-white bg-sky-700 hover:bg-sky-800 active:bg-sky-900 rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 transition-colors"
+                            className="inline-flex items-center gap-3 px-8 py-3.5 text-base font-bold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 rounded-xl shadow-sm hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 antialiased"
                         >
                             <span>Hacer mi primer pedido</span>
                             <ArrowRight className="w-4 h-4 text-white" aria-hidden="true" />
@@ -630,19 +660,19 @@ export default function Landing() {
                 </div>
 
                 {/* Transición hacia Footer */}
-                <div className="w-full overflow-hidden leading-none mt-16 text-slate-950" aria-hidden="true" role="presentation">
+                <div className="w-full overflow-hidden leading-none mt-16 -mb-px text-slate-950" aria-hidden="true" role="presentation">
                     <svg
-                        className="relative block w-full h-10 sm:h-16 lg:h-20 fill-current"
+                        className="relative block w-full h-12 sm:h-16 lg:h-20 fill-current"
                         viewBox="0 0 1440 100"
                         preserveAspectRatio="none"
                     >
-                        <path d="M0,32L60,42.7C120,53,240,75,360,74.7C480,75,600,53,720,48C840,43,960,53,1080,64C1200,75,1320,85,1380,90.7L1440,96L1440,100L1380,100C1320,100,1200,100,1080,100C960,100,840,100,720,100C600,100,480,100,360,100C240,100,120,100,60,100L0,100Z" />
+                        <path d="M0,32L60,42.7C120,53,240,75,360,74.7C480,75,600,53,720,48C840,43,960,53,1080,64C1200,75,1320,85,1380,90.7L1440,96L1440,102L1380,102C1320,102,1200,102,1080,102C960,102,840,102,720,102C600,102,480,102,360,102C240,102,120,102,60,102L0,102Z" />
                     </svg>
                 </div>
             </section>
 
             {/* Direct Contact, Coverage & Corporate Footer */}
-            <footer id="contacto" className="scroll-mt-24 bg-slate-950 text-white relative pt-12 pb-10" aria-labelledby="footer-title">
+            <footer id="contacto" className="scroll-mt-24 bg-slate-950 text-white relative pt-12 pb-5" aria-labelledby="footer-title">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     {/* Centered Heading */}
                     <div className="text-center max-w-3xl mx-auto mb-12">
@@ -707,7 +737,7 @@ export default function Landing() {
                                     href="https://wa.me/51942909367"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 rounded-xl shadow-md shadow-emerald-950/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 transition-colors"
+                                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 rounded-xl shadow-sm shadow-emerald-950/20 transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
                                 >
                                     <Phone className="w-4 h-4" aria-hidden="true" />
                                     <span>WhatsApp: 942 909 367</span>
@@ -717,7 +747,7 @@ export default function Landing() {
                     </div>
 
                     {/* Integrated Bottom Row */}
-                    <div className="mt-14 pt-8 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center gap-6 text-xs text-slate-400">
+                    <div className="mt-10 pt-6 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center gap-6 text-xs text-slate-400">
                         {/* Brand info */}
                         <div className="flex items-center gap-3.5">
                             <div className="inline-flex items-center bg-white p-1.5 rounded-lg shadow-xs">

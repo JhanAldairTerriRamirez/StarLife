@@ -2,17 +2,40 @@
 
 const PEDIDOS_INICIALES = [
     {
-        id: 'ord-1052',
-        codigo: '#SL-1052',
-        fecha: 'Hoy, 10:15 AM',
+        id: 'ord-7010',
+        codigo: '#SL-7010',
+        fecha: 'hoy 10:55',
         cantidad: 5,
         envasesComprados: 0,
         total: 40.00,
+        metodo_pago: 'yape_transferencia', // 'yape_transferencia' | 'efectivo'
         metodoPago: 'Yape / Transferencia',
-        estadoPago: 'Pendiente de Validación',
+        estadoPago: 'Pendiente',
         codigoOperacion: '',
-        estado: 'Pendiente de Validación de Pago',
-        turno: 'Hoy · Sin preferencia · Local abierto de 08:00 AM a 07:00 PM',
+        estado: 'pago_por_validar', // 'pago_por_validar' | 'por_coordinar' | 'programada' | 'en_camino' | 'entregado'
+        entrega: null, // { fecha: 'Jueves 29 oct', franja: '8 am a 1 pm' } cuando 'programada' o 'en_camino'
+        turno: 'Mañana, 8:00 a 13:00',
+        direccion: 'Av. Bolognesi 456, Chimbote',
+        referencia: 'Frente al parque Bolognesi',
+        negocio: 'Bodega San Martín',
+        encargado: 'Carlos Ramírez',
+        telefono: '942 909 367'
+    },
+    {
+        id: 'ord-4407',
+        codigo: '#SL-4407',
+        fecha: '19 sep 2026, 15:15',
+        cantidad: 8,
+        envasesComprados: 0,
+        total: 64.00,
+        metodo_pago: 'yape_transferencia',
+        metodoPago: 'Yape / Transferencia',
+        estadoPago: 'Cancelado',
+        codigoOperacion: '849201',
+        fechaValidacionPago: '19 sep 2026, 15:20',
+        estado: 'entregado',
+        entrega: null,
+        turno: 'Tarde, 14:00 a 18:00',
         direccion: 'Av. Bolognesi 456, Chimbote',
         referencia: 'Frente al parque Bolognesi',
         negocio: 'Bodega San Martín',
@@ -22,15 +45,17 @@ const PEDIDOS_INICIALES = [
     {
         id: 'ord-1048',
         codigo: '#SL-1048',
-        fecha: 'Hoy, 08:30 AM',
+        fecha: '22 sep 2026, 10:45',
         cantidad: 15,
         envasesComprados: 0,
         total: 120.00,
+        metodo_pago: 'efectivo',
         metodoPago: 'Efectivo contra entrega',
-        estadoPago: 'Cancelado Contra Entrega',
+        estadoPago: 'Cancelado',
         codigoOperacion: '',
-        estado: 'En Ruta de Reparto',
-        turno: 'Hoy · Preferencia Tarde · Local abierto de 08:00 AM a 07:00 PM',
+        estado: 'entregado',
+        entrega: null,
+        turno: 'Mañana, 8:00 a 13:00',
         direccion: 'Av. Bolognesi 456, Chimbote',
         referencia: 'Frente al parque Bolognesi',
         negocio: 'Bodega San Martín',
@@ -40,16 +65,18 @@ const PEDIDOS_INICIALES = [
     {
         id: 'ord-1032',
         codigo: '#SL-1032',
-        fecha: '19 Sep 2026',
+        fecha: '19 sep 2026, 09:15',
         cantidad: 8,
         envasesComprados: 2,
         total: 114.00,
+        metodo_pago: 'yape_transferencia',
         metodoPago: 'Yape / Transferencia',
         estadoPago: 'Cancelado',
         codigoOperacion: '948201',
-        fechaValidacionPago: '19 Sep 2026, 09:12 AM',
-        estado: 'Entregado',
-        turno: 'Mañana: 8:00 AM – 1:00 PM',
+        fechaValidacionPago: '19 sep 2026, 09:12',
+        estado: 'entregado',
+        entrega: null,
+        turno: 'Mañana, 8:00 a 13:00',
         direccion: 'Av. Bolognesi 456, Chimbote',
         referencia: '',
         negocio: 'Bodega San Martín',
@@ -59,34 +86,17 @@ const PEDIDOS_INICIALES = [
     {
         id: 'ord-1015',
         codigo: '#SL-1015',
-        fecha: '12 Sep 2026',
+        fecha: '12 sep 2026, 11:30',
         cantidad: 20,
         envasesComprados: 0,
         total: 160.00,
+        metodo_pago: 'efectivo',
         metodoPago: 'Efectivo contra entrega',
         estadoPago: 'Cancelado',
         codigoOperacion: '',
-        estado: 'Entregado',
-        turno: 'Mañana: 8:00 AM – 1:00 PM',
-        direccion: 'Av. Bolognesi 456, Chimbote',
-        referencia: '',
-        negocio: 'Bodega San Martín',
-        encargado: 'Carlos Ramírez',
-        telefono: '942 909 367'
-    },
-    {
-        id: 'ord-0992',
-        codigo: '#SL-0992',
-        fecha: '01 Sep 2026',
-        cantidad: 10,
-        envasesComprados: 0,
-        total: 80.00,
-        metodoPago: 'Yape / Transferencia',
-        estadoPago: 'Cancelado',
-        codigoOperacion: '739102',
-        fechaValidacionPago: '01 Sep 2026, 02:40 PM',
-        estado: 'Entregado',
-        turno: 'Tarde: 2:00 PM – 6:00 PM',
+        estado: 'entregado',
+        entrega: null,
+        turno: 'Mañana, 8:00 a 13:00',
         direccion: 'Av. Bolognesi 456, Chimbote',
         referencia: '',
         negocio: 'Bodega San Martín',
@@ -103,10 +113,43 @@ export function obtenerPedidos() {
     }
     try {
         const pedidos = JSON.parse(data);
+        const sl7010 = pedidos.find(p => p.codigo === '#SL-7010');
+        // Si no existe o le falta método de pago, restaurar PEDIDOS_INICIALES
+        if (!sl7010 || !sl7010.metodo_pago || (sl7010.turno && sl7010.turno.includes('PM'))) {
+            localStorage.setItem('starlife_pedidos', JSON.stringify(PEDIDOS_INICIALES));
+            return PEDIDOS_INICIALES;
+        }
         return pedidos;
     } catch (e) {
         console.error(e);
         return PEDIDOS_INICIALES;
+    }
+}
+
+export function generarCodigoCorrelativo() {
+    const pedidos = obtenerPedidos();
+    let maxNum = 7010;
+    pedidos.forEach(p => {
+        const match = String(p.codigo || '').match(/(\d+)/);
+        if (match) {
+            const val = parseInt(match[1], 10);
+            if (!isNaN(val) && val > maxNum) {
+                maxNum = val;
+            }
+        }
+    });
+    return `#SL-${maxNum + 1}`;
+}
+
+export function clienteTienePedidoEntregado() {
+    try {
+        const pedidos = obtenerPedidos();
+        return pedidos.some(p => {
+            const st = String(p.estado || '').toLowerCase();
+            return st === 'entregado' || st.includes('entregad');
+        });
+    } catch {
+        return false;
     }
 }
 

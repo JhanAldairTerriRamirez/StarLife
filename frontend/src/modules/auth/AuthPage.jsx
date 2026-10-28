@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { validarCorreoFrontend } from '../../utils/emailValidator';
 import {
     Droplets,
     Droplet,
@@ -60,20 +61,11 @@ export default function Auth({ modoInicial }) {
         }
     };
 
-    // Auto-eliminación temporal de advertencias tras 4 segundos (evita deformación persistente)
-    useEffect(() => {
-        if (Object.keys(erroresReg).length === 0) return;
-        const timer = setTimeout(() => {
-            setErroresReg({});
-        }, 4000);
-        return () => clearTimeout(timer);
-    }, [erroresReg]);
-
     useEffect(() => {
         if (!errReg) return;
         const timer = setTimeout(() => {
             setErrReg('');
-        }, 4500);
+        }, 5000);
         return () => clearTimeout(timer);
     }, [errReg]);
 
@@ -81,7 +73,7 @@ export default function Auth({ modoInicial }) {
         if (!errLogin) return;
         const timer = setTimeout(() => {
             setErrLogin('');
-        }, 4500);
+        }, 5000);
         return () => clearTimeout(timer);
     }, [errLogin]);
 
@@ -105,6 +97,16 @@ export default function Auth({ modoInicial }) {
         const id = identificador.trim();
         if (!id) return setErrLogin('Ingresa tu celular o correo.');
         if (!passLogin) return setErrLogin('Ingresa tu contraseña.');
+
+        // Validación inteligente de tipografía en el correo
+        if (id.includes('@')) {
+            const checkCorreo = validarCorreoFrontend(id);
+            if (!checkCorreo.isValid && checkCorreo.suggestion) {
+                setErrLogin(`El correo parece tener un error tipográfico. ¿Quisiste decir ${checkCorreo.suggestion}?`);
+                return;
+            }
+        }
+
         setLoadingLogin(true);
         try {
             const u = await login(id, passLogin, recordar);
@@ -123,41 +125,65 @@ export default function Auth({ modoInicial }) {
 
     // ── LOGIN CON GOOGLE (OAuth 2.0 con Popup Oficial de Google) ───────────
     const handleGoogleLogin = () => {
+        const setErrorMsg = (msg) => {
+            if (modo === 'registro') setErrReg(msg);
+            else setErrLogin(msg);
+        };
+
+        if (modo === 'registro') setErrReg('');
+        else setErrLogin('');
+
         const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
         if (!googleClientId) {
             setAvisoGoogle(true);
             return;
         }
 
+        // Activación inmediata del estado de carga con spinner circular animado
+        setLoadingGoogle(true);
+
         if (window.google?.accounts?.oauth2) {
-            const tokenClient = window.google.accounts.oauth2.initTokenClient({
-                client_id: googleClientId,
-                scope: 'email profile openid',
-                callback: async (tokenResponse) => {
-                    if (tokenResponse.error) {
-                        console.warn('[GoogleAuth] Error o cancelación:', tokenResponse.error);
-                        setErrLogin('Inicio de sesión con Google cancelado.');
-                        return;
-                    }
-                    try {
-                        setLoadingGoogle(true);
-                        const user = await loginWithGoogle({ access_token: tokenResponse.access_token });
-                        const rol = user.rol?.nombre_rol;
-                        if (rol === 'ADMINISTRADOR') navigate('/planta');
-                        else if (rol === 'SUPERVISOR_PLANTA') navigate('/planta/inventario');
-                        else if (rol === 'CAJERO') navigate('/planta/caja');
-                        else if (rol === 'CHOFER') navigate('/reparto');
-                        else navigate('/cliente');
-                    } catch (err) {
-                        setErrLogin(err.message || 'Error al autenticar con Google. Intente nuevamente.');
-                    } finally {
+            try {
+                const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                    client_id: googleClientId,
+                    scope: 'email profile openid',
+                    error_callback: (error) => {
+                        console.warn('[GoogleAuth] Error o ventana emergente cerrada:', error);
                         setLoadingGoogle(false);
+                        if (error?.type !== 'popup_closed') {
+                            setErrorMsg('No se pudo abrir la ventana de Google o fue bloqueada.');
+                        }
+                    },
+                    callback: async (tokenResponse) => {
+                        if (tokenResponse.error) {
+                            console.warn('[GoogleAuth] Cancelación o error de token:', tokenResponse.error);
+                            setLoadingGoogle(false);
+                            setErrorMsg('Inicio de sesión con Google cancelado.');
+                            return;
+                        }
+                        try {
+                            const user = await loginWithGoogle({ access_token: tokenResponse.access_token });
+                            const rol = user.rol?.nombre_rol;
+                            if (rol === 'ADMINISTRADOR') navigate('/planta');
+                            else if (rol === 'SUPERVISOR_PLANTA') navigate('/planta/inventario');
+                            else if (rol === 'CAJERO') navigate('/planta/caja');
+                            else if (rol === 'CHOFER') navigate('/reparto');
+                            else navigate('/cliente');
+                        } catch (err) {
+                            setErrorMsg(err.message || 'Error al autenticar con Google. Intente nuevamente.');
+                            setLoadingGoogle(false);
+                        }
                     }
-                }
-            });
-            tokenClient.requestAccessToken();
+                });
+                tokenClient.requestAccessToken();
+            } catch (err) {
+                console.error('[GoogleAuth] Error al solicitar acceso:', err);
+                setLoadingGoogle(false);
+                setErrorMsg('No se pudo abrir la ventana de Google. Por favor intenta de nuevo.');
+            }
         } else {
-            setErrLogin('El servicio de Google se está conectando. Por favor reintenta en un instante.');
+            setLoadingGoogle(false);
+            setErrorMsg('El servicio de Google se está conectando. Por favor reintenta en un instante.');
         }
     };
 
@@ -170,19 +196,22 @@ export default function Auth({ modoInicial }) {
         const contactoLimpio = contacto.trim();
 
         if (!nombreLimpio) {
-            nuevosErrores.nombre = 'Campo obligatorio';
+            nuevosErrores.nombre = 'Ingresa el nombre de tu negocio o titular';
+        } else if (nombreLimpio.length < 2) {
+            nuevosErrores.nombre = 'El nombre debe tener al menos 2 caracteres';
         }
 
         if (!contactoLimpio) {
             nuevosErrores.contacto = 'Ingresa tu celular o correo';
         } else if (contactoLimpio.includes('@')) {
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactoLimpio)) {
-                nuevosErrores.contacto = 'Correo inválido';
+            const validacionEmail = validarCorreoFrontend(contactoLimpio);
+            if (!validacionEmail.isValid) {
+                nuevosErrores.contacto = validacionEmail.error;
             }
         } else {
             const d = contactoLimpio.replace(/\D/g, '');
             if (d.length !== 9 || d[0] !== '9') {
-                nuevosErrores.contacto = 'Debe ser de 9 dígitos (ej. 943 000 000)';
+                nuevosErrores.contacto = 'Debe ser de 9 dígitos y empezar con 9 (ej. 943 000 000)';
             }
         }
 
@@ -192,7 +221,7 @@ export default function Auth({ modoInicial }) {
         if (!passConfirm) {
             nuevosErrores.passConfirm = 'Confirma tu contraseña';
         } else if (passReg !== passConfirm) {
-            nuevosErrores.passConfirm = 'No coincide';
+            nuevosErrores.passConfirm = 'Las contraseñas no coinciden';
         }
 
         if (!terminos) {
@@ -201,6 +230,7 @@ export default function Auth({ modoInicial }) {
 
         if (Object.keys(nuevosErrores).length > 0) {
             setErroresReg(nuevosErrores);
+            setErrReg(Object.values(nuevosErrores)[0]);
             return;
         }
 
@@ -482,7 +512,7 @@ export default function Auth({ modoInicial }) {
                                     {/* Botón principal azul: Ingresar */}
                                     <button
                                         type="submit"
-                                        disabled={loadingLogin}
+                                        disabled={loadingLogin || loadingGoogle}
                                         aria-busy={loadingLogin}
                                         className={btnPrimary + ' mt-5'}
                                     >
@@ -510,14 +540,16 @@ export default function Auth({ modoInicial }) {
 
                                     {/* Botón secundario: Continuar con Google */}
                                     <button
+                                        id="btn-google-login"
                                         type="button"
                                         onClick={handleGoogleLogin}
                                         disabled={loadingLogin || loadingGoogle}
+                                        aria-busy={loadingGoogle}
                                         className="w-full h-11 bg-white hover:bg-slate-50/90 active:bg-slate-100 text-slate-700 text-[14.5px] font-medium rounded-xl border border-slate-200 hover:border-slate-300 shadow-xs transition-all duration-150 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                                     >
                                         {loadingGoogle ? (
                                             <>
-                                                <div className="w-4 h-4 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                                                <div className="w-4 h-4 border-2 border-sky-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
                                                 <span>Conectando con Google…</span>
                                             </>
                                         ) : (
@@ -600,6 +632,12 @@ export default function Auth({ modoInicial }) {
                                                 className={`${inputCompact} ${erroresReg.nombre ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                             />
                                         </div>
+                                        {erroresReg.nombre && (
+                                            <p className="text-[12px] text-rose-600 font-medium text-left flex items-start gap-1 mt-0.5" role="alert">
+                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <span>{erroresReg.nombre}</span>
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* 2. Celular o correo (Unificado como en Login) */}
@@ -624,6 +662,12 @@ export default function Auth({ modoInicial }) {
                                                 className={`${inputCompact} ${erroresReg.contacto ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                             />
                                         </div>
+                                        {erroresReg.contacto && (
+                                            <p className="text-[12px] text-rose-600 font-medium text-left flex items-start gap-1 mt-0.5" role="alert">
+                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <span>{erroresReg.contacto}</span>
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* 3. Contraseña y Confirmación (Alineadas perfectamente sin deformar la fila) */}
@@ -659,6 +703,12 @@ export default function Auth({ modoInicial }) {
                                                         : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
                                                 </button>
                                             </div>
+                                            {erroresReg.passReg && (
+                                                <p className="text-[12px] text-rose-600 font-medium text-left flex items-start gap-1 mt-0.5" role="alert">
+                                                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                                    <span>{erroresReg.passReg}</span>
+                                                </p>
+                                            )}
                                         </div>
 
                                         <div className="flex flex-col gap-y-1.5">
@@ -682,6 +732,12 @@ export default function Auth({ modoInicial }) {
                                                     className={`${inputCompact} ${erroresReg.passConfirm ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 />
                                             </div>
+                                            {erroresReg.passConfirm && (
+                                                <p className="text-[12px] text-rose-600 font-medium text-left flex items-start gap-1 mt-0.5" role="alert">
+                                                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                                    <span>{erroresReg.passConfirm}</span>
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
 
@@ -717,12 +773,18 @@ export default function Auth({ modoInicial }) {
                                                 Acepto los <span className="font-semibold text-slate-800">Términos y Condiciones</span> del servicio StarLife.
                                             </span>
                                         </label>
+                                        {erroresReg.terminos && (
+                                            <p className="text-[12px] text-rose-600 font-medium text-left flex items-start gap-1 mt-0.5 pl-6" role="alert">
+                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <span>{erroresReg.terminos}</span>
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* 6. Acción principal: Crear cuenta comercial */}
                                     <button
                                         type="submit"
-                                        disabled={loadingReg}
+                                        disabled={loadingReg || loadingGoogle}
                                         aria-busy={loadingReg}
                                         className={`${btnPrimary} mt-0.5`}
                                     >
@@ -750,14 +812,16 @@ export default function Auth({ modoInicial }) {
 
                                     {/* Botón secundario: Continuar con Google */}
                                     <button
+                                        id="btn-google-registro"
                                         type="button"
                                         onClick={handleGoogleLogin}
                                         disabled={loadingReg || loadingGoogle}
+                                        aria-busy={loadingGoogle}
                                         className="w-full h-11 bg-white hover:bg-slate-50/90 active:bg-slate-100 text-slate-700 text-[14px] font-medium rounded-xl border border-slate-200 hover:border-slate-300 shadow-xs transition-all duration-150 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                                     >
                                         {loadingGoogle ? (
                                             <>
-                                                <div className="w-4 h-4 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                                                <div className="w-4 h-4 border-2 border-sky-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
                                                 <span>Conectando con Google…</span>
                                             </>
                                         ) : (

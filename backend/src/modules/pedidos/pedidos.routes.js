@@ -1,0 +1,77 @@
+import { Router } from 'express';
+import pedidosController from './pedidos.controller.js';
+import { authenticate, requireRole } from '../../middlewares/auth.middleware.js';
+
+const router = Router();
+
+// Todas las rutas de pedidos exigen sesión autenticada con JWT
+router.use(authenticate);
+
+/**
+ * @route   GET /api/pedidos/activo
+ * @desc    Obtiene el pedido activo en curso del cliente logueado (prioridad: En Ruta > Aprobado > Pendiente)
+ * @access  Privado (Cliente B2B)
+ */
+router.get('/activo', pedidosController.getPedidoActivo);
+
+/**
+ * @route   GET /api/pedidos/historial
+ * @desc    Obtiene los pedidos entregados del cliente para la tabla de pedidos recientes
+ * @access  Privado (Cliente B2B)
+ */
+router.get('/historial', pedidosController.getHistorial);
+
+/**
+ * @route   GET /api/pedidos/mis-pedidos
+ * @desc    Obtiene todos los pedidos del cliente
+ * @access  Privado (Cliente B2B)
+ */
+router.get('/mis-pedidos', pedidosController.getTodosMisPedidos);
+
+/**
+ * @route   GET /api/pedidos/contexto-cliente
+ * @desc    Obtiene el contexto comercial completo del cliente B2B para solicitar pedido
+ * @access  Privado (Cliente B2B)
+ */
+router.get('/contexto-cliente', pedidosController.getContextoCliente);
+
+/**
+ * @route   PUT /api/pedidos/direccion
+ * @desc    Guarda o actualiza la dirección de entrega del cliente B2B
+ * @access  Privado (Cliente B2B)
+ */
+router.put('/direccion', pedidosController.guardarDireccionCliente);
+
+/**
+ * @route   GET /api/pedidos/:identificador
+ * @desc    Obtiene detalle de un pedido por ID o código #SL-XXXX (protegido contra IDOR)
+ * @access  Privado
+ */
+router.get('/:identificador', pedidosController.getPedidoById);
+
+/**
+ * @route   POST /api/pedidos
+ * @desc    Registra un nuevo pedido o recompra (mínimo 5 recargas, cálculo automático)
+ * @access  Privado (Cliente B2B, Administrador)
+ */
+router.post('/', pedidosController.crearPedido);
+
+/**
+ * @route   PATCH /api/pedidos/:id/comprobante
+ * @desc    El cliente registra su comprobante o código de operación de Yape/Transferencia
+ * @access  Privado (Dueño del pedido)
+ */
+router.patch('/:id/comprobante', pedidosController.registrarComprobante);
+
+/**
+ * @route   PATCH /api/pedidos/:id/validar-pago
+ * @desc    El cajero o personal de planta valida el pago del pedido
+ * @access  Privado (ADMINISTRADOR, CAJERO, SUPERVISOR_PLANTA)
+ */
+router.patch(
+    '/:id/validar-pago',
+    requireRole('ADMINISTRADOR', 'CAJERO', 'SUPERVISOR_PLANTA'),
+    pedidosController.validarPago
+);
+
+export default router;
