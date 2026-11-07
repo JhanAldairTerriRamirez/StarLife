@@ -89,3 +89,6 @@ target/
 # Pruebas y Cobertura
 coverage/
 .nyc_output/
+
+# Carpetas de trabajo temporal de agentes
+.agents/teamwork/
