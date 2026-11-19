@@ -1,0 +1,20 @@
+// PROPUESTA de modelo, NO incorporar antes de revisar/migrar BD.
+// Relación inversa en inventario_bidon: ajuste_parque_bidon ajuste_parque_bidon[]
+// Relación inversa en usuario: ajuste_parque_bidon ajuste_parque_bidon[]
+model ajuste_parque_bidon {
+  id_ajuste              BigInt           @id @default(autoincrement())
+  id_inventario          Int
+  id_usuario_responsable Int
+  tipo_ajuste            String           @db.VarChar(10)
+  cantidad               Int
+  vacios_antes           Int
+  vacios_despues         Int
+  parque_antes           Int
+  parque_despues         Int
+  motivo                 String           @db.VarChar(250)
+  fecha_ajuste           DateTime         @default(now()) @db.Timestamptz(6)
+  inventario_bidon       inventario_bidon @relation(fields: [id_inventario], references: [id_inventario])
+  usuario                usuario          @relation(fields: [id_usuario_responsable], references: [id_usuario])
+  @@index([id_inventario, fecha_ajuste], map: "idx_ajuste_parque_inventario_fecha")
+  @@index([id_usuario_responsable], map: "idx_ajuste_parque_responsable")
+}

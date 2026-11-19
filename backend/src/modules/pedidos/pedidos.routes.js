@@ -43,6 +43,28 @@ router.get('/contexto-cliente', pedidosController.getContextoCliente);
 router.put('/direccion', pedidosController.guardarDireccionCliente);
 
 /**
+ * @route   GET /api/pedidos/pendientes-validacion
+ * @desc    Obtiene los pedidos con pagos digitales por validar para la bandeja de planta/caja
+ * @access  Privado (ADMINISTRADOR, CAJERO, SUPERVISOR_PLANTA)
+ */
+router.get(
+    '/pendientes-validacion',
+    requireRole('ADMINISTRADOR', 'CAJERO', 'SUPERVISOR_PLANTA'),
+    pedidosController.getPendientesValidacion
+);
+
+/**
+ * @route   GET /api/pedidos/validados
+ * @desc    Consulta pedidos con pagos digitales aprobados, con filtros opcionales de fecha o turno
+ * @access  Privado (ADMINISTRADOR, CAJERO, SUPERVISOR_PLANTA)
+ */
+router.get(
+    '/validados',
+    requireRole('ADMINISTRADOR', 'CAJERO', 'SUPERVISOR_PLANTA'),
+    pedidosController.getValidados
+);
+
+/**
  * @route   GET /api/pedidos/:identificador
  * @desc    Obtiene detalle de un pedido por ID o código #SL-XXXX (protegido contra IDOR)
  * @access  Privado
@@ -65,13 +87,24 @@ router.patch('/:id/comprobante', pedidosController.registrarComprobante);
 
 /**
  * @route   PATCH /api/pedidos/:id/validar-pago
- * @desc    El cajero o personal de planta valida el pago del pedido
+ * @desc    El cajero o personal de planta valida el pago del pedido y lo aprueba
  * @access  Privado (ADMINISTRADOR, CAJERO, SUPERVISOR_PLANTA)
  */
 router.patch(
     '/:id/validar-pago',
     requireRole('ADMINISTRADOR', 'CAJERO', 'SUPERVISOR_PLANTA'),
     pedidosController.validarPago
+);
+
+/**
+ * @route   PATCH /api/pedidos/:id/rechazar-pago
+ * @desc    El cajero rechaza el comprobante con motivo obligatorio sin cancelar el pedido
+ * @access  Privado (ADMINISTRADOR, CAJERO, SUPERVISOR_PLANTA)
+ */
+router.patch(
+    '/:id/rechazar-pago',
+    requireRole('ADMINISTRADOR', 'CAJERO', 'SUPERVISOR_PLANTA'),
+    pedidosController.rechazarPago
 );
 
 export default router;

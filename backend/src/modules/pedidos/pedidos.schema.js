@@ -9,7 +9,7 @@ export const crearPedidoSchema = z.object({
         .int('La cantidad debe ser un número entero sin decimales')
         .min(5, 'El pedido mínimo para clientes B2B es de 5 recargas')
         .max(200, 'Para pedidos mayores a 200 bidones comuníquese directamente con la planta'),
-    
+
     envasesNuevos: z.coerce
         .number({ invalid_type_error: 'La cantidad de envases debe ser un número' })
         .int('Los envases nuevos deben ser un número entero')
@@ -84,7 +84,7 @@ export const registrarComprobanteSchema = z.object({
         .min(4, 'El código de operación debe tener al menos 4 caracteres')
         .max(50, 'El código de operación no puede superar 50 caracteres')
         .optional(),
-    
+
     voucherUrl: z.string()
         .url('La URL del comprobante debe ser válida')
         .optional()
@@ -97,7 +97,29 @@ export const registrarComprobanteSchema = z.object({
  */
 export const validarPagoSchema = z.object({
     codigoOperacion: z.string().trim().max(50).optional(),
-    observaciones: z.string().max(200).optional()
+    idCajaTurno: z.coerce.number().int().positive('El ID del turno de caja debe ser un número positivo').optional(),
+    observaciones: z.string().max(200, 'Las observaciones no pueden superar 200 caracteres').optional()
+});
+
+/**
+ * Esquema para rechazo de comprobante de pago por el cajero / supervisor
+ */
+export const rechazarPagoSchema = z.object({
+    motivo: z.string({ required_error: 'El motivo del rechazo es obligatorio' })
+        .trim()
+        .min(3, 'El motivo del rechazo debe tener al menos 3 caracteres')
+        .max(200, 'El motivo del rechazo no puede superar 200 caracteres')
+});
+
+/**
+ * Esquema para filtrado de pagos validados
+ */
+export const consultarValidadosSchema = z.object({
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (debe ser YYYY-MM-DD)').optional(),
+    turno: z.string().trim().max(50).optional(),
+    idCajaTurno: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50).optional(),
+    offset: z.coerce.number().int().min(0).default(0).optional()
 });
 
 /**

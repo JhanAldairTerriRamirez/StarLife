@@ -6,7 +6,8 @@ import { CATEGORIAS_GASTOS } from '../../../../utils/mockPedidos';
 export default function ModalGastoOperativo({
     isOpen,
     onClose,
-    onGuardarGasto
+    onGuardarGasto,
+    guardando = false
 }) {
     const [categoriaId, setCategoriaId] = useState('gasolina');
     const [monto, setMonto] = useState('');
@@ -27,12 +28,12 @@ export default function ModalGastoOperativo({
 
     if (!isOpen) return null;
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         const montoNum = parseFloat(monto);
         if (isNaN(montoNum) || montoNum <= 0) return;
 
-        onGuardarGasto({
+        const ok = await onGuardarGasto({
             categoriaId,
             monto: montoNum,
             descripcion: descripcion.trim() || 'Gasto operativo de planta',
@@ -40,6 +41,7 @@ export default function ModalGastoOperativo({
             fecha: new Date().toLocaleDateString('es-PE')
         });
 
+        if (!ok) return;
         // Reset
         setMonto('');
         setDescripcion('');
@@ -167,6 +169,7 @@ export default function ModalGastoOperativo({
                         </button>
                         <button
                             type="submit"
+                            disabled={guardando}
                             className="min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-xs text-white bg-amber-700 hover:bg-amber-800 active:scale-[0.98] transition flex items-center gap-2 cursor-pointer shadow-xs"
                         >
                             <Check className="w-4 h-4 stroke-[3]" />

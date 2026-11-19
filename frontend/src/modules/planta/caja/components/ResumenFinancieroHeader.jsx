@@ -87,8 +87,9 @@ export default function ResumenFinancieroHeader({
                             <button
                                 type="button"
                                 onClick={onOpenModalCierre}
+                                disabled
                                 className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
-                                title="Conteo físico de billetes y cierre final del turno"
+                                title="Arqueo deshabilitado hasta integrar la liquidación real de choferes"
                             >
                                 <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
                                 <span>Arqueo y Cierre</span>

@@ -208,3 +208,146 @@ export async function guardarDireccionApi(token, direccionData) {
 
     return data;
 }
+
+// =============================================================================
+// MÓDULO DE CAJA PLANTA — Validación Digital (Yape / Plin / Transferencias)
+// =============================================================================
+
+/**
+ * Obtiene los pedidos con pagos digitales pendientes de validación (solo Cajero / Admin / Supervisor Planta)
+ * GET /api/pedidos/pendientes-validacion
+ * @param {string} token Token JWT
+ * @returns {{ success: boolean, data: { total: number, pedidos: Array } }}
+ */
+export async function getPedidosPendientesValidacionApi(token) {
+    const response = await fetch(`${API_BASE}/pedidos/pendientes-validacion`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(20000),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        }
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const err = new Error(data.message || 'Error al obtener pedidos pendientes de validación');
+        err.status = response.status;
+        throw err;
+    }
+
+    return data;
+}
+
+/**
+ * Obtiene los pagos digitales ya validados del turno / fecha
+ * GET /api/pedidos/validados
+ * @param {string} token Token JWT
+ * @param {Object} [params]
+ * @param {string} [params.fecha] Fecha en formato YYYY-MM-DD
+ * @param {string} [params.turno] 'Mañana' | 'Tarde' | 'Noche'
+ * @param {number} [params.idCajaTurno]
+ * @param {number} [params.limit]
+ * @param {number} [params.offset]
+ * @returns {{ success: boolean, data: { total: number, pedidos: Array } }}
+ */
+export async function getPedidosValidadosApi(token, { fecha, turno, idCajaTurno, limit, offset } = {}) {
+    const params = new URLSearchParams();
+    if (fecha) params.set('fecha', fecha);
+    if (turno) params.set('turno', turno);
+    if (idCajaTurno) params.set('idCajaTurno', String(idCajaTurno));
+    if (limit) params.set('limit', String(limit));
+    if (offset) params.set('offset', String(offset));
+
+    const query = params.toString();
+    const url = query ? `${API_BASE}/pedidos/validados?${query}` : `${API_BASE}/pedidos/validados`;
+
+    const response = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(20000),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        }
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const err = new Error(data.message || 'Error al obtener los pagos validados');
+        err.status = response.status;
+        throw err;
+    }
+
+    return data;
+}
+
+/**
+ * Valida un comprobante de pago digital y libera el pedido (lo pasa a Aprobado)
+ * PATCH /api/pedidos/:id/validar-pago
+ * @param {string} token Token JWT
+ * @param {number} idPedido
+ * @param {Object} [body]
+ * @param {string} [body.codigoOperacion] Número de operación bancaria / Yape (opcional)
+ * @param {number} [body.idCajaTurno] ID del turno de caja activo (opcional)
+ * @param {string} [body.observaciones] Observaciones del cajero (opcional)
+ * @returns {{ success: boolean, message: string, data: { pago, pedido, turnoAsignado } }}
+ */
+export async function validarPagoPlantaApi(token, idPedido, { codigoOperacion, idCajaTurno, observaciones } = {}) {
+    const body = {};
+    if (codigoOperacion !== undefined && codigoOperacion !== '') body.codigoOperacion = codigoOperacion;
+    if (idCajaTurno !== undefined) body.idCajaTurno = idCajaTurno;
+    if (observaciones !== undefined && observaciones !== '') body.observaciones = observaciones;
+
+    const response = await fetch(`${API_BASE}/pedidos/${idPedido}/validar-pago`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(body)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const err = new Error(data.message || 'Error al validar el pago');
+        err.status = response.status;
+        throw err;
+    }
+
+    return data;
+}
+
+/**
+ * Rechaza el comprobante de pago de un pedido (el pedido permanece Pendiente para reenvío)
+ * PATCH /api/pedidos/:id/rechazar-pago
+ * @param {string} token Token JWT
+ * @param {number} idPedido
+ * @param {Object} body
+ * @param {string} body.motivo Motivo obligatorio (3-200 caracteres)
+ * @returns {{ success: boolean, message: string, data: { pago, pedido, motivoRechazo } }}
+ */
+export async function rechazarPagoPlantaApi(token, idPedido, { motivo }) {
+    const response = await fetch(`${API_BASE}/pedidos/${idPedido}/rechazar-pago`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ motivo })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const err = new Error(data.message || 'Error al rechazar el comprobante');
+        err.status = response.status;
+        throw err;
+    }
+
+    return data;
+}

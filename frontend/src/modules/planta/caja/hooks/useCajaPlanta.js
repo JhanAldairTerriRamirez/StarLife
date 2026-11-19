@@ -1,79 +1,75 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useAuth } from '../../../../context/AuthContext';
 import {
-    obtenerPedidos,
-    validarPagoPedido,
-    rechazarPedidoYape,
-    esYapePagado,
-    esPedidoResuelto,
-    obtenerGastos,
-    guardarGasto,
-    eliminarGasto
-} from '../../../../utils/mockPedidos';
+    getPedidosPendientesValidacionApi,
+    getPedidosValidadosApi,
+    validarPagoPlantaApi,
+    rechazarPagoPlantaApi
+} from '../../../../api/pedidos.api';
+import {
+    getTurnoActivoApi,
+    abrirTurnoApi,
+    registrarGastoApi,
+    getRutasPendientesApi,
+    liquidarRutaApi,
+    cerrarTurnoApi,
+    getMovimientosApi,
+} from '../../../../api/caja.api';
 
-const TURNO_STORAGE_KEY = 'starlife_caja_turno_activo';
-const HISTORIAL_CIERRES_KEY = 'starlife_caja_historial_cierres';
-const CHOFERES_STORAGE_KEY = 'starlife_caja_choferes';
-
-const CHOFERES_INICIALES = [
-    {
-        id: 'ch-1',
-        nombre: 'Carlos Mendoza',
-        unidad: 'Camioneta H2B-814 (Unidad 01)',
-        ruta: 'Ruta Comercial Chimbote Centro & Malecón',
-        pedidosEntregados: 8,
-        efectivoRecaudado: 480.00,
-        envasesEntregados: 48,
-        envasesRecogidos: 46,
-        envasesPendientes: 2,
-        estado: 'EN_RUTA' // 'EN_RUTA' | 'LIQUIDADO'
-    },
-    {
-        id: 'ch-2',
-        nombre: 'Raúl Silva',
-        unidad: 'Furgón T4K-921 (Unidad 02)',
-        ruta: 'Ruta Nuevo Chimbote & Buenos Aires',
-        pedidosEntregados: 6,
-        efectivoRecaudado: 360.00,
-        envasesEntregados: 36,
-        envasesRecogidos: 36,
-        envasesPendientes: 0,
-        estado: 'EN_RUTA'
-    }
-];
+// ─── Helpers de estado para datos de la API ──────────────────────────────────
+function esDigitalValidado(pedido) {
+    return pedido?.estadoPago === 'Validado';
+}
+function esDigitalPendiente(pedido) {
+    return pedido && pedido.estadoPago !== 'Validado' && pedido.estadoPago !== 'Rechazado';
+}
 
 export function useCajaPlanta() {
-    // 1. Estado del Turno de Caja (Apertura / Cierre)
-    const [turno, setTurno] = useState(() => {
-        try {
-            const guardado = localStorage.getItem(TURNO_STORAGE_KEY);
-            if (guardado) return JSON.parse(guardado);
-        } catch (e) {
-            console.error('Error cargando turno:', e);
-        }
-        return {
-            id: 'TURNO-001',
-            estado: 'ABIERTO', // 'ABIERTO' | 'CERRADO'
-            cajero: 'Marcos Benites (Cajero Principal)',
-            horaApertura: '07:30 AM',
-            fechaApertura: new Date().toLocaleDateString('es-PE'),
-            montoApertura: 150.00 // Sencillo inicial
-        };
-    });
+    const { token, user } = useAuth();
 
-    // 2. Pedidos y Operaciones
-    const [pedidos, setPedidos] = useState(() => obtenerPedidos());
-    const [gastos, setGastos] = useState(() => obtenerGastos());
-    const [choferes, setChoferes] = useState(() => {
+    // Turno y egresos reales; nunca se hidratan de localStorage.
+    const SIN_TURNO={id:'SIN TURNO',estado:'CERRADO',cajero:user?.nombre_completo || 'Sesión de caja',montoApertura:0,fechaApertura:'-',horaApertura:'-'};
+    const [turnoReal,setTurnoReal]=useState(null);
+    const turno=turnoReal || SIN_TURNO;
+    const [gastos,setGastos]=useState([]);
+    const [loadingCaja,setLoadingCaja]=useState(true);
+    const [errorCaja,setErrorCaja]=useState(null);
+    const [guardandoCaja,setGuardandoCaja]=useState(false);
+    const cajaOcupada=useRef(false);
+    const cargarCaja=useCallback(async()=>{
+        if (!token){setTurnoReal(null);setGastos([]);setErrorCaja('Debes iniciar sesión como cajero.');setLoadingCaja(false);return;}
+        setLoadingCaja(true);
         try {
-            const guardado = localStorage.getItem(CHOFERES_STORAGE_KEY);
-            if (guardado) return JSON.parse(guardado);
-        } catch (e) {
-            console.error('Error cargando choferes:', e);
-        }
-        return CHOFERES_INICIALES;
-    });
+            const data=await getTurnoActivoApi(token);
+            setTurnoReal(data.turno || null);
+            setGastos(data.gastos || []);
+            setErrorCaja(null);
+        } catch(e){setTurnoReal(null);setGastos([]);setErrorCaja(e.message || 'No se pudo cargar caja.');}
+        finally{setLoadingCaja(false);}
+    },[token]);
+    useEffect(()=>{cargarCaja();},[cargarCaja]);
 
-    // 3. UI States (Filtros, Búsqueda, Modales, Toasts)
+    // 2. Pagos Digitales — datos REALES desde la API
+    const [pedidosDigitalesPendientes, setPedidosDigitalesPendientes] = useState([]);
+    const [pedidosDigitalesValidados, setPedidosDigitalesValidados] = useState([]);
+    const [loadingDigitales, setLoadingDigitales] = useState(false);
+    const [errorDigitales, setErrorDigitales] = useState(null);
+    const [loadingValidar, setLoadingValidar] = useState(false);
+    const [loadingRechazar, setLoadingRechazar] = useState(false);
+    // Bloqueo sincrónico para evitar doble envío antes de que React renderice loading.
+    const mutacionEnCurso = useRef(false);
+
+    // ─── FASE B: Rutas de choferes (datos REALES desde hoja_ruta) ────────────
+    const [rutas, setRutas] = useState([]);
+    const [loadingRutas, setLoadingRutas] = useState(false);
+    const [errorRutas, setErrorRutas] = useState(null);
+    const [loadingLiquidar, setLoadingLiquidar] = useState(false);
+
+    // ─── FASE D: Movimientos del turno ────────────────────────────────────────
+    const [movimientos, setMovimientos] = useState([]);
+    const [loadingMovimientos, setLoadingMovimientos] = useState(false);
+
+    // 4. UI States (Filtros, Búsqueda, Modales, Toasts)
     const [tabActiva, setTabActiva] = useState('digitales'); // 'digitales' | 'choferes' | 'gastos' | 'historial'
     const [busqueda, setBusqueda] = useState('');
     const [pedidoSeleccionadoId, setPedidoSeleccionadoId] = useState(null);
@@ -84,39 +80,83 @@ export function useCajaPlanta() {
     const [modalGastoOpen, setModalGastoOpen] = useState(false);
     const [modalCierreOpen, setModalCierreOpen] = useState(false);
 
-    // Persistencia del turno
-    useEffect(() => {
+    // ─── Carga de rutas de choferes (hoja_ruta real) ──────────────────────────
+    const cargarRutas = useCallback(async () => {
+        if (!token) { setRutas([]); return; }
+        setLoadingRutas(true); setErrorRutas(null);
         try {
-            localStorage.setItem(TURNO_STORAGE_KEY, JSON.stringify(turno));
+            const data = await getRutasPendientesApi(token);
+            setRutas(data?.rutas || []);
         } catch (e) {
-            console.error(e);
-        }
-    }, [turno]);
+            setErrorRutas(e.message || 'No se pudieron cargar las rutas.');
+            setRutas([]);
+        } finally { setLoadingRutas(false); }
+    }, [token]);
+    useEffect(() => { cargarRutas(); }, [cargarRutas]);
 
-    // Persistencia de choferes
-    useEffect(() => {
+    // ─── Carga de movimientos del turno (historial real) ──────────────────────
+    const cargarMovimientos = useCallback(async () => {
+        if (!token) { setMovimientos([]); return; }
+        setLoadingMovimientos(true);
         try {
-            localStorage.setItem(CHOFERES_STORAGE_KEY, JSON.stringify(choferes));
+            const data = await getMovimientosApi(token);
+            setMovimientos(data?.movimientos || []);
         } catch (e) {
-            console.error(e);
-        }
-    }, [choferes]);
+            setMovimientos([]);
+        } finally { setLoadingMovimientos(false); }
+    }, [token]);
+    useEffect(() => { cargarMovimientos(); }, [cargarMovimientos]);
 
-    // Escucha de eventos de almacenamiento
+    // ─── Carga de pagos digitales desde la API ────────────────────────────────
+    const cargarDigitales = useCallback(async () => {
+        if (!token) {
+            setPedidosDigitalesPendientes([]);
+            setPedidosDigitalesValidados([]);
+            setLoadingDigitales(false);
+            setErrorDigitales('Sin sesión activa. Inicia sesión para ver los pagos digitales.');
+            return;
+        }
+        setLoadingDigitales(true);
+        setErrorDigitales(null);
+        try {
+            const [pendientes, validados] = await Promise.allSettled([
+                getPedidosPendientesValidacionApi(token),
+                getPedidosValidadosApi(token)
+            ]);
+            if (pendientes.status === 'fulfilled') {
+                setPedidosDigitalesPendientes(pendientes.value.data?.pedidos || []);
+            } else {
+                setPedidosDigitalesPendientes([]);
+            }
+            if (validados.status === 'fulfilled') {
+                setPedidosDigitalesValidados(validados.value.data?.pedidos || []);
+            } else {
+                setPedidosDigitalesValidados([]);
+            }
+            if (pendientes.status === 'rejected' || validados.status === 'rejected') {
+                const err = pendientes.status === 'rejected' ? pendientes.reason : validados.reason;
+                setErrorDigitales(err?.status === 401 || err?.status === 403
+                    ? 'Sesión expirada o sin permisos de caja. Inicia sesión con un usuario autorizado.'
+                    : err?.name === 'TimeoutError'
+                        ? 'El servidor tardó más de 20 segundos en responder. Intenta actualizar la bandeja.'
+                        : err?.message || 'No se pudo cargar una de las listas de pagos.');
+            }
+        } catch (err) {
+            const status = err.status;
+            if (status === 401 || status === 403) {
+                setErrorDigitales('Sesión expirada o sin permisos. Vuelve a iniciar sesión.');
+            } else {
+                setErrorDigitales(err.message || 'No se pudo conectar con el servidor.');
+            }
+        } finally {
+            setLoadingDigitales(false);
+        }
+    }, [token]);
+
+    // Cargar al montar y cuando cambia el token
     useEffect(() => {
-        const syncData = () => {
-            setPedidos(obtenerPedidos());
-            setGastos(obtenerGastos());
-        };
-        window.addEventListener('starlife_pedidos_updated', syncData);
-        window.addEventListener('starlife_gastos_updated', syncData);
-        window.addEventListener('storage', syncData);
-        return () => {
-            window.removeEventListener('starlife_pedidos_updated', syncData);
-            window.removeEventListener('starlife_gastos_updated', syncData);
-            window.removeEventListener('storage', syncData);
-        };
-    }, []);
+        cargarDigitales();
+    }, [cargarDigitales]);
 
     // Auto-cierre de toasts
     useEffect(() => {
@@ -128,17 +168,10 @@ export function useCajaPlanta() {
     // ==========================================
     // Cálculos y Métricas Financieras
     // ==========================================
-    const pagosYape = useMemo(() => {
-        return pedidos.filter((p) => p.metodoPago === 'Yape / Transferencia' || p.metodo_pago === 'yape_transferencia');
-    }, [pedidos]);
 
-    const yapePendientes = useMemo(() => {
-        return pagosYape.filter((p) => !esPedidoResuelto(p));
-    }, [pagosYape]);
-
-    const yapeValidados = useMemo(() => {
-        return pagosYape.filter(esYapePagado);
-    }, [pagosYape]);
+    // Pendientes y validados digitales provienen de la API (no de mocks)
+    const yapePendientes = pedidosDigitalesPendientes;
+    const yapeValidados = pedidosDigitalesValidados;
 
     const digitalVerificadoTotal = useMemo(() => {
         return yapeValidados.reduce((acc, p) => acc + (Number(p.total) || 0), 0);
@@ -151,23 +184,25 @@ export function useCajaPlanta() {
 
     // Efectivo entregado en caja por choferes ya liquidados
     const efectivoChoferesLiquidados = useMemo(() => {
-        return choferes
-            .filter((ch) => ch.estado === 'LIQUIDADO')
-            .reduce((acc, ch) => acc + (Number(ch.efectivoRecaudado) || 0), 0);
-    }, [choferes]);
+        return rutas
+            .filter((r) => r.estado === 'LIQUIDADO' || r.liquidado)
+            .reduce((acc, r) => acc + (Number(r.efectivoRecaudado) || 0), 0);
+    }, [rutas]);
 
     // Efectivo en posesión de choferes aún en ruta
     const efectivoEnRuta = useMemo(() => {
-        return choferes
-            .filter((ch) => ch.estado === 'EN_RUTA')
-            .reduce((acc, ch) => acc + (Number(ch.efectivoRecaudado) || 0), 0);
-    }, [choferes]);
+        return rutas
+            .filter((r) => r.estado !== 'LIQUIDADO' && !r.liquidado)
+            .reduce((acc, r) => acc + (Number(r.efectivoRecaudado) || 0), 0);
+    }, [rutas]);
 
-    // Efectivo Físico Teórico que DEBE haber en la gaveta de planta
+    // Efectivo en gaveta = Apertura + cobros en efectivo liquidados de choferes - egresos
     const efectivoEnGaveta = useMemo(() => {
-        const apertura = Number(turno.montoApertura) || 0;
-        return Math.max(0, apertura + efectivoChoferesLiquidados - totalGastosTurno);
-    }, [turno.montoApertura, efectivoChoferesLiquidados, totalGastosTurno]);
+        if (!turnoReal) return 0;
+        const apertura = Number(turnoReal.montoApertura) || 0;
+        const cobrosChoferes = Number(turnoReal.totalEfectivoChoferes) || 0;
+        return Math.max(0, apertura + cobrosChoferes - totalGastosTurno);
+    }, [turnoReal, totalGastosTurno]);
 
     // Total General de Dinero Acreditado (Gaveta + Digitales en Cuenta)
     const totalConsolidado = useMemo(() => {
@@ -181,145 +216,215 @@ export function useCajaPlanta() {
         }
     }, [pedidoSeleccionadoId, yapePendientes]);
 
-    // Pedido activo en Split-View
+    // Si el pedido dejó de estar en ambas listas tras una actualización, liberar la selección.
+    useEffect(() => {
+        if (pedidoSeleccionadoId != null &&
+            ![...yapePendientes, ...yapeValidados].some(p => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId)) {
+            setPedidoSeleccionadoId(null);
+        }
+    }, [pedidoSeleccionadoId, yapePendientes, yapeValidados]);
+
+    // Pedido activo en Split-View — busca primero en pendientes, luego en validados
     const pedidoSeleccionado = useMemo(() => {
         if (!pedidoSeleccionadoId) return yapePendientes[0] || null;
-        return pedidos.find((p) => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId) || null;
-    }, [pedidos, pedidoSeleccionadoId, yapePendientes]);
+        const todosDigitales = [...yapePendientes, ...yapeValidados];
+        return todosDigitales.find((p) => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId) || null;
+    }, [yapePendientes, yapeValidados, pedidoSeleccionadoId]);
 
     // ==========================================
     // Acciones del Turno y Operación
     // ==========================================
-    const abrirNuevoTurno = useCallback((montoApertura, nombreCajero) => {
-        const nuevo = {
-            id: `TURNO-${Date.now().toString().slice(-4)}`,
-            estado: 'ABIERTO',
-            cajero: nombreCajero || 'Cajero de Turno',
-            horaApertura: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-            fechaApertura: new Date().toLocaleDateString('es-PE'),
-            montoApertura: Number(montoApertura) || 0
-        };
-        setTurno(nuevo);
-        // Resetear choferes al abrir nuevo turno
-        setChoferes(CHOFERES_INICIALES);
-        setModalAperturaOpen(false);
-        setNotificacion({
-            tipo: 'exito',
-            titulo: '¡Turno de Caja Abierto!',
-            mensaje: `Caja aperturada con S/ ${(Number(montoApertura) || 0).toFixed(2)} de fondo base.`
-        });
-    }, []);
-
-    const validarPago = useCallback((id, codigoOperacion) => {
-        const ped = pedidos.find((p) => p.id === id || p.codigo === id);
-        if (!ped) return;
-
-        const opFinal = codigoOperacion?.trim() || `OP-${Math.floor(100000 + Math.random() * 900000)}`;
-        validarPagoPedido(id, opFinal);
-        setPedidos(obtenerPedidos());
-
-        setNotificacion({
-            tipo: 'exito',
-            titulo: 'Comprobante Validado',
-            mensaje: `Pedido ${ped.codigo} de ${ped.negocio || 'Cliente'} validado con OP #${opFinal}.`
-        });
-
-        // Pasar al siguiente pendiente automáticamente
-        const restantes = yapePendientes.filter((p) => (p.id !== id && p.codigo !== id));
-        if (restantes.length > 0) {
-            setPedidoSeleccionadoId(restantes[0].id || restantes[0].codigo);
-        } else {
-            setPedidoSeleccionadoId(null);
-        }
-    }, [pedidos, yapePendientes]);
-
-    const rechazarPago = useCallback((id, motivo = 'Comprobante no válido o ilegible') => {
-        const ped = pedidos.find((p) => p.id === id || p.codigo === id);
-        if (!ped) return;
-
-        rechazarPedidoYape(id, motivo);
-        setPedidos(obtenerPedidos());
-
-        setNotificacion({
-            tipo: 'error',
-            titulo: 'Pedido Rechazado',
-            mensaje: `El pedido ${ped.codigo} ha sido cancelado (${motivo}).`
-        });
-
-        const restantes = yapePendientes.filter((p) => (p.id !== id && p.codigo !== id));
-        if (restantes.length > 0) {
-            setPedidoSeleccionadoId(restantes[0].id || restantes[0].codigo);
-        } else {
-            setPedidoSeleccionadoId(null);
-        }
-    }, [pedidos, yapePendientes]);
-
-    const liquidarChofer = useCallback((choferId) => {
-        setChoferes((prev) =>
-            prev.map((ch) => (ch.id === choferId ? { ...ch, estado: 'LIQUIDADO' } : ch))
-        );
-        const ch = choferes.find((c) => c.id === choferId);
-        setNotificacion({
-            tipo: 'exito',
-            titulo: 'Chofer Liquidado Conforme',
-            mensaje: `Se ingresaron S/ ${(ch?.efectivoRecaudado || 0).toFixed(2)} en efectivo a la gaveta de planta.`
-        });
-    }, [choferes]);
-
-    const registrarNuevoGasto = useCallback((datosGasto) => {
-        guardarGasto(datosGasto);
-        setGastos(obtenerGastos());
-        setModalGastoOpen(false);
-        setNotificacion({
-            tipo: 'alerta',
-            titulo: 'Egreso Registrado',
-            mensaje: `Se retiraron S/ ${(Number(datosGasto.monto) || 0).toFixed(2)} de caja chica: ${datosGasto.descripcion}.`
-        });
-    }, []);
-
-    const cerrarTurnoConArqueo = useCallback((datosArqueo) => {
-        const registroCierre = {
-            id: `CIERRE-${Date.now()}`,
-            turnoId: turno.id,
-            fechaCierre: new Date().toLocaleDateString('es-PE'),
-            horaCierre: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-            cajero: turno.cajero,
-            montoApertura: turno.montoApertura,
-            efectivoTeorico: efectivoEnGaveta,
-            efectivoRealContado: datosArqueo.totalContado,
-            diferencia: datosArqueo.diferencia,
-            digitalVerificado: digitalVerificadoTotal,
-            totalGastos: totalGastosTurno,
-            desgloseDenominaciones: datosArqueo.denominaciones,
-            observaciones: datosArqueo.observaciones || 'Cierre regular sin incidencias'
-        };
-
+    const abrirNuevoTurno = useCallback(async(montoApertura, turnoSeleccionado) => {
+        if (cajaOcupada.current || loadingCaja || turnoReal || !token) return false;
+        cajaOcupada.current=true;setGuardandoCaja(true);
         try {
-            const historial = JSON.parse(localStorage.getItem(HISTORIAL_CIERRES_KEY) || '[]');
-            localStorage.setItem(HISTORIAL_CIERRES_KEY, JSON.stringify([registroCierre, ...historial]));
-        } catch (e) {
-            console.error('Error guardando cierre:', e);
+            await abrirTurnoApi(token,{montoApertura,turno:turnoSeleccionado});
+            await cargarCaja();
+            setModalAperturaOpen(false);
+            setNotificacion({tipo:'exito',titulo:'Turno abierto',mensaje:'La apertura quedó registrada en PostgreSQL.'});
+            return true;
+        } catch(e){setNotificacion({tipo:'error',titulo:'No se pudo abrir caja',mensaje:e.message});return false;}
+        finally{cajaOcupada.current=false;setGuardandoCaja(false);}
+    },[token,turnoReal,loadingCaja,cargarCaja]);
+
+    const validarPago = useCallback(async (id, codigoOperacion) => {
+        if (mutacionEnCurso.current) return false;
+        const ped = yapePendientes.find((p) => p.id === id || p.codigo === id);
+        if (!ped || !token) return false;
+
+        mutacionEnCurso.current = true;
+        setLoadingValidar(true);
+        try {
+            const idNumerico = typeof ped.id === 'number' ? ped.id : parseInt(ped.id, 10);
+            await validarPagoPlantaApi(token, idNumerico, {
+                codigoOperacion: codigoOperacion?.trim() || undefined
+            });
+
+            setNotificacion({
+                tipo: 'exito',
+                titulo: 'Comprobante Validado',
+                mensaje: `Pedido ${ped.codigo} de ${ped.negocio || 'Cliente'} validado y liberado para reparto.`
+            });
+
+            // Actualizar la bandeja y pasar al siguiente pendiente
+            await cargarDigitales();
+            // Sincronizar el contador lateral solo tras una mutación confirmada.
+            window.dispatchEvent(new Event('starlife_caja_digitales_actualizados'));
+
+            const restantes = yapePendientes.filter((p) => p.id !== id && p.codigo !== id);
+            if (restantes.length > 0) {
+                setPedidoSeleccionadoId(restantes[0].id || restantes[0].codigo);
+            } else {
+                setPedidoSeleccionadoId(null);
+            }
+            return true;
+        } catch (err) {
+            setNotificacion({
+                tipo: 'error',
+                titulo: 'Error al Validar',
+                mensaje: err.message || 'No se pudo validar el comprobante. Inténtalo de nuevo.'
+            });
+            return false;
+        } finally {
+            mutacionEnCurso.current = false;
+            setLoadingValidar(false);
+        }
+    }, [token, yapePendientes, cargarDigitales]);
+
+    const rechazarPago = useCallback(async (id, motivo) => {
+        if (mutacionEnCurso.current) return false;
+        const ped = yapePendientes.find((p) => p.id === id || p.codigo === id);
+        if (!ped || !token) return false;
+
+        const motivoFinal = (motivo || '').trim();
+        if (!motivoFinal || motivoFinal.length < 3) {
+            setNotificacion({
+                tipo: 'error',
+                titulo: 'Motivo requerido',
+                mensaje: 'Debes escribir un motivo de al menos 3 caracteres para rechazar el comprobante.'
+            });
+            return false;
         }
 
-        setTurno((prev) => ({
-            ...prev,
-            estado: 'CERRADO',
-            horaCierre: registroCierre.horaCierre
-        }));
-        setModalCierreOpen(false);
-        setNotificacion({
-            tipo: datosArqueo.diferencia === 0 ? 'exito' : 'alerta',
-            titulo: 'Turno de Caja Cerrado',
-            mensaje: `Arqueo finalizado. Diferencia: S/ ${datosArqueo.diferencia.toFixed(2)}.`
-        });
-    }, [turno, efectivoEnGaveta, digitalVerificadoTotal, totalGastosTurno]);
+        mutacionEnCurso.current = true;
+        setLoadingRechazar(true);
+        try {
+            const idNumerico = typeof ped.id === 'number' ? ped.id : parseInt(ped.id, 10);
+            await rechazarPagoPlantaApi(token, idNumerico, { motivo: motivoFinal });
+
+            setNotificacion({
+                tipo: 'alerta',
+                titulo: 'Comprobante Rechazado',
+                mensaje: `El comprobante del pedido ${ped.codigo} fue rechazado. El cliente puede presentar uno nuevo.`
+            });
+
+            // Actualizar la bandeja y pasar al siguiente
+            await cargarDigitales();
+            // Sincronizar el contador lateral solo tras una mutación confirmada.
+            window.dispatchEvent(new Event('starlife_caja_digitales_actualizados'));
+
+            const restantes = yapePendientes.filter((p) => p.id !== id && p.codigo !== id);
+            if (restantes.length > 0) {
+                setPedidoSeleccionadoId(restantes[0].id || restantes[0].codigo);
+            } else {
+                setPedidoSeleccionadoId(null);
+            }
+            return true;
+        } catch (err) {
+            setNotificacion({
+                tipo: 'error',
+                titulo: 'Error al Rechazar',
+                mensaje: err.message || 'No se pudo rechazar el comprobante. Inténtalo de nuevo.'
+            });
+            return false;
+        } finally {
+            mutacionEnCurso.current = false;
+            setLoadingRechazar(false);
+        }
+    }, [token, yapePendientes, cargarDigitales]);
+
+    const liquidarChofer = useCallback(async (idHojaRuta, efectivoRendido) => {
+        if (mutacionEnCurso.current || !token) return false;
+        if (turno.estado !== 'ABIERTO') {
+            setNotificacion({
+                tipo: 'alerta',
+                titulo: 'Caja sin turno',
+                mensaje: 'Es necesario abrir un turno real de caja antes de liquidar rutas.'
+            });
+            return false;
+        }
+        mutacionEnCurso.current = true;
+        setLoadingLiquidar(true);
+        try {
+            const data = await liquidarRutaApi(token, idHojaRuta, {
+                efectivoRendido: efectivoRendido != null ? String(efectivoRendido) : undefined,
+            });
+            setNotificacion({
+                tipo: 'exito',
+                titulo: 'Chofer Liquidado',
+                mensaje: `S/ ${(data?.efectivoIngresado || 0).toFixed(2)} ingresados a la gaveta de planta.`,
+            });
+            await Promise.all([cargarRutas(), cargarCaja(), cargarMovimientos()]);
+            return true;
+        } catch (e) {
+            setNotificacion({ tipo: 'error', titulo: 'Error al Liquidar', mensaje: e.message });
+            return false;
+        } finally {
+            mutacionEnCurso.current = false;
+            setLoadingLiquidar(false);
+        }
+    }, [token, turno.estado, cargarRutas, cargarCaja, cargarMovimientos]);
+
+    const registrarNuevoGasto = useCallback(async (datosGasto) => {
+        if (cajaOcupada.current || loadingCaja || !turnoReal || !token) return false;
+        cajaOcupada.current = true; setGuardandoCaja(true);
+        try {
+            await registrarGastoApi(token, datosGasto);
+            await Promise.all([cargarCaja(), cargarMovimientos()]);
+            setModalGastoOpen(false);
+            setNotificacion({ tipo: 'exito', titulo: 'Egreso registrado', mensaje: 'El gasto fue guardado en PostgreSQL.' });
+            return true;
+        } catch (e) {
+            setNotificacion({ tipo: 'error', titulo: 'No se pudo registrar el egreso', mensaje: e.message });
+            return false;
+        } finally { cajaOcupada.current = false; setGuardandoCaja(false); }
+    }, [token, turnoReal, loadingCaja, cargarCaja, cargarMovimientos]);
+
+    // ─── FASE C: Cierre real con arqueo ──────────────────────────────────────
+    const cerrarTurnoConArqueo = useCallback(async (datosArqueo) => {
+        if (cajaOcupada.current || !turnoReal || !token) return false;
+        cajaOcupada.current = true; setGuardandoCaja(true);
+        try {
+            const montoContado = Number(datosArqueo?.totalContado);
+            if (!Number.isFinite(montoContado) || montoContado < 0) throw new Error('Monto contado inválido.');
+            const data = await cerrarTurnoApi(token, { montoContado: montoContado.toFixed(2), observaciones: datosArqueo?.observaciones || '' });
+            setModalCierreOpen(false);
+            setNotificacion({
+                tipo: Math.abs(data?.diferencia || 0) < 0.01 ? 'exito' : 'alerta',
+                titulo: 'Turno Cerrado',
+                mensaje: `Arqueo finalizado. Diferencia: S/ ${(data?.diferencia || 0).toFixed(2)}.`,
+            });
+            await Promise.all([cargarCaja(), cargarMovimientos()]);
+            return true;
+        } catch (e) {
+            setNotificacion({ tipo: 'error', titulo: 'No se pudo cerrar el turno', mensaje: e.message });
+            return false;
+        } finally { cajaOcupada.current = false; setGuardandoCaja(false); }
+    }, [token, turnoReal, cargarCaja, cargarMovimientos]);
 
     return {
         // Estado
         turno,
-        pedidos,
+        loadingCaja, errorCaja, guardandoCaja, cargarCaja,
+        pedidos: pedidosDigitalesPendientes, // compatibilidad legado
         gastos,
-        choferes,
+        // Choferes: hojas de ruta reales desde PostgreSQL
+        choferes: rutas,
+        rutasReales: rutas,
+        loadingRutas, errorRutas, cargarRutas,
+        loadingLiquidar,
+        // Movimientos reales del turno
+        movimientos, loadingMovimientos, cargarMovimientos,
         tabActiva,
         setTabActiva,
         busqueda,
@@ -337,6 +442,12 @@ export function useCajaPlanta() {
         yapeValidados,
         pedidoSeleccionado,
         setPedidoSeleccionadoId,
+        // Estados de carga y error (pestaña digitales)
+        loadingDigitales,
+        loadingValidar,
+        loadingRechazar,
+        errorDigitales,
+        cargarDigitales,
         // Modales
         modalAperturaOpen,
         setModalAperturaOpen,
@@ -350,7 +461,6 @@ export function useCajaPlanta() {
         rechazarPago,
         liquidarChofer,
         registrarNuevoGasto,
-        cerrarTurnoConArqueo
+        cerrarTurnoConArqueo,
     };
 }
-

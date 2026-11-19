@@ -7,6 +7,7 @@ import PanelClientePage from './modules/cliente/PanelClientePage';
 import FormularioPedidoPage from './modules/cliente/FormularioPedidoPage';
 import HistorialPedidosPage from './modules/cliente/HistorialPedidosPage';
 import LayoutPlanta from './modules/planta/LayoutPlanta';
+import RequirePlanta from './components/RequirePlanta';
 import InventarioPlantaPage from './modules/planta/InventarioPlantaPage';
 import CajaPlantaPage from './modules/planta/CajaPlantaPage';
 import EstadisticasPlantaPage from './modules/planta/EstadisticasPlantaPage';
@@ -30,12 +31,14 @@ export default function App() {
                         <Route path="historial" element={<HistorialPedidosPage />} />
                     </Route>
 
-                    {/* Módulo Planta / Operaciones */}
-                    <Route path="/planta" element={<LayoutPlanta />}>
-                        <Route index element={<CajaPlantaPage />} />
-                        <Route path="caja" element={<CajaPlantaPage />} />
-                        <Route path="inventario" element={<InventarioPlantaPage />} />
-                        <Route path="estadisticas" element={<EstadisticasPlantaPage />} />
+                    {/* Planta: requiere autenticación y rol autorizado */}
+                    <Route element={<RequirePlanta />}>
+                        <Route path="/planta" element={<LayoutPlanta />}>
+                            <Route index element={<CajaPlantaPage />} />
+                            <Route path="caja" element={<CajaPlantaPage />} />
+                            <Route path="inventario" element={<InventarioPlantaPage />} />
+                            <Route path="estadisticas" element={<EstadisticasPlantaPage />} />
+                        </Route>
                     </Route>
 
                     {/* Módulo Repartidor / Hoja de Ruta Móvil */}

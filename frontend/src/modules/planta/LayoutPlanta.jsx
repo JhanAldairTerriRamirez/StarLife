@@ -14,11 +14,13 @@ import {
     Building2,
     Truck
 } from 'lucide-react';
-import { obtenerPedidos, esPedidoResuelto } from '../../utils/mockPedidos';
+import { useAuth } from '../../context/AuthContext';
+import { getPedidosPendientesValidacionApi } from '../../api/pedidos.api';
 
 export default function LayoutPlanta() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { token, logout } = useAuth();
     const [sidebarAbiertoMovil, setSidebarAbiertoMovil] = useState(false);
     const [horaActual, setHoraActual] = useState(new Date());
 
@@ -40,24 +42,27 @@ export default function LayoutPlanta() {
         return () => clearInterval(timer);
     }, []);
 
-    // Conteo en vivo de pedidos pendientes de validación Yape
-    const [pedidos, setPedidos] = useState(() => obtenerPedidos());
-
+    // La insignia de Caja utiliza el backend, no el arreglo local de pedidos de demostración.
+    const [yapePendientes, setYapePendientes] = useState(0);
     useEffect(() => {
-        const cargar = () => setPedidos(obtenerPedidos());
-        window.addEventListener('starlife_pedidos_updated', cargar);
-        window.addEventListener('storage', cargar);
-        return () => {
-            window.removeEventListener('starlife_pedidos_updated', cargar);
-            window.removeEventListener('storage', cargar);
+        if (!token) { setYapePendientes(0); return; }
+        let activo = true;
+        const cargar = async () => {
+            try {
+                const respuesta = await getPedidosPendientesValidacionApi(token);
+                if (activo) setYapePendientes(respuesta?.data?.total ?? respuesta?.data?.pedidos?.length ?? 0);
+            } catch {
+                if (activo) setYapePendientes(0);
+            }
         };
-    }, []);
-
-    const yapePendientes = useMemo(() => {
-        return pedidos.filter(
-            (p) => p.metodoPago === 'Yape / Transferencia' && !esPedidoResuelto(p)
-        ).length;
-    }, [pedidos]);
+        cargar();
+        const onRefresh = () => cargar();
+        window.addEventListener('starlife_caja_digitales_actualizados', onRefresh);
+        return () => {
+            activo = false;
+            window.removeEventListener('starlife_caja_digitales_actualizados', onRefresh);
+        };
+    }, [token]);
 
     const toggleFijarMenu = (e) => {
         e.stopPropagation();
@@ -69,8 +74,7 @@ export default function LayoutPlanta() {
     };
 
     const handleCerrarSesion = () => {
-        localStorage.removeItem('starlife_usuario');
-        localStorage.removeItem('starlife_token');
+        logout();
         navigate('/login');
     };
 

@@ -24,6 +24,7 @@ model caja_turno {
   usuario                usuario           @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_caja_usuario")
   gasto_operativo        gasto_operativo[]
   pago                   pago[]
+  liquidacion_ruta       liquidacion_ruta[]
 
   @@index([id_usuario_cajero], map: "idx_caja_cajero")
 }
@@ -127,8 +128,9 @@ model hoja_ruta {
   estado_ruta               String        @default("Planificada") @db.VarChar(25)
   fecha_creacion            DateTime      @default(now()) @db.Timestamptz(6)
   usuario                   usuario       @relation(fields: [id_usuario_chofer], references: [id_usuario], map: "fk_hoja_chofer")
-  vehiculo                  vehiculo      @relation(fields: [id_vehiculo], references: [id_vehiculo], map: "fk_hoja_vehiculo")
+  vehiculo                  vehiculo          @relation(fields: [id_vehiculo], references: [id_vehiculo], map: "fk_hoja_vehiculo")
   parada_ruta               parada_ruta[]
+  liquidacion_ruta          liquidacion_ruta?
 
   @@index([id_usuario_chofer], map: "idx_hoja_chofer")
   @@index([id_vehiculo], map: "idx_hoja_vehiculo")
@@ -302,6 +304,7 @@ model usuario {
   cuadre_diario_inventario cuadre_diario_inventario[]
   hoja_ruta                hoja_ruta[]
   pago                     pago[]
+  liquidacion_ruta         liquidacion_ruta[]
   rol                      rol                        @relation(fields: [id_rol], references: [id_rol], map: "fk_usuario_rol")
 
   @@index([email], map: "idx_usuario_email")
@@ -318,4 +321,29 @@ model vehiculo {
   capacidad_bidones Int
   estado_operativo  String      @default("Disponible") @db.VarChar(25)
   hoja_ruta         hoja_ruta[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model liquidacion_ruta {
+  id_liquidacion          Int        @id @default(autoincrement())
+  id_hoja_ruta            Int        @unique
+  id_caja_turno           Int
+  id_usuario_cajero       Int
+  fecha_liquidacion       DateTime   @default(now()) @db.Timestamptz(6)
+  total_cobranza_esperada Decimal    @db.Decimal(10, 2)
+  total_efectivo_rendido  Decimal    @db.Decimal(10, 2)
+  diferencia_efectivo     Decimal    @default(0.00) @db.Decimal(10, 2)
+  bidones_salida          Int
+  bidones_retorno         Int
+  diferencia_envases      Int        @default(0)
+  observaciones           String?    @db.VarChar(255)
+  estado_liquidacion      String     @default("Conforme") @db.VarChar(30)
+  caja_turno              caja_turno @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_liq_caja_turno")
+  hoja_ruta               hoja_ruta  @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], map: "fk_liq_hoja_ruta")
+  usuario                 usuario    @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_liq_usuario_cajero")
+
+  @@index([id_caja_turno], map: "idx_liq_caja_turno")
+  @@index([id_usuario_cajero], map: "idx_liq_usuario_cajero")
+  @@index([fecha_liquidacion], map: "idx_liq_fecha")
 }
