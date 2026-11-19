@@ -1,176 +1,102 @@
 import React from 'react';
-import {
-    Truck,
-    CheckCircle2,
-    DollarSign,
-    Package,
-    Clock,
-    AlertCircle,
-    MapPin,
-    ShieldCheck
-} from 'lucide-react';
+import { Check } from 'lucide-react';
+import { formatearSoles } from '../../../../utils/formatters';
+import StatusBadge from '../../../../components/ui/StatusBadge';
+import Button from '../../../../components/ui/Button';
 
 export default function LiquidacionChoferesTab({
-    choferes = [],
+    choferes,
     onLiquidarChofer
 }) {
     return (
-        <div className="space-y-4 sm:space-y-5">
-            {/* Cabecera del Tab */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                        Liquidación de Choferes y Retorno de Rutas
-                    </h2>
-                    <p className="text-xs text-slate-600 font-medium">
-                        Conciliación dual de fin de jornada: recepción física del efectivo cobrado en mano y balance de envases de 20L (1×1 multimarca).
-                    </p>
-                </div>
-            </div>
-
-            {/* Estado Vacío (DEF-13 Empty State) */}
-            {choferes.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200/90 p-8 sm:p-12 text-center space-y-3 shadow-2xs">
-                    <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto border border-slate-200">
-                        <Truck className="w-6 h-6" />
-                    </div>
-                    <div className="max-w-sm mx-auto space-y-1">
-                        <h3 className="text-sm font-bold text-slate-900">
-                            No hay unidades de reparto en ruta
-                        </h3>
-                        <p className="text-xs text-slate-600 font-medium">
-                            No se registran choferes pendientes de liquidación para el turno actual de planta.
-                        </p>
+        <div className="space-y-4">
+            <div className="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-2xs">
+                <div className="p-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                    <div>
+                        <h2 className="text-sm font-bold text-slate-900 font-heading">
+                            Liquidación de Rutas y Envases
+                        </h2>
+                        <span className="text-xs text-slate-500">
+                            Recepción de efectivo en mano y cuadre de envases retornables de 20L.
+                        </span>
                     </div>
                 </div>
-            ) : (
-                /* Grid de Choferes / Unidades */
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                    {choferes.map((ch) => {
-                        const isLiquidado = ch.estado === 'LIQUIDADO';
 
-                        return (
-                            <div
-                                key={ch.id}
-                                className={`rounded-xl border p-4 sm:p-5 transition-all shadow-2xs flex flex-col justify-between space-y-4 ${
-                                    isLiquidado
-                                        ? 'bg-slate-50/80 border-slate-200'
-                                        : 'bg-white border-amber-300 ring-1 ring-amber-500/10'
-                                }`}
-                            >
-                                {/* Header de la Tarjeta del Chofer */}
-                                <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <div
-                                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                                                isLiquidado
-                                                    ? 'bg-emerald-100 text-emerald-800'
-                                                    : 'bg-amber-100 text-amber-800'
-                                            }`}
-                                        >
-                                            <Truck className="w-5 h-5" />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <h3 className="text-sm font-black text-slate-900 truncate">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                        <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
+                            <tr>
+                                <th className="px-4 py-2.5">Unidad / Conductor</th>
+                                <th className="px-4 py-2.5">Ruta</th>
+                                <th className="px-4 py-2.5 text-right">Efectivo recaudado</th>
+                                <th className="px-4 py-2.5 text-center">Envases 20L (Retornados / Entregados)</th>
+                                <th className="px-4 py-2.5 text-center">Estado</th>
+                                <th className="px-4 py-2.5 text-right">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 text-xs">
+                            {choferes.map((ch) => {
+                                const isLiquidado = ch.estado === 'LIQUIDADO';
+
+                                return (
+                                    <tr key={ch.id} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className="px-4 py-3">
+                                            <span className="font-semibold text-slate-900 block text-sm">
                                                 {ch.nombre}
-                                            </h3>
-                                            <p className="text-xs font-semibold text-slate-600 truncate">
+                                            </span>
+                                            <span className="text-slate-500 text-xs">
                                                 {ch.unidad}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <span
-                                        className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
-                                            isLiquidado
-                                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-                                                : 'bg-amber-50 text-amber-900 border border-amber-300'
-                                        }`}
-                                    >
-                                        {isLiquidado ? 'Liquidado en Caja' : 'En Ruta · Cobrando'}
-                                    </span>
-                                </div>
-
-                                {/* Información de Ruta con Contención de Desbordamiento */}
-                                <div className="text-xs flex items-center gap-1.5 text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200/60 min-w-0">
-                                    <MapPin className="w-4 h-4 text-slate-500 shrink-0" />
-                                    <span className="truncate font-medium">{ch.ruta}</span>
-                                </div>
-
-                                {/* Matriz Dual: Efectivo a Entregar vs Balance de Envases */}
-                                <div className="grid grid-cols-2 gap-3 text-xs">
-                                    {/* Columna Dinero */}
-                                    <div className="bg-slate-50/90 rounded-lg p-3 border border-slate-200/70 space-y-1">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
-                                            Efectivo Recaudado
-                                        </span>
-                                        <span className="font-mono tabular-nums text-lg sm:text-xl font-black text-slate-900 block truncate">
-                                            S/ {(Number(ch.efectivoRecaudado) || 0).toFixed(2)}
-                                        </span>
-                                        <span className="text-[11px] text-slate-600 font-medium block truncate">
-                                            {ch.pedidosEntregados} entregas en efectivo
-                                        </span>
-                                    </div>
-
-                                    {/* Columna Envases Retornables 20L */}
-                                    <div className="bg-slate-50/90 rounded-lg p-3 border border-slate-200/70 space-y-1">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
-                                            Balance Envases 20L
-                                        </span>
-                                        <div className="flex items-baseline gap-1">
-                                            <span className="font-mono tabular-nums text-lg sm:text-xl font-black text-slate-900">
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-600 max-w-[200px] truncate text-xs">
+                                            {ch.ruta}
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-sans font-semibold text-slate-900 tabular-nums text-sm">
+                                            {formatearSoles(ch.efectivoRecaudado)}
+                                        </td>
+                                        <td className="px-4 py-3 text-center tabular-nums text-xs">
+                                            <span className="font-sans font-semibold text-slate-900">
                                                 {ch.envasesRecogidos}
                                             </span>
-                                            <span className="font-mono tabular-nums text-xs text-slate-600 font-bold">
-                                                / {ch.envasesEntregados}
-                                            </span>
-                                        </div>
-                                        {ch.envasesPendientes > 0 ? (
-                                            <span className="text-[10px] font-bold text-amber-900 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/70 inline-block truncate max-w-full">
-                                                {ch.envasesPendientes} prestados a clientes
-                                            </span>
-                                        ) : (
-                                            <span className="text-[10px] font-bold text-emerald-800 inline-block">
-                                                ✓ Canje 100% cuadrado
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Botón de Acción para el Cajero (Touch Target >= 44px) */}
-                                <div className="pt-1">
-                                    {isLiquidado ? (
-                                        <div className="min-h-[44px] p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-900 font-bold">
-                                            <div className="flex items-center gap-2">
-                                                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                                                <span>Dinero ingresado a gaveta de planta</span>
-                                            </div>
-                                            <span className="font-mono tabular-nums text-emerald-950">
-                                                S/ {(Number(ch.efectivoRecaudado) || 0).toFixed(2)}
-                                            </span>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => onLiquidarChofer(ch.id)}
-                                            className="min-h-[48px] w-full py-3 px-4 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                                        >
-                                            <DollarSign className="w-4 h-4 text-emerald-400 stroke-[3] shrink-0" />
-                                            <span className="truncate">
-                                                Recibir Efectivo y Liquidar Chofer (S/{' '}
-                                                <span className="font-mono tabular-nums">
-                                                    {(Number(ch.efectivoRecaudado) || 0).toFixed(2)}
+                                            <span className="text-slate-400"> / {ch.envasesEntregados}</span>
+                                            {ch.envasesPendientes > 0 ? (
+                                                <span className="text-xs text-amber-700 block font-semibold">
+                                                    {ch.envasesPendientes} prestados
                                                 </span>
-                                                )
-                                            </span>
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
+                                            ) : (
+                                                <span className="text-xs text-emerald-700 block font-semibold">
+                                                    Cuadrado
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3 text-center">
+                                            <StatusBadge variant={isLiquidado ? 'success' : 'warning'}>
+                                                {isLiquidado ? 'Liquidado' : 'En ruta'}
+                                            </StatusBadge>
+                                        </td>
+                                        <td className="px-4 py-3 text-right">
+                                            {isLiquidado ? (
+                                                <span className="text-emerald-700 font-medium text-xs inline-flex items-center gap-1">
+                                                    <Check className="w-3.5 h-3.5" />
+                                                    Ingresado
+                                                </span>
+                                            ) : (
+                                                <Button
+                                                    variant="primary"
+                                                    onClick={() => onLiquidarChofer(ch.id)}
+                                                    className="text-xs"
+                                                >
+                                                    Liquidar {formatearSoles(ch.efectivoRecaudado)}
+                                                </Button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 </div>
-            )}
+            </div>
         </div>
     );
 }

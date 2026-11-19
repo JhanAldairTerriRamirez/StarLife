@@ -242,15 +242,15 @@ export function esPedidoResuelto(pedido) {
 // GASTOS DE LA EMPRESA
 // =============================================
 
-/** Categorías fijas de gastos de la planta */
+/** Categorías fijas de gastos de la planta (Mapeo estricto a Lucide React, cero emojis) */
 export const CATEGORIAS_GASTOS = [
-    { id: 'gasolina', nombre: 'Gasolina de camioneta', icono: '⛽' },
-    { id: 'luz', nombre: 'Luz eléctrica', icono: '💡' },
-    { id: 'sueldos', nombre: 'Sueldos del personal', icono: '👷' },
-    { id: 'insumos', nombre: 'Insumos (filtros, tapas, etiquetas)', icono: '🧪' },
-    { id: 'bidones_nuevos', nombre: 'Compra de bidones nuevos', icono: '🪣' },
-    { id: 'mantenimiento', nombre: 'Mantenimiento de equipos', icono: '🔧' },
-    { id: 'otro', nombre: 'Otro gasto', icono: '📋' }
+    { id: 'gasolina', nombre: 'Gasolina de camioneta', icono: 'Fuel' },
+    { id: 'luz', nombre: 'Luz eléctrica', icono: 'Lightbulb' },
+    { id: 'sueldos', nombre: 'Sueldos del personal', icono: 'Users' },
+    { id: 'insumos', nombre: 'Insumos (filtros, tapas, etiquetas)', icono: 'FlaskConical' },
+    { id: 'bidones_nuevos', nombre: 'Compra de bidones nuevos', icono: 'Package' },
+    { id: 'mantenimiento', nombre: 'Mantenimiento de equipos', icono: 'Wrench' },
+    { id: 'otro', nombre: 'Otro gasto', icono: 'FileText' }
 ];
 
 const GASTOS_INICIALES = [

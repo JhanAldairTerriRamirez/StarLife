@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { toast } from 'sonner';
 import {
     obtenerPedidos,
     validarPagoPedido,
@@ -208,6 +209,7 @@ export function useCajaPlanta() {
             titulo: '¡Turno de Caja Abierto!',
             mensaje: `Caja aperturada con S/ ${(Number(montoApertura) || 0).toFixed(2)} de fondo base.`
         });
+        toast.success(`Turno abierto con S/ ${(Number(montoApertura) || 0).toFixed(2)} de fondo base.`);
     }, []);
 
     const validarPago = useCallback((id, codigoOperacion) => {
@@ -223,6 +225,7 @@ export function useCajaPlanta() {
             titulo: 'Comprobante Validado',
             mensaje: `Pedido ${ped.codigo} de ${ped.negocio || 'Cliente'} validado con OP #${opFinal}.`
         });
+        toast.success(`Pedido ${ped.codigo} validado (OP #${opFinal})`);
 
         // Pasar al siguiente pendiente automáticamente
         const restantes = yapePendientes.filter((p) => (p.id !== id && p.codigo !== id));
@@ -245,6 +248,7 @@ export function useCajaPlanta() {
             titulo: 'Pedido Rechazado',
             mensaje: `El pedido ${ped.codigo} ha sido cancelado (${motivo}).`
         });
+        toast.error(`Pedido ${ped.codigo} rechazado: ${motivo}`);
 
         const restantes = yapePendientes.filter((p) => (p.id !== id && p.codigo !== id));
         if (restantes.length > 0) {
@@ -264,6 +268,7 @@ export function useCajaPlanta() {
             titulo: 'Chofer Liquidado Conforme',
             mensaje: `Se ingresaron S/ ${(ch?.efectivoRecaudado || 0).toFixed(2)} en efectivo a la gaveta de planta.`
         });
+        toast.success(`Liquidación registrada: S/ ${(ch?.efectivoRecaudado || 0).toFixed(2)}`);
     }, [choferes]);
 
     const registrarNuevoGasto = useCallback((datosGasto) => {
@@ -275,6 +280,7 @@ export function useCajaPlanta() {
             titulo: 'Egreso Registrado',
             mensaje: `Se retiraron S/ ${(Number(datosGasto.monto) || 0).toFixed(2)} de caja chica: ${datosGasto.descripcion}.`
         });
+        toast.info(`Egreso registrado: S/ ${(Number(datosGasto.monto) || 0).toFixed(2)} (${datosGasto.descripcion})`);
     }, []);
 
     const cerrarTurnoConArqueo = useCallback((datosArqueo) => {
@@ -312,6 +318,13 @@ export function useCajaPlanta() {
             titulo: 'Turno de Caja Cerrado',
             mensaje: `Arqueo finalizado. Diferencia: S/ ${datosArqueo.diferencia.toFixed(2)}.`
         });
+        if (Math.abs(datosArqueo.diferencia) < 0.01) {
+            toast.success('Turno de caja cerrado. Caja cuadrada perfectamente.');
+        } else if (datosArqueo.diferencia < 0) {
+            toast.error(`Turno cerrado con faltante de S/ ${Math.abs(datosArqueo.diferencia).toFixed(2)}`);
+        } else {
+            toast.warning(`Turno cerrado con sobrante de S/ ${datosArqueo.diferencia.toFixed(2)}`);
+        }
     }, [turno, efectivoEnGaveta, digitalVerificadoTotal, totalGastosTurno]);
 
     return {

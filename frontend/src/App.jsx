@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import LandingPage from './modules/landing/LandingPage';
 import AuthPage from './modules/auth/AuthPage';
@@ -7,11 +8,19 @@ import PanelClientePage from './modules/cliente/PanelClientePage';
 import FormularioPedidoPage from './modules/cliente/FormularioPedidoPage';
 import HistorialPedidosPage from './modules/cliente/HistorialPedidosPage';
 import LayoutPlanta from './modules/planta/LayoutPlanta';
-import InventarioPlantaPage from './modules/planta/InventarioPlantaPage';
-import CajaPlantaPage from './modules/planta/CajaPlantaPage';
-import EstadisticasPlantaPage from './modules/planta/EstadisticasPlantaPage';
 import LayoutRepartidor from './modules/repartidor/LayoutRepartidor';
 import RepartidorRutaPage from './modules/repartidor/RepartidorRutaPage';
+import SkeletonSeccionPlanta from './modules/planta/components/SkeletonSeccionPlanta';
+
+// Carga directa para el flujo crítico de Caja
+import CajaPage from './modules/planta/caja/CajaPlantaView';
+
+// Carga perezosa (Code-Splitting) para las demás secciones de Planta
+const DespachoPage = lazy(() => import('./modules/planta/despacho/DespachoPage'));
+const InventarioPage = lazy(() => import('./modules/planta/inventario/InventarioPage'));
+const ClientesPage = lazy(() => import('./modules/planta/clientes/ClientesPage'));
+const ReportesPage = lazy(() => import('./modules/planta/reportes/ReportesPage'));
+const ConfiguracionPage = lazy(() => import('./modules/planta/configuracion/ConfiguracionPage'));
 
 export default function App() {
     return (
@@ -30,12 +39,65 @@ export default function App() {
                         <Route path="historial" element={<HistorialPedidosPage />} />
                     </Route>
 
-                    {/* Módulo Planta / Operaciones */}
+                    {/* Módulo Planta / Operaciones (6 Secciones Canónicas) */}
                     <Route path="/planta" element={<LayoutPlanta />}>
-                        <Route index element={<CajaPlantaPage />} />
-                        <Route path="caja" element={<CajaPlantaPage />} />
-                        <Route path="inventario" element={<InventarioPlantaPage />} />
-                        <Route path="estadisticas" element={<EstadisticasPlantaPage />} />
+                        {/* Redirección Canónica */}
+                        <Route index element={<Navigate to="/planta/caja" replace />} />
+
+                        {/* 1. Caja y Finanzas */}
+                        <Route path="caja" element={<CajaPage />} />
+
+                        {/* 2. Despacho y Logística */}
+                        <Route
+                            path="despacho"
+                            element={
+                                <Suspense fallback={<SkeletonSeccionPlanta seccion="despacho" />}>
+                                    <DespachoPage />
+                                </Suspense>
+                            }
+                        />
+
+                        {/* 3. Control de Inventario */}
+                        <Route
+                            path="inventario"
+                            element={
+                                <Suspense fallback={<SkeletonSeccionPlanta seccion="inventario" />}>
+                                    <InventarioPage />
+                                </Suspense>
+                            }
+                        />
+
+                        {/* 4. Clientes B2B */}
+                        <Route
+                            path="clientes"
+                            element={
+                                <Suspense fallback={<SkeletonSeccionPlanta seccion="clientes" />}>
+                                    <ClientesPage />
+                                </Suspense>
+                            }
+                        />
+
+                        {/* 5. Reportes y Métricas */}
+                        <Route
+                            path="reportes"
+                            element={
+                                <Suspense fallback={<SkeletonSeccionPlanta seccion="reportes" />}>
+                                    <ReportesPage />
+                                </Suspense>
+                            }
+                        />
+                        {/* Alias retrocompatible */}
+                        <Route path="estadisticas" element={<Navigate to="/planta/reportes" replace />} />
+
+                        {/* 6. Configuración */}
+                        <Route
+                            path="configuracion"
+                            element={
+                                <Suspense fallback={<SkeletonSeccionPlanta seccion="configuracion" />}>
+                                    <ConfiguracionPage />
+                                </Suspense>
+                            }
+                        />
                     </Route>
 
                     {/* Módulo Repartidor / Hoja de Ruta Móvil */}
