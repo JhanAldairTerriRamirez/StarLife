@@ -132,7 +132,7 @@ export default function LayoutCliente() {
     ];
 
     return (
-        <div className="min-h-screen w-full flex flex-col bg-white dark:bg-[#0B132B] text-slate-800 dark:text-slate-100 font-sans antialiased transition-colors duration-150">
+        <div className="min-h-screen w-full flex flex-col bg-slate-50 dark:bg-[#0B132B] text-slate-800 dark:text-slate-100 font-sans antialiased transition-colors duration-150">
             {/* ============================================================== */}
             {/* ENCABEZADO GLOBAL CONTINUO CON NAVEGACIÓN HORIZONTAL            */}
             {/* ============================================================== */}
@@ -178,11 +178,10 @@ export default function LayoutCliente() {
                                 <Link
                                     key={enlace.to}
                                     to={enlace.to}
-                                    className={`relative h-full flex items-center px-4 text-sm transition-colors ${
-                                        isActive
+                                    className={`relative h-full flex items-center px-4 text-sm transition-colors ${isActive
                                             ? 'text-[var(--azul-marca)] font-bold'
                                             : 'text-[var(--texto-secundario)] hover:text-[var(--texto)] font-medium'
-                                    }`}
+                                        }`}
                                 >
                                     <span>{enlace.label}</span>
                                     {/* Indicador inferior sutil para el enlace activo */}
@@ -335,11 +334,10 @@ export default function LayoutCliente() {
                                         key={enlace.to}
                                         to={enlace.to}
                                         onClick={() => setMenuMovilAbierto(false)}
-                                        className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                            isActive
+                                        className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${isActive
                                                 ? 'bg-sky-50 dark:bg-sky-950/50 text-[#087FB9] dark:text-sky-300 font-semibold'
                                                 : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                                        }`}
+                                            }`}
                                     >
                                         <enlace.icon className="w-4 h-4" />
                                         <span>{enlace.label}</span>

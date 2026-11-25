@@ -19,6 +19,12 @@
       "sourceType": "github",
       "skillPath": "skills/animation-vocabulary/SKILL.md"
     },
+    "anti-ui-slop": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "skillPath": "skills/anti-ui-slop/SKILL.md",
+      "computedHash": "b077eb8beaea0d913edef177c5e8d1dbdc10ad113b5703a35b0413fdd6fadac5"
+    },
     "apple-design": {
       "source": "emilkowalski/skills",
       "sourceUrl": "https://github.com/emilkowalski/skills.git",
@@ -157,6 +163,12 @@
       "sourceType": "github",
       "skillPath": "skills/pick-ui-library/SKILL.md"
     },
+    "product-photography": {
+      "source": "101-skills/superpowers",
+      "sourceType": "github",
+      "skillPath": "guides/photo/product-photography/SKILL.md",
+      "computedHash": "b00a2f054b0c66169dbe4fa20d7aba04014039cfa156f7869d0c0fcca1594622"
+    },
     "prototype": {
       "source": "emilkowalski/skills",
       "sourceUrl": "https://github.com/emilkowalski/skills.git",
@@ -198,6 +210,12 @@
       "sourceUrl": "https://github.com/vercel-labs/agent-skills.git",
       "sourceType": "github",
       "skillPath": "skills/react-best-practices/SKILL.md"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "a6a44d5498f7e8f68289902f3dedfc6f38ae0cee1e96527c80724cf27f727c2a"
     },
     "write-swift": {
       "source": "emilkowalski/skills",

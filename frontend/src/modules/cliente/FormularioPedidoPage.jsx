@@ -3,7 +3,14 @@ import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
     Check,
     ChevronDown,
-    ChevronUp
+    ChevronUp,
+    Clock,
+    MapPin,
+    ArrowLeft,
+    RefreshCw,
+    Droplets,
+    Truck,
+    Banknote
 } from 'lucide-react';
 import {
     crearPedidoApi,
@@ -18,8 +25,14 @@ const PRECIO_ENVASE_NUEVO = 25.00;
 const HORA_LIMITE_HOY = 14;
 
 function formatearFechaCorta(fecha) {
-    const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+    return `${dias[fecha.getDay()]}, ${fecha.getDate()} de ${meses[fecha.getMonth()]}`;
+}
+
+function formatearFechaResumen(fecha) {
+    const dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
     return `${dias[fecha.getDay()]}, ${fecha.getDate()} ${meses[fecha.getMonth()]}`;
 }
 
@@ -59,7 +72,7 @@ export default function FormularioPedidoPage() {
     const [cantidadInput, setCantidadInput] = useState(String(cantidadInicial));
     const [errorCantidadMinima, setErrorCantidadMinima] = useState(false);
 
-    // Tipo de envase: 'vacios' (Sí, entregaré mis vacíos) | 'nuevos' (No, necesito envases nuevos)
+    // Tipo de envase: 'vacios' (Entrego mis vacíos) | 'nuevos' (Comprar envases nuevos)
     const [tipoEnvases, setTipoEnvases] = useState('vacios');
     const [envasesNuevos, setEnvasesNuevos] = useState(0);
     const [envasesNuevosInput, setEnvasesNuevosInput] = useState('0');
@@ -133,7 +146,6 @@ export default function FormularioPedidoPage() {
     }, [tipoEnvases, cantidadBidones, envasesNuevos]);
 
     const handleCambiarCantidad = (nuevoValor) => {
-        // Sanitizar eliminando cualquier caracter no numérico (evita negativos, signos, decimales y exponentes)
         const clean = String(nuevoValor).replace(/\D/g, '');
         setCantidadInput(clean);
 
@@ -304,7 +316,7 @@ export default function FormularioPedidoPage() {
     // 5. PASO 3: PAGO
     // ==========================================
     const [metodoPago, setMetodoPago] = useState('efectivo'); // 'efectivo' | 'yape'
-    const [opcionEfectivo, setOpcionEfectivo] = useState('exacto'); // 'exacto' | '200' | 'otro'
+    const [opcionEfectivo, setOpcionEfectivo] = useState('exacto'); // 'exacto' | '50' | '100' | '200' | 'otro'
     const [montoOtroEfectivo, setMontoOtroEfectivo] = useState('');
 
     // ==========================================
@@ -314,6 +326,7 @@ export default function FormularioPedidoPage() {
     const subtotalAgua = (cantidadBidones >= 5 ? cantidadBidones : 0) * PRECIO_RECARGA;
     const subtotalEnvases = k * PRECIO_ENVASE_NUEVO;
     const totalPagar = subtotalAgua + subtotalEnvases;
+    const totalLitros = (cantidadBidones >= 5 ? cantidadBidones : 0) * 20;
 
     // Actualizar valor de "Otro" en efectivo por defecto al total si está vacío
     useEffect(() => {
@@ -324,8 +337,23 @@ export default function FormularioPedidoPage() {
 
     // Billetes dinámicos > totalPagar
     const billetesDisponibles = useMemo(() => {
-        return [50, 100, 200].filter((b) => b > totalPagar);
+        return [50, 100, 200].filter((b) => b >= totalPagar);
     }, [totalPagar]);
+
+    // Cálculo dinámico de vuelto en efectivo
+    const vueltoCalculado = useMemo(() => {
+        if (metodoPago !== 'efectivo' || opcionEfectivo === 'exacto') return 0;
+        let billete = 0;
+        if (opcionEfectivo === 'otro') {
+            billete = parseFloat(montoOtroEfectivo) || 0;
+        } else {
+            billete = parseFloat(opcionEfectivo) || 0;
+        }
+        if (billete > totalPagar) {
+            return billete - totalPagar;
+        }
+        return 0;
+    }, [metodoPago, opcionEfectivo, montoOtroEfectivo, totalPagar]);
 
     // ==========================================
     // 7. CONFIRMACIÓN Y ESTADO DE ENVÍO
@@ -345,7 +373,7 @@ export default function FormularioPedidoPage() {
 
     const textoEntregaFecha = useMemo(() => {
         const fechaObj = diaEntrega === 'hoy' ? fechaHoy : fechaManana;
-        return formatearFechaCorta(fechaObj);
+        return formatearFechaResumen(fechaObj);
     }, [diaEntrega, fechaHoy, fechaManana]);
 
     const textoEntregaResumen = useMemo(() => {
@@ -381,7 +409,8 @@ export default function FormularioPedidoPage() {
         if (metodoPago === 'yape') return true;
         if (opcionEfectivo === 'otro') {
             const num = parseFloat(montoOtroEfectivo);
-            return !isNaN(num) && Number.isFinite(num) && num >= totalPagar && num <= 5000;
+            const maxPermitido = Math.max(15000, totalPagar + 2000);
+            return !isNaN(num) && Number.isFinite(num) && num >= totalPagar && num <= maxPermitido;
         }
         return true;
     }, [metodoPago, opcionEfectivo, montoOtroEfectivo, totalPagar]);
@@ -399,7 +428,7 @@ export default function FormularioPedidoPage() {
     const handleContinuarPaso2 = () => {
         if (!esValidoPaso2) {
             if (quienRecibe === 'otra_persona') {
-                setErrorReceptor('Ingresa el nombre y un teléfono válido de 9 dígitos.');
+                setErrorReceptor('Ingresa el nombre y un celular válido de 9 dígitos.');
             }
             return;
         }
@@ -473,8 +502,8 @@ export default function FormularioPedidoPage() {
             : telefonoOtro.trim();
 
         const fechaEntregaTexto = diaEntrega === 'hoy'
-            ? formatearFechaCorta(fechaHoy)
-            : formatearFechaCorta(fechaManana);
+            ? formatearFechaResumen(fechaHoy)
+            : formatearFechaResumen(fechaManana);
         const turnoTexto = `${fechaEntregaTexto}, ${textoRangoHorario}`;
 
         const tokenGuardado = token || localStorage.getItem('starlife_token') || sessionStorage.getItem('starlife_token');
@@ -496,7 +525,7 @@ export default function FormularioPedidoPage() {
                 idDireccion: idDireccionSeleccionada || undefined,
                 direccionTexto: direccion.trim(),
                 referencia: referencia.trim(),
-                observaciones: `Receptor: ${receptorTexto}. ${quienRecibe === 'otra_persona' ? `Teléfono: ${telefonoReceptor}` : ''}`.trim()
+                observaciones: `Receptor: ${receptorTexto}. ${quienRecibe === 'otra_persona' ? `Teléfono: ${telefonoReceptor}` : ''} ${vueltoCalculado > 0 ? `(Chofer lleva vuelto de S/ ${vueltoCalculado.toFixed(2)})` : ''}`.trim()
             });
 
             if (res?.data) {
@@ -507,7 +536,8 @@ export default function FormularioPedidoPage() {
                     recibe: receptorTexto,
                     direccion: res.data.direccion || direccion.trim(),
                     referencia: res.data.referencia || referencia.trim(),
-                    metodoPagoResumen: metodoPago === 'efectivo' ? 'Efectivo al recibir' : 'Yape o transferencia'
+                    metodoPagoResumen: metodoPago === 'efectivo' ? 'Efectivo al recibir' : 'Yape o transferencia',
+                    vueltoEsperado: vueltoCalculado
                 };
 
                 window.dispatchEvent(new Event('starlife_pedidos_updated'));
@@ -539,7 +569,7 @@ export default function FormularioPedidoPage() {
     };
 
     // ==========================================
-    // 8. PANTALLA DE CONFIRMACIÓN
+    // 8. PANTALLA DE CONFIRMACIÓN ELEVADA Y LIMPIA
     // ==========================================
     if (pedidoConfirmado) {
         const codigoLimpio = String(pedidoConfirmado.codigo || pedidoConfirmado.codigo_pedido || '').replace(/^#/, '');
@@ -551,171 +581,111 @@ export default function FormularioPedidoPage() {
         const subtotalEnvasesConf = cantEnvases * PRECIO_ENVASE_NUEVO;
 
         return (
-            <div className="w-full min-h-screen bg-white flex items-center justify-center p-4 sm:p-8">
-                <div
-                    style={{
-                        borderRadius: '24px',
-                        border: '1px solid var(--borde)',
-                        backgroundColor: '#FFFFFF',
-                        boxShadow: 'var(--sombra-tarjeta)'
-                    }}
-                    className="w-full max-w-[560px] mx-auto p-8 sm:p-10 flex flex-col items-center text-center space-y-6"
-                >
-                    {/* Check icon */}
-                    <div className="w-14 h-14 rounded-full flex items-center justify-center bg-emerald-50 text-[var(--verde)]">
-                        <Check className="w-7 h-7 stroke-[2.5]" />
+            <div className="w-full min-h-[85vh] bg-slate-50/50 flex items-center justify-center p-4 sm:p-6">
+                <div className="w-full max-w-lg mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col items-center text-center space-y-6">
+                    {/* Imagen real del producto */}
+                    <div className="w-24 h-32 flex items-center justify-center">
+                        <img
+                            src="/bidon-starlife-20l.webp"
+                            alt="Bidón StarLife 20L"
+                            className="w-full h-full object-contain"
+                        />
                     </div>
 
-                    {/* H1 "Pedido registrado" (28 px, 700) y subtítulo "Pedido #{código}" */}
                     <div className="space-y-1">
-                        <h1 className="text-[28px] font-bold text-[var(--texto)] tracking-tight">
+                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
                             Pedido registrado
                         </h1>
-                        <p className="text-[16px] font-normal text-[var(--texto-secundario)] tabular-nums">
+                        <p className="text-sm text-slate-500 font-mono">
                             Pedido #{codigoLimpio}
                         </p>
                     </div>
 
-                    {/* Resumen del pedido agrupado */}
-                    <div className="w-full text-left space-y-4 pt-2">
-                        {/* Sección Pedido */}
-                        <div className="space-y-2">
-                            <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
-                                Pedido
-                            </span>
-                            <div className="space-y-1.5 text-[16px]">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[var(--texto)] font-normal">
-                                        {pedidoConfirmado.cantidad} {pedidoConfirmado.cantidad === 1 ? 'bidón' : 'bidones'}
-                                    </span>
-                                    <span className="text-[var(--texto)] font-normal tabular-nums">
-                                        S/ {subtotalAguaConf.toFixed(2)}
-                                    </span>
+                    {/* Resumen limpio */}
+                    <div className="w-full text-left space-y-3 pt-2 text-sm">
+                        <div className="space-y-1.5 pb-3 border-b border-slate-100">
+                            <div className="flex justify-between">
+                                <span className="text-slate-700">{cantBidones} {cantBidones === 1 ? 'bidón de 20L' : 'bidones de 20L'}</span>
+                                <span className="font-semibold text-slate-900 tabular-nums">S/ {subtotalAguaConf.toFixed(2)}</span>
+                            </div>
+                            {cantEnvases > 0 && (
+                                <div className="flex justify-between">
+                                    <span className="text-slate-700">{cantEnvases} {cantEnvases === 1 ? 'envase nuevo' : 'envases nuevos'}</span>
+                                    <span className="font-semibold text-slate-900 tabular-nums">S/ {subtotalEnvasesConf.toFixed(2)}</span>
                                 </div>
-
-                                {(pedidoConfirmado.envasesComprados || 0) > 0 && (
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[var(--texto)] font-normal">
-                                            {pedidoConfirmado.envasesComprados} {pedidoConfirmado.envasesComprados === 1 ? 'envase nuevo' : 'envases nuevos'}
-                                        </span>
-                                        <span className="text-[var(--texto)] font-normal tabular-nums">
-                                            S/ {subtotalEnvasesConf.toFixed(2)}
-                                        </span>
-                                    </div>
-                                )}
-
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[var(--texto)] font-normal">
-                                        Envío a tu local
-                                    </span>
-                                    <span className="text-[var(--verde)] font-semibold">
-                                        Gratis
-                                    </span>
-                                </div>
+                            )}
+                            <div className="flex justify-between">
+                                <span className="text-slate-700">Envío a tu dirección</span>
+                                <span className="font-semibold text-emerald-600">Gratis</span>
                             </div>
                         </div>
 
-                        {/* Separador */}
-                        <div className="border-b border-[var(--linea-fila)]" />
-
-                        {/* Sección Entrega */}
-                        <div className="space-y-2">
-                            <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
-                                Entrega
-                            </span>
-                            <div className="space-y-1 text-[16px] text-[var(--texto)] font-normal leading-snug">
-                                <p>{pedidoConfirmado.turno}</p>
-                                <p className="break-words">{pedidoConfirmado.direccion}</p>
-                                <p>{pedidoConfirmado.recibe === 'Yo' ? 'Recibe: Yo' : `Recibe: ${pedidoConfirmado.recibe}`}</p>
-                            </div>
+                        <div className="space-y-1 text-xs text-slate-600 pb-3 border-b border-slate-100">
+                            <p><span className="text-slate-400">Entrega:</span> {pedidoConfirmado.turno}</p>
+                            <p className="break-words"><span className="text-slate-400">Dirección:</span> {pedidoConfirmado.direccion}</p>
+                            <p><span className="text-slate-400">Recibe:</span> {pedidoConfirmado.recibe}</p>
+                            <p><span className="text-slate-400">Pago:</span> {pedidoConfirmado.metodoPagoResumen}</p>
                         </div>
 
-                        {/* Separador */}
-                        <div className="border-b border-[var(--linea-fila)]" />
-
-                        {/* Sección Pago */}
-                        <div className="space-y-2">
-                            <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
-                                Pago
-                            </span>
-                            <p className="text-[16px] font-normal text-[var(--texto)]">
-                                {pedidoConfirmado.metodoPagoResumen || (esYape ? 'Yape o transferencia' : 'Efectivo al recibir')}
-                            </p>
-                        </div>
-
-                        {/* Bloque del total */}
-                        <div className="pt-4 border-t border-[var(--borde)] flex items-baseline justify-between">
-                            <span className="text-[16px] font-normal text-[var(--texto)]">
-                                Total a pagar
-                            </span>
+                        <div className="flex items-baseline justify-between pt-1">
+                            <span className="text-sm font-semibold text-slate-900">Total a pagar</span>
                             <div className="text-right">
-                                <span className="text-[28px] font-bold text-[var(--texto)] tabular-nums leading-none">
+                                <span className="text-2xl font-bold text-slate-900 tabular-nums">
                                     S/ {totalFormateado}
                                 </span>
-                                <p className="text-[14px] text-[var(--texto-secundario)] font-normal mt-1 mb-0">
-                                    Incluye IGV
-                                </p>
+                                <p className="text-xs text-slate-400">Incluye IGV</p>
                             </div>
                         </div>
                     </div>
 
-                    {/* Acciones según método de pago */}
+                    {/* Acciones */}
                     {esYape ? (
-                        <div className="w-full space-y-4 pt-2">
-                            <div className="p-4 rounded-[12px] bg-amber-50/90 border border-amber-200 text-center space-y-1">
-                                <p className="text-[15px] font-semibold text-amber-900">
-                                    Falta enviar tu captura
-                                </p>
-                                <p className="text-[13px] text-amber-800 leading-snug">
-                                    Transfiere por Yape o Plin al <strong>942 909 367</strong> y envía tu captura para despachar tu pedido.
-                                </p>
-                            </div>
-
-                            <div className="flex flex-col gap-3">
+                        <div className="w-full space-y-3 pt-2">
+                            <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                Transfiere por Yape o Plin al <strong>942 909 367</strong> y envía tu captura para despachar tu pedido.
+                            </p>
+                            <div className="flex flex-col gap-2">
                                 <a
                                     href={`https://wa.me/51942909367?text=${encodeURIComponent(
                                         `Hola, envío la captura de mi pedido #${codigoLimpio} por S/ ${totalFormateado}.`
                                     )}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    style={{ backgroundColor: 'var(--verde)' }}
-                                    className="w-full h-[52px] rounded-[14px] text-white text-[16px] font-semibold flex items-center justify-center transition-opacity hover:opacity-95 cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--verde)] focus-visible:outline-offset-2 outline-none"
+                                    className="w-full h-11 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer"
                                 >
                                     Enviar captura por WhatsApp
                                 </a>
                                 <button
                                     type="button"
                                     onClick={() => navigate('/cliente')}
-                                    className="w-full h-[52px] rounded-[14px] border border-[var(--borde)] bg-white text-[var(--texto)] text-[16px] font-semibold hover:bg-[var(--superficie-tenue)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                    className="w-full h-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm transition-colors cursor-pointer"
                                 >
-                                    Ir al inicio
+                                    Ir a mi panel
                                 </button>
                             </div>
                         </div>
                     ) : (
-                        <div className="w-full space-y-4 pt-2">
-                            <p className="text-[14px] text-[var(--texto-secundario)] text-center leading-relaxed">
-                                La planta confirmará tu turno por WhatsApp.
+                        <div className="w-full space-y-3 pt-2">
+                            <p className="text-xs text-slate-500">
+                                {pedidoConfirmado.vueltoEsperado > 0
+                                    ? `El chofer llevará S/ ${pedidoConfirmado.vueltoEsperado.toFixed(2)} de vuelto exacto.`
+                                    : 'La planta confirmará tu turno por WhatsApp antes de llegar.'}
                             </p>
                             <button
                                 type="button"
                                 onClick={() => navigate('/cliente')}
-                                style={{
-                                    background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))'
-                                }}
-                                className="w-full h-[52px] rounded-[14px] text-white text-[16px] font-semibold flex items-center justify-center hover:brightness-[1.05] transition-all cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                className="w-full h-11 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer"
                             >
-                                Ir al inicio
+                                Ir a mi panel
                             </button>
                         </div>
                     )}
 
-                    {/* Enlace Hacer otro pedido */}
                     <div className="pt-1 text-center">
                         <button
                             type="button"
                             onClick={handleHacerOtroPedido}
-                            className="text-[15px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                            className="text-xs font-semibold text-sky-600 hover:underline cursor-pointer"
                         >
                             Hacer otro pedido
                         </button>
@@ -726,144 +696,104 @@ export default function FormularioPedidoPage() {
     }
 
     // ==========================================
-    // 9. VISTA PRINCIPAL DEL ASISTENTE
+    // 9. VISTA PRINCIPAL DEL ASISTENTE DE PEDIDO
     // ==========================================
-    const pasos = [
-        { id: 1, label: 'Pedido' },
-        { id: 2, label: 'Entrega' },
-        { id: 3, label: 'Pago' }
-    ];
-
     return (
-        <div className="w-full min-h-screen bg-white text-[var(--texto)]">
-            <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-8 pt-8 pb-36 lg:pb-16">
-                {/* Enlace Volver al inicio */}
-                <div className="mb-2">
+        <div className="w-full text-slate-900 pb-20 font-sans">
+            <div className="w-full max-w-5xl mx-auto">
+
+                {/* Enlace volver y encabezado limpio */}
+                <div className="mb-6">
                     <Link
                         to="/cliente"
-                        className="inline-flex items-center text-[14px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 hover:underline mb-2 cursor-pointer"
                     >
-                        Volver al inicio
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        Volver a mi panel
                     </Link>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                        Solicitar pedido
+                    </h1>
+                    <p className="text-sm text-slate-500 mt-1">
+                        Agua de mesa en bidones de 20 litros con entrega directa a tu puerta
+                    </p>
                 </div>
 
-                {/* H1 "Solicitar pedido" */}
-                <h1 className="text-[28px] font-bold text-[var(--texto)] tracking-tight mb-8">
-                    Solicitar pedido
-                </h1>
+                {/* ============================================================== */}
+                {/* STEPPER DIRECTO SOBRE EL FONDO (CON ICONOS Y PROPORCIONES)    */}
+                {/* ============================================================== */}
+                <div className="w-full max-w-md mx-auto mb-10 px-2">
+                    <div className="relative flex items-center justify-between">
+                        {/* Línea base */}
+                        <div className="absolute top-[18px] left-6 right-6 h-0.5 bg-slate-200 z-0" />
+                        {/* Línea activa */}
+                        <div
+                            className="absolute top-[18px] left-6 h-0.5 bg-sky-600 transition-all duration-300 z-0"
+                            style={{ width: pasoActual === 1 ? '0%' : pasoActual === 2 ? '50%' : 'calc(100% - 3rem)' }}
+                        />
 
-                {/* ============================================================== */}
-                {/* STEPPER ORIGINAL (3 pasos, nodos redondos sobre pista continua) */}
-                {/* ============================================================== */}
-                <div className="w-full mb-10 px-3 pb-8">
-                    <div className="flex items-center w-full">
-                        {/* Paso 1: Pedido */}
-                        <div className="relative flex flex-col items-center shrink-0">
-                            {pasoActual > 1 ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setPasoActual(1)}
-                                    aria-label="Volver al paso 1: Pedido"
-                                    className="w-5 h-5 rounded-full bg-[var(--azul-marca)] flex items-center justify-center cursor-pointer hover:brightness-110 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none z-10"
-                                >
-                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                                </button>
-                            ) : pasoActual === 1 ? (
-                                <div className="w-5 h-5 rounded-full border-2 border-[var(--azul-marca)] bg-white flex items-center justify-center z-10">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                </div>
-                            ) : (
-                                <div className="w-5 h-5 rounded-full border-2 border-[#6B8499] bg-white z-10" />
-                            )}
-                            <span
+                        {/* Paso 1: Pedido (Droplets) */}
+                        <div className="relative z-10 flex flex-col items-center">
+                            <button
+                                type="button"
                                 onClick={() => pasoActual > 1 && setPasoActual(1)}
-                                className={`absolute top-7 left-0 whitespace-nowrap text-[14px] select-none ${
-                                    pasoActual > 1
-                                        ? 'font-semibold text-[var(--texto-secundario)] cursor-pointer hover:text-[var(--azul-marca)]'
+                                disabled={pasoActual === 1}
+                                aria-label="Paso 1: Pedido"
+                                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${pasoActual > 1
+                                        ? 'bg-sky-600 text-white cursor-pointer hover:bg-sky-700'
                                         : pasoActual === 1
-                                            ? 'font-semibold text-[var(--texto)]'
-                                            : 'font-normal text-[var(--texto-secundario)]'
-                                }`}
+                                            ? 'bg-sky-600 text-white ring-4 ring-sky-100 shadow-xs'
+                                            : 'bg-white border-2 border-slate-300 text-slate-400'
+                                    }`}
                             >
+                                {pasoActual > 1 ? (
+                                    <Check className="w-4 h-4 stroke-[3]" />
+                                ) : (
+                                    <Droplets className="w-4 h-4" />
+                                )}
+                            </button>
+                            <span className={`text-xs font-semibold mt-1.5 select-none ${pasoActual >= 1 ? 'text-slate-900' : 'text-slate-400'}`}>
                                 Pedido
                             </span>
                         </div>
 
-                        {/* Línea de avance entre Paso 1 y Paso 2 */}
-                        <div className="flex-1 h-[2px] bg-[var(--borde)] relative overflow-hidden">
-                            <div
-                                className={`h-full bg-[var(--azul-marca)] transition-all duration-300 ${
-                                    pasoActual >= 2 ? 'w-full' : 'w-0'
-                                }`}
-                            />
-                        </div>
-
-                        {/* Paso 2: Entrega */}
-                        <div className="relative flex flex-col items-center shrink-0">
-                            {pasoActual > 2 ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setPasoActual(2)}
-                                    aria-label="Volver al paso 2: Entrega"
-                                    className="w-5 h-5 rounded-full bg-[var(--azul-marca)] flex items-center justify-center cursor-pointer hover:brightness-110 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none z-10"
-                                >
-                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                                </button>
-                            ) : pasoActual === 2 ? (
-                                <div className="w-5 h-5 rounded-full border-2 border-[var(--azul-marca)] bg-white flex items-center justify-center z-10">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                </div>
-                            ) : (
-                                <div className="w-5 h-5 rounded-full border-2 border-[#6B8499] bg-white z-10" />
-                            )}
-                            <span
+                        {/* Paso 2: Entrega (Truck) */}
+                        <div className="relative z-10 flex flex-col items-center">
+                            <button
+                                type="button"
                                 onClick={() => pasoActual > 2 && setPasoActual(2)}
-                                className={`absolute top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[14px] select-none ${
-                                    pasoActual > 2
-                                        ? 'font-semibold text-[var(--texto-secundario)] cursor-pointer hover:text-[var(--azul-marca)]'
+                                disabled={pasoActual <= 2}
+                                aria-label="Paso 2: Entrega"
+                                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${pasoActual > 2
+                                        ? 'bg-sky-600 text-white cursor-pointer hover:bg-sky-700'
                                         : pasoActual === 2
-                                            ? 'font-semibold text-[var(--texto)]'
-                                            : 'font-normal text-[var(--texto-secundario)]'
-                                }`}
+                                            ? 'bg-sky-600 text-white ring-4 ring-sky-100 shadow-xs'
+                                            : 'bg-white border-2 border-slate-300 text-slate-400'
+                                    }`}
                             >
+                                {pasoActual > 2 ? (
+                                    <Check className="w-4 h-4 stroke-[3]" />
+                                ) : (
+                                    <Truck className="w-4 h-4" />
+                                )}
+                            </button>
+                            <span className={`text-xs font-semibold mt-1.5 select-none ${pasoActual >= 2 ? 'text-slate-900' : 'text-slate-400'}`}>
                                 Entrega
                             </span>
                         </div>
 
-                        {/* Línea de avance entre Paso 2 y Paso 3 */}
-                        <div className="flex-1 h-[2px] bg-[var(--borde)] relative overflow-hidden">
+                        {/* Paso 3: Pago (Banknote) */}
+                        <div className="relative z-10 flex flex-col items-center">
                             <div
-                                className={`h-full bg-[var(--azul-marca)] transition-all duration-300 ${
-                                    pasoActual >= 3 ? 'w-full' : 'w-0'
-                                }`}
-                            />
-                        </div>
-
-                        {/* Paso 3: Pago */}
-                        <div className="relative flex flex-col items-center shrink-0">
-                            {pasoActual > 3 ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setPasoActual(3)}
-                                    aria-label="Volver al paso 3: Pago"
-                                    className="w-5 h-5 rounded-full bg-[var(--azul-marca)] flex items-center justify-center cursor-pointer hover:brightness-110 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none z-10"
-                                >
-                                    <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                                </button>
-                            ) : pasoActual === 3 ? (
-                                <div className="w-5 h-5 rounded-full border-2 border-[var(--azul-marca)] bg-white flex items-center justify-center z-10">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                </div>
-                            ) : (
-                                <div className="w-5 h-5 rounded-full border-2 border-[#6B8499] bg-white z-10" />
-                            )}
-                            <span
-                                className={`absolute top-7 right-0 whitespace-nowrap text-[14px] select-none ${
-                                    pasoActual === 3
-                                        ? 'font-semibold text-[var(--texto)]'
-                                        : 'font-normal text-[var(--texto-secundario)]'
-                                }`}
+                                aria-label="Paso 3: Pago"
+                                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${pasoActual === 3
+                                        ? 'bg-sky-600 text-white ring-4 ring-sky-100 shadow-xs'
+                                        : 'bg-white border-2 border-slate-300 text-slate-400'
+                                    }`}
                             >
+                                <Banknote className="w-4 h-4" />
+                            </div>
+                            <span className={`text-xs font-semibold mt-1.5 select-none ${pasoActual === 3 ? 'text-slate-900' : 'text-slate-400'}`}>
                                 Pago
                             </span>
                         </div>
@@ -871,230 +801,56 @@ export default function FormularioPedidoPage() {
                 </div>
 
                 {/* ============================================================== */}
-                {/* GRID DE TARJETAS (8 columnas tarjeta / 4 columnas resumen)    */}
+                {/* GRID: CONTENIDO (8 cols) + RESUMEN (4 cols)                    */}
                 {/* ============================================================== */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                    {/* ============================================================== */}
-                    {/* TARJETA DEL PASO ACTIVO (8 columnas, padding 32 px, radio 24 px)*/}
-                    {/* ============================================================== */}
-                    <div
-                        style={{
-                            borderRadius: '24px',
-                            border: '1px solid var(--borde)',
-                            backgroundColor: '#FFFFFF',
-                            boxShadow: 'var(--sombra-tarjeta)'
-                        }}
-                        className="lg:col-span-8 p-6 sm:p-8"
-                    >
+
+                    {/* TARJETA DEL PASO ACTIVO (Redondez proporcional rounded-2xl) */}
+                    <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-8 shadow-xs">
+
                         {/* ========================================== */}
-                        {/* PASO 1 · PEDIDO                           */}
+                        {/* PASO 1: PEDIDO (CANTIDAD Y ENVASES)        */}
                         {/* ========================================== */}
                         {pasoActual === 1 && (
                             <div className="space-y-8">
-                                {/* Título de la tarjeta */}
-                                <h2 className="text-[20px] font-semibold text-[var(--texto)]">
-                                    Pedido
-                                </h2>
-
-                                {/* Bloque 1: Cantidad de bidones */}
-                                <div className="space-y-3">
-                                    <div>
-                                        <h3 className="text-[16px] font-semibold text-[var(--texto)]">
-                                            ¿Cuántos bidones necesitas?
-                                        </h3>
-                                        <p className="text-[14px] font-normal text-[var(--texto-secundario)] mt-1">
-                                            Tarifa: S/ 8.00 por recarga de 20 L
-                                        </p>
-                                    </div>
-
-                                    {/* Selector [−] N [+] y atajos 5, 10, 15, 20 */}
-                                    <div className="flex flex-col sm:flex-row sm:items-center gap-4 pt-1">
-                                        {/* Selector [−] N [+] con "bidones" */}
-                                        <div className="flex items-center gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={handleDecrementarCantidad}
-                                                disabled={cantidadBidones <= 5}
-                                                aria-label="Disminuir cantidad"
-                                                className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
-                                            >
-                                                −
-                                            </button>
-
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                pattern="[0-9]*"
-                                                value={cantidadInput}
-                                                onKeyDown={(e) => {
-                                                    if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
-                                                        e.preventDefault();
-                                                    }
-                                                }}
-                                                onChange={(e) => handleCambiarCantidad(e.target.value)}
-                                                onBlur={handleBlurCantidad}
-                                                aria-label="Cantidad de bidones"
-                                                className="w-[96px] h-[52px] text-center text-[28px] font-semibold text-[var(--texto)] tabular-nums bg-transparent border border-[var(--borde)] focus:border-[var(--azul-marca)] rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
-                                            />
-
-                                            <button
-                                                type="button"
-                                                onClick={handleIncrementarCantidad}
-                                                disabled={cantidadBidones >= 200}
-                                                aria-label="Aumentar cantidad"
-                                                className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
-                                            >
-                                                +
-                                            </button>
-
-                                            <span className="text-[16px] font-normal text-[var(--texto-secundario)] ml-1">
-                                                bidones
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Mínimo 5 bidones */}
-                                    <div>
-                                        {errorCantidadMinima || cantidadBidones < 5 ? (
-                                            <p className="text-[14px] text-rose-600 font-normal">
-                                                El pedido mínimo es de 5 bidones
-                                            </p>
-                                        ) : (
-                                            <p className="text-[14px] text-[var(--texto-secundario)] font-normal">
-                                                Mínimo 5 bidones
-                                            </p>
-                                        )}
-                                    </div>
-
-                                    {/* Atajos 5, 10, 15, 20 */}
-                                    <div className="flex items-center gap-2 pt-1">
-                                        {[5, 10, 15, 20].map((num) => {
-                                            const seleccionado = cantidadBidones === num;
-                                            return (
-                                                <button
-                                                    key={num}
-                                                    type="button"
-                                                    onClick={() => handleAtajoCantidad(num)}
-                                                    className={`min-w-[44px] h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                        seleccionado
-                                                            ? 'bg-[var(--azul-marca)] text-white shadow-xs'
-                                                            : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
-                                                    }`}
-                                                >
-                                                    {num}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-900">
+                                        ¿Cuántos bidones necesitas?
+                                    </h2>
+                                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                                        Tarifa: S/ 8.00 por recarga de 20 litros • Pedido mínimo: 5 bidones
+                                    </p>
                                 </div>
 
-                                {/* Separador */}
-                                <div className="border-b border-[var(--linea-fila)]" />
-
-                                {/* Bloque 2: Envases vacíos / nuevos */}
-                                <div className="space-y-4">
-                                    <h3 className="text-[16px] font-semibold text-[var(--texto)]">
-                                        ¿Tienes bidones vacíos para entregar?
-                                    </h3>
-
-                                    <div className="space-y-3">
-                                        {/* Opción 1: Sí, entregaré mis vacíos */}
-                                        <div
-                                            onClick={() => handleSeleccionarTipoEnvases('vacios')}
-                                            role="radio"
-                                            aria-checked={tipoEnvases === 'vacios'}
-                                            tabIndex={0}
-                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && handleSeleccionarTipoEnvases('vacios')}
-                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                tipoEnvases === 'vacios'
-                                                    ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
-                                                    : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
-                                            }`}
-                                        >
-                                            <div className="flex items-center gap-4">
-                                                <div
-                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                                        tipoEnvases === 'vacios'
-                                                            ? 'border-[var(--azul-marca)] bg-white'
-                                                            : 'border-[#6B8499] bg-white'
-                                                    }`}
-                                                >
-                                                    {tipoEnvases === 'vacios' && (
-                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                                    )}
-                                                </div>
-
-                                                <div className="flex flex-col text-left">
-                                                    <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                        Sí, entregaré mis vacíos
-                                                    </span>
-                                                    <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
-                                                        Canje 1x1 al recibir. Aceptamos bidones de cualquier marca en buen estado y sin roturas.
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <span className="text-[16px] font-semibold text-[var(--verde)] shrink-0">
-                                                Gratis
-                                            </span>
-                                        </div>
-
-                                        {/* Opción 2: No, necesito envases nuevos */}
-                                        <div
-                                            onClick={() => handleSeleccionarTipoEnvases('nuevos')}
-                                            role="radio"
-                                            aria-checked={tipoEnvases === 'nuevos'}
-                                            tabIndex={0}
-                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && handleSeleccionarTipoEnvases('nuevos')}
-                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                tipoEnvases === 'nuevos'
-                                                    ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
-                                                    : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
-                                            }`}
-                                        >
-                                            <div className="flex items-center gap-4">
-                                                <div
-                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                                        tipoEnvases === 'nuevos'
-                                                            ? 'border-[var(--azul-marca)] bg-white'
-                                                            : 'border-[#6B8499] bg-white'
-                                                    }`}
-                                                >
-                                                    {tipoEnvases === 'nuevos' && (
-                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                                    )}
-                                                </div>
-
-                                                <div className="flex flex-col text-left">
-                                                    <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                        No, necesito envases nuevos
-                                                    </span>
-                                                    <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
-                                                        Bidones nuevos de policarbonato.
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <span className="text-[16px] font-semibold text-[var(--texto)] shrink-0">
-                                                S/ 25.00
-                                            </span>
-                                        </div>
+                                {/* Muestra directa del producto real: SIN tarjeta anidada */}
+                                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 pt-1">
+                                    {/* Fotografía de producto auténtica */}
+                                    <div className="shrink-0 flex flex-col items-center">
+                                        <img
+                                            src="/bidon-starlife-20l.webp"
+                                            alt="Bidón de Agua Purificada StarLife 20 Litros"
+                                            className="w-32 sm:w-40 h-auto object-contain select-none drop-shadow-xs"
+                                        />
+                                        <span className="text-[11px] text-slate-400 font-medium mt-1">
+                                            Bidón de 20 L
+                                        </span>
                                     </div>
 
-                                    {/* Sub-bloque si elige envases nuevos (Imagen 2) */}
-                                    {tipoEnvases === 'nuevos' && (
-                                        <div className="pt-3 space-y-2">
-                                            <label className="block text-[16px] font-semibold text-[var(--texto)]">
-                                                ¿Cuántos envases nuevos?
-                                            </label>
+                                    {/* Controles de Cantidad */}
+                                    <div className="flex-1 w-full space-y-4">
+                                        <div>
+                                            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                                Cantidad de bidones
+                                            </span>
 
-                                            <div className="flex items-center gap-3">
+                                            <div className="flex items-center gap-2">
                                                 <button
                                                     type="button"
-                                                    onClick={handleDecrementarEnvasesNuevos}
-                                                    disabled={envasesNuevos <= 0}
-                                                    aria-label="Disminuir envases nuevos"
-                                                    className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                    onClick={handleDecrementarCantidad}
+                                                    disabled={cantidadBidones <= 5}
+                                                    aria-label="Disminuir cantidad"
+                                                    style={{ touchAction: 'manipulation' }}
+                                                    className="w-11 h-11 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer select-none font-bold text-lg"
                                                 >
                                                     −
                                                 </button>
@@ -1103,36 +859,195 @@ export default function FormularioPedidoPage() {
                                                     type="text"
                                                     inputMode="numeric"
                                                     pattern="[0-9]*"
-                                                    value={envasesNuevosInput}
+                                                    value={cantidadInput}
                                                     onKeyDown={(e) => {
                                                         if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
                                                             e.preventDefault();
                                                         }
                                                     }}
+                                                    onChange={(e) => handleCambiarCantidad(e.target.value)}
+                                                    onBlur={handleBlurCantidad}
+                                                    aria-label="Cantidad de bidones"
+                                                    className="w-20 h-11 text-center text-xl font-bold text-slate-900 tabular-nums bg-white border border-slate-300 focus:border-sky-600 rounded-lg outline-none transition-colors"
+                                                />
+
+                                                <button
+                                                    type="button"
+                                                    onClick={handleIncrementarCantidad}
+                                                    disabled={cantidadBidones >= 200}
+                                                    aria-label="Aumentar cantidad"
+                                                    style={{ touchAction: 'manipulation' }}
+                                                    className="w-11 h-11 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer select-none font-bold text-lg"
+                                                >
+                                                    +
+                                                </button>
+
+                                                <span className="text-sm text-slate-600 font-medium ml-1">
+                                                    bidones
+                                                </span>
+                                            </div>
+
+                                            {errorCantidadMinima || cantidadBidones < 5 ? (
+                                                <p className="text-xs text-rose-600 font-medium mt-1.5">
+                                                    El pedido mínimo para despacho es de 5 bidones
+                                                </p>
+                                            ) : (
+                                                <p className="text-xs text-slate-500 mt-1.5">
+                                                    Equivale a {totalLitros} litros de agua de mesa
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        {/* Atajos de cantidad limpios con rounded-lg */}
+                                        <div className="pt-1">
+                                            <span className="block text-xs text-slate-500 font-medium mb-1.5">
+                                                Atajos rápidos:
+                                            </span>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                {[5, 10, 15, 20, 30].map((num) => {
+                                                    const seleccionado = cantidadBidones === num;
+                                                    return (
+                                                        <button
+                                                            key={num}
+                                                            type="button"
+                                                            onClick={() => handleAtajoCantidad(num)}
+                                                            style={{ touchAction: 'manipulation' }}
+                                                            className={`h-9 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer select-none tabular-nums active:scale-95 ${seleccionado
+                                                                    ? 'bg-sky-600 text-white shadow-xs'
+                                                                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                                }`}
+                                                        >
+                                                            {num}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="border-b border-slate-100" />
+
+                                {/* Bloque de Envases: Opciones limpias con rounded-xl */}
+                                <div className="space-y-3">
+                                    <div>
+                                        <h3 className="text-base font-bold text-slate-900">
+                                            ¿Tienes bidones vacíos para entregar al chofer?
+                                        </h3>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                            Aceptamos bidones en buen estado de cualquier marca.
+                                        </p>
+                                    </div>
+
+                                    <div role="radiogroup" aria-label="Selección de tipo de envase" className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        {/* Opción 1: Vacíos */}
+                                        <div
+                                            onClick={() => handleSeleccionarTipoEnvases('vacios')}
+                                            role="radio"
+                                            aria-checked={tipoEnvases === 'vacios'}
+                                            tabIndex={0}
+                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && handleSeleccionarTipoEnvases('vacios')}
+                                            className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between gap-3 ${tipoEnvases === 'vacios'
+                                                    ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600'
+                                                    : 'border-slate-200 bg-white hover:border-slate-300'
+                                                }`}
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${tipoEnvases === 'vacios' ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white'
+                                                    }`}>
+                                                    {tipoEnvases === 'vacios' && <Check className="w-3 h-3 stroke-[3]" />}
+                                                </div>
+                                                <div className="space-y-0.5">
+                                                    <span className="text-sm font-semibold text-slate-900 block">
+                                                        Sí, entregaré mis vacíos
+                                                    </span>
+                                                    <p className="text-xs text-slate-500 leading-normal">
+                                                        Entregas tus vacíos y solo pagas la recarga del agua.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                                                <span className="text-slate-500 font-medium">Costo por envase</span>
+                                                <span className="font-semibold text-emerald-600">Gratis</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Opción 2: Nuevos */}
+                                        <div
+                                            onClick={() => handleSeleccionarTipoEnvases('nuevos')}
+                                            role="radio"
+                                            aria-checked={tipoEnvases === 'nuevos'}
+                                            tabIndex={0}
+                                            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && handleSeleccionarTipoEnvases('nuevos')}
+                                            className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between gap-3 ${tipoEnvases === 'nuevos'
+                                                    ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600'
+                                                    : 'border-slate-200 bg-white hover:border-slate-300'
+                                                }`}
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${tipoEnvases === 'nuevos' ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white'
+                                                    }`}>
+                                                    {tipoEnvases === 'nuevos' && <Check className="w-3 h-3 stroke-[3]" />}
+                                                </div>
+                                                <div className="space-y-0.5">
+                                                    <span className="text-sm font-semibold text-slate-900 block">
+                                                        No, necesito envases nuevos
+                                                    </span>
+                                                    <p className="text-xs text-slate-500 leading-normal">
+                                                        Bidones nuevos de policarbonato para tu propiedad.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                                                <span className="text-slate-500 font-medium">Costo por envase</span>
+                                                <span className="font-semibold text-slate-900">S/ 25.00</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Selector de envases nuevos sin caja amarilla chillona */}
+                                    {tipoEnvases === 'nuevos' && (
+                                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div>
+                                                <span className="text-xs font-semibold text-slate-800 block">
+                                                    ¿Cuántos envases nuevos deseas comprar?
+                                                </span>
+                                                <p className="text-xs text-slate-500 mt-0.5">
+                                                    {envasesNuevos} envases x S/ 25.00 = <strong className="text-slate-900 font-semibold">S/ {(envasesNuevos * PRECIO_ENVASE_NUEVO).toFixed(2)}</strong>
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleDecrementarEnvasesNuevos}
+                                                    disabled={envasesNuevos <= 0}
+                                                    aria-label="Disminuir envases nuevos"
+                                                    style={{ touchAction: 'manipulation' }}
+                                                    className="w-9 h-9 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold flex items-center justify-center hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer select-none active:scale-95"
+                                                >
+                                                    −
+                                                </button>
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    pattern="[0-9]*"
+                                                    value={envasesNuevosInput}
                                                     onChange={(e) => handleCambiarEnvasesNuevos(e.target.value)}
                                                     onBlur={handleBlurEnvasesNuevos}
                                                     aria-label="Cantidad de envases nuevos"
-                                                    className="w-[96px] h-[52px] text-center text-[28px] font-semibold text-[var(--texto)] tabular-nums bg-transparent border border-[var(--borde)] focus:border-[var(--azul-marca)] rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    className="w-14 h-9 text-center font-bold text-base rounded-lg border border-slate-300 bg-white text-slate-900"
                                                 />
-
                                                 <button
                                                     type="button"
                                                     onClick={handleIncrementarEnvasesNuevos}
                                                     disabled={envasesNuevos >= 200}
                                                     aria-label="Aumentar envases nuevos"
-                                                    className="w-[52px] h-[52px] rounded-[12px] border border-[var(--borde)] text-[var(--texto)] text-[22px] flex items-center justify-center hover:bg-[var(--superficie-tenue)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                    style={{ touchAction: 'manipulation' }}
+                                                    className="w-9 h-9 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold flex items-center justify-center hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer select-none active:scale-95"
                                                 >
                                                     +
                                                 </button>
-
-                                                <span className="text-[16px] font-normal text-[var(--texto-secundario)] ml-1">
-                                                    envases
-                                                </span>
                                             </div>
-
-                                            <p className="text-[14px] text-[var(--texto-secundario)] font-normal tabular-nums pt-1">
-                                                {envasesNuevos} x S/ 25.00 = S/ {(envasesNuevos * PRECIO_ENVASE_NUEVO).toFixed(2)}
-                                            </p>
                                         </div>
                                     )}
                                 </div>
@@ -1140,74 +1055,75 @@ export default function FormularioPedidoPage() {
                         )}
 
                         {/* ========================================== */}
-                        {/* PASO 2 · ENTREGA (Imágenes 3 y 4)          */}
+                        {/* PASO 2: ENTREGA (DÍA, HORARIO, DIRECCIÓN)  */}
                         {/* ========================================== */}
                         {pasoActual === 2 && (
                             <div className="space-y-8">
                                 <div>
-                                    <h2 className="text-[20px] font-semibold text-[var(--texto)]">
-                                        ¿Dónde y cuándo lo entregamos?
+                                    <h2 className="text-lg font-bold text-slate-900">
+                                        ¿Dónde y cuándo entregamos tu pedido?
                                     </h2>
-                                    <p className="text-[14px] font-normal text-[var(--texto-secundario)] mt-1">
-                                        Elige tu preferencia. La planta confirma el turno según la ruta del día.
+                                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                                        Elige tu día y horario de preferencia.
                                     </p>
                                 </div>
 
-                                {/* Bloque 1: Dirección */}
+                                {/* Dirección */}
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="block text-[16px] font-semibold text-[var(--texto)]">
-                                            Dirección
+                                        <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                                            <MapPin className="w-3.5 h-3.5 text-slate-500" />
+                                            Dirección de entrega
                                         </span>
                                         {!editandoDireccion && (
                                             <button
                                                 type="button"
                                                 onClick={handleAbrirEditarDireccion}
-                                                className="text-[14px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                className="text-xs font-semibold text-sky-600 hover:underline cursor-pointer"
                                             >
-                                                Cambiar
+                                                Modificar
                                             </button>
                                         )}
                                     </div>
 
                                     {!editandoDireccion ? (
-                                        <div className="flex flex-col text-left">
-                                            <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                {direccion || 'Dirección de tu local'}
-                                            </span>
-                                            {referencia ? (
-                                                <span className="text-[14px] text-[var(--texto-secundario)] mt-0.5 font-normal">
-                                                    {referencia}
-                                                </span>
-                                            ) : null}
+                                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+                                            <p className="font-semibold text-slate-900">
+                                                {direccion || 'Dirección de tu local o domicilio'}
+                                            </p>
+                                            {referencia && (
+                                                <p className="text-xs text-slate-500 mt-0.5">
+                                                    Referencia: {referencia}
+                                                </p>
+                                            )}
                                         </div>
                                     ) : (
-                                        <div className="p-4 rounded-[12px] bg-[var(--superficie-tenue)] border border-[var(--borde)] space-y-3">
+                                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                                             <div>
-                                                <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
-                                                    Dirección
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Dirección completa
                                                 </label>
                                                 <input
                                                     type="text"
                                                     value={tempDireccion}
                                                     onChange={(e) => setTempDireccion(e.target.value.slice(0, 200))}
-                                                    placeholder="Dirección de entrega"
+                                                    placeholder="Ej. Av. Pacífico 450, Urb. Buenos Aires"
                                                     maxLength={200}
-                                                    className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-base text-slate-900 focus:border-sky-600 outline-none"
                                                 />
                                             </div>
 
                                             <div>
-                                                <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
-                                                    Referencia
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Referencia para el chofer
                                                 </label>
                                                 <input
                                                     type="text"
                                                     value={tempReferencia}
                                                     onChange={(e) => setTempReferencia(e.target.value.slice(0, 150))}
-                                                    placeholder="Referencia para el chofer"
+                                                    placeholder="Ej. Frente al parque, portón blanco"
                                                     maxLength={150}
-                                                    className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-base text-slate-900 focus:border-sky-600 outline-none"
                                                 />
                                             </div>
 
@@ -1215,14 +1131,14 @@ export default function FormularioPedidoPage() {
                                                 <button
                                                     type="button"
                                                     onClick={handleGuardarDireccion}
-                                                    className="h-[40px] px-4 rounded-[10px] bg-[var(--azul-marca)] text-white text-[14px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                    className="h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
                                                 >
                                                     Guardar
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setEditandoDireccion(false)}
-                                                    className="h-[40px] px-4 rounded-[10px] border border-[var(--borde)] bg-white text-[var(--texto)] text-[14px] font-medium hover:bg-[var(--superficie-tenue)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
+                                                    className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-100 cursor-pointer"
                                                 >
                                                     Cancelar
                                                 </button>
@@ -1231,107 +1147,94 @@ export default function FormularioPedidoPage() {
                                     )}
                                 </div>
 
-                                {/* Separador */}
-                                <div className="border-b border-[var(--linea-fila)]" />
+                                <div className="border-b border-slate-100" />
 
-                                {/* Bloque 2: Día */}
+                                {/* Día de entrega */}
                                 <div className="space-y-3">
-                                    <span className="block text-[16px] font-semibold text-[var(--texto)]">
-                                        Día
+                                    <span className="text-xs font-semibold text-slate-700 block">
+                                        Día de entrega
                                     </span>
 
-                                    <div className="space-y-3">
-                                        {/* Opción Hoy */}
+                                    <div role="radiogroup" aria-label="Selección de día de entrega" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {/* Hoy */}
                                         <div
                                             onClick={() => !hoyDeshabilitado && setDiaEntrega('hoy')}
                                             role="radio"
                                             aria-checked={diaEntrega === 'hoy'}
-                                            aria-disabled={hoyDeshabilitado}
                                             tabIndex={hoyDeshabilitado ? -1 : 0}
                                             onKeyDown={(e) => !hoyDeshabilitado && (e.key === ' ' || e.key === 'Enter') && setDiaEntrega('hoy')}
-                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                hoyDeshabilitado
-                                                    ? 'border border-[var(--borde)] bg-slate-50/70 opacity-70 cursor-not-allowed'
+                                            className={`p-4 rounded-xl border transition-all flex flex-col justify-between gap-2 select-none ${hoyDeshabilitado
+                                                    ? 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
                                                     : diaEntrega === 'hoy'
-                                                        ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)] cursor-pointer'
-                                                        : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50 cursor-pointer'
-                                            }`}
+                                                        ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600 cursor-pointer'
+                                                        : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
+                                                }`}
                                         >
-                                            <div className="flex items-center gap-4">
-                                                <div
-                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                                        diaEntrega === 'hoy' && !hoyDeshabilitado
-                                                            ? 'border-[var(--azul-marca)] bg-white'
-                                                            : 'border-[#6B8499] bg-white'
-                                                    }`}
-                                                >
-                                                    {diaEntrega === 'hoy' && !hoyDeshabilitado && (
-                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                                    )}
+                                            <div className="flex items-start gap-2.5">
+                                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${diaEntrega === 'hoy' && !hoyDeshabilitado
+                                                        ? 'border-sky-600 bg-sky-600 text-white'
+                                                        : 'border-slate-300 bg-white'
+                                                    }`}>
+                                                    {diaEntrega === 'hoy' && !hoyDeshabilitado && <Check className="w-3 h-3 stroke-[3]" />}
                                                 </div>
-
-                                                <div className="flex flex-col text-left">
-                                                    <span className={`text-[16px] font-semibold ${hoyDeshabilitado ? 'text-[#5B6B7A]' : 'text-[var(--texto)]'}`}>
-                                                        Hoy, {formatearFechaCorta(fechaHoy).split(', ')[1]}
+                                                <div>
+                                                    <span className="text-sm font-semibold text-slate-900 block">
+                                                        Hoy ({formatearFechaCorta(fechaHoy)})
                                                     </span>
-                                                    {hoyDeshabilitado && (
-                                                        <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5">
-                                                            Ya no hay turnos para hoy
-                                                        </span>
-                                                    )}
+                                                    <p className="text-xs text-slate-500 mt-0.5">
+                                                        {hoyDeshabilitado
+                                                            ? 'Ya no hay turnos para hoy (corte a las 2:00 pm)'
+                                                            : 'Ruta activa del día'}
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>
 
-                                        {/* Opción Mañana */}
+                                        {/* Mañana */}
                                         <div
                                             onClick={() => setDiaEntrega('manana')}
                                             role="radio"
                                             aria-checked={diaEntrega === 'manana'}
                                             tabIndex={0}
                                             onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setDiaEntrega('manana')}
-                                            className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                diaEntrega === 'manana'
-                                                    ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
-                                                    : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
-                                            }`}
+                                            className={`p-4 rounded-xl border transition-all flex flex-col justify-between gap-2 select-none cursor-pointer ${diaEntrega === 'manana'
+                                                    ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600'
+                                                    : 'border-slate-200 bg-white hover:border-slate-300'
+                                                }`}
                                         >
-                                            <div className="flex items-center gap-4">
-                                                <div
-                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                                        diaEntrega === 'manana'
-                                                            ? 'border-[var(--azul-marca)] bg-white'
-                                                            : 'border-[#6B8499] bg-white'
-                                                    }`}
-                                                >
-                                                    {diaEntrega === 'manana' && (
-                                                        <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                                    )}
+                                            <div className="flex items-start gap-2.5">
+                                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${diaEntrega === 'manana'
+                                                        ? 'border-sky-600 bg-sky-600 text-white'
+                                                        : 'border-slate-300 bg-white'
+                                                    }`}>
+                                                    {diaEntrega === 'manana' && <Check className="w-3 h-3 stroke-[3]" />}
                                                 </div>
-
-                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                    Mañana, {formatearFechaCorta(fechaManana).split(', ')[1]}
-                                                </span>
+                                                <div>
+                                                    <span className="text-sm font-semibold text-slate-900 block">
+                                                        Mañana ({formatearFechaCorta(fechaManana)})
+                                                    </span>
+                                                    <p className="text-xs text-slate-500 mt-0.5">
+                                                        Ruta programada para mañana
+                                                    </p>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Separador */}
-                                <div className="border-b border-[var(--linea-fila)]" />
+                                <div className="border-b border-slate-100" />
 
-                                {/* Bloque 3: Horario en que atiendes (Imagen 4) */}
-                                <div className="space-y-4">
-                                    <span className="block text-[16px] font-semibold text-[var(--texto)]">
-                                        Horario en que atiendes
+                                {/* Horario */}
+                                <div className="space-y-3">
+                                    <span className="text-xs font-semibold text-slate-700 block">
+                                        Horario de preferencia
                                     </span>
 
-                                    {/* Chips de horario */}
-                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
                                         {[
-                                            { id: 'todo_el_dia', label: 'Todo el día' },
-                                            { id: 'manana', label: 'Mañana' },
-                                            { id: 'tarde', label: 'Tarde' },
+                                            { id: 'todo_el_dia', label: 'Todo el día (8:00 - 18:00)' },
+                                            { id: 'manana', label: 'Mañana (8:00 - 13:00)' },
+                                            { id: 'tarde', label: 'Tarde (14:00 - 18:00)' },
                                             { id: 'otro', label: 'Otro' }
                                         ].map((chip) => {
                                             const sel = horarioPreset === chip.id;
@@ -1340,11 +1243,10 @@ export default function FormularioPedidoPage() {
                                                     key={chip.id}
                                                     type="button"
                                                     onClick={() => setHorarioPreset(chip.id)}
-                                                    className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                        sel
-                                                            ? 'bg-[var(--azul-marca)] text-white shadow-xs'
-                                                            : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
-                                                    }`}
+                                                    className={`h-9 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer select-none active:scale-95 ${sel
+                                                            ? 'bg-sky-600 text-white shadow-xs'
+                                                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                        }`}
                                                 >
                                                     {chip.label}
                                                 </button>
@@ -1352,97 +1254,78 @@ export default function FormularioPedidoPage() {
                                         })}
                                     </div>
 
-                                    {/* Selectores si eligió 'Otro' */}
+                                    {/* Selectores horario otro */}
                                     {horarioPreset === 'otro' && !esDomingoEntrega && (
-                                        <div className="flex items-center gap-4 flex-wrap pt-2">
+                                        <div className="flex items-center gap-4 pt-1 text-xs">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-[14px] font-semibold text-[var(--texto)]">
-                                                    Desde:
-                                                </span>
-                                                <div className="relative">
-                                                    <select
-                                                        value={horaDesde}
-                                                        onChange={(e) => setHoraDesde(e.target.value)}
-                                                        className="h-[44px] pl-3.5 pr-9 rounded-[12px] border border-[var(--borde)] bg-white text-[14px] text-[var(--texto)] font-semibold appearance-none focus:border-[var(--azul-marca)] outline-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
-                                                    >
-                                                        {['8:00', '9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'].map((h) => (
-                                                            <option key={h} value={h}>{h}</option>
-                                                        ))}
-                                                    </select>
-                                                    <ChevronDown className="w-4 h-4 text-[var(--texto-secundario)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                                </div>
+                                                <span className="font-semibold text-slate-700">Desde:</span>
+                                                <select
+                                                    value={horaDesde}
+                                                    onChange={(e) => setHoraDesde(e.target.value)}
+                                                    aria-label="Hora de inicio de entrega"
+                                                    className="h-9 px-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-base font-semibold"
+                                                >
+                                                    {['8:00', '9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'].map((h) => (
+                                                        <option key={h} value={h}>{h}</option>
+                                                    ))}
+                                                </select>
                                             </div>
-
                                             <div className="flex items-center gap-2">
-                                                <span className="text-[14px] font-semibold text-[var(--texto)]">
-                                                    Hasta:
-                                                </span>
-                                                <div className="relative">
-                                                    <select
-                                                        value={horaHasta}
-                                                        onChange={(e) => setHoraHasta(e.target.value)}
-                                                        className="h-[44px] pl-3.5 pr-9 rounded-[12px] border border-[var(--borde)] bg-white text-[14px] text-[var(--texto)] font-semibold appearance-none focus:border-[var(--azul-marca)] outline-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
-                                                    >
-                                                        {['9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'].map((h) => (
-                                                            <option key={h} value={h}>{h}</option>
-                                                        ))}
-                                                    </select>
-                                                    <ChevronDown className="w-4 h-4 text-[var(--texto-secundario)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                                </div>
+                                                <span className="font-semibold text-slate-700">Hasta:</span>
+                                                <select
+                                                    value={horaHasta}
+                                                    onChange={(e) => setHoraHasta(e.target.value)}
+                                                    aria-label="Hora límite de entrega"
+                                                    className="h-9 px-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-base font-semibold"
+                                                >
+                                                    {['9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'].map((h) => (
+                                                        <option key={h} value={h}>{h}</option>
+                                                    ))}
+                                                </select>
                                             </div>
                                         </div>
                                     )}
-
-                                    {/* Texto del rango horario */}
-                                    <p className="text-[14px] text-[var(--texto-secundario)] font-normal tabular-nums">
-                                        {textoRangoHorario}
-                                    </p>
                                 </div>
 
-                                {/* Separador */}
-                                <div className="border-b border-[var(--linea-fila)]" />
+                                <div className="border-b border-slate-100" />
 
-                                {/* Bloque 4: ¿Quién recibe? */}
-                                <div className="space-y-4">
-                                    <span className="block text-[16px] font-semibold text-[var(--texto)]">
-                                        ¿Quién recibe?
+                                {/* Receptor */}
+                                <div className="space-y-3">
+                                    <span className="text-xs font-semibold text-slate-700 block">
+                                        ¿Quién recibe el pedido?
                                     </span>
 
-                                    {/* Control segmentado */}
-                                    <div className="w-full sm:w-[320px] h-[48px] p-1 rounded-[12px] bg-[var(--superficie-tenue)] flex items-center">
+                                    <div className="w-64 h-9 p-0.5 rounded-lg bg-slate-100 flex items-center text-xs">
                                         <button
                                             type="button"
                                             onClick={() => {
                                                 setQuienRecibe('yo');
                                                 setErrorReceptor('');
                                             }}
-                                            className={`flex-1 h-full rounded-[8px] text-[14px] font-semibold transition-all cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                quienRecibe === 'yo'
-                                                    ? 'bg-white text-[var(--texto)] shadow-xs'
-                                                    : 'text-[var(--texto-secundario)] hover:text-[var(--texto)]'
-                                            }`}
+                                            className={`flex-1 h-full rounded-md font-semibold transition-all cursor-pointer select-none ${quienRecibe === 'yo'
+                                                    ? 'bg-white text-slate-900 shadow-xs'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                                }`}
                                         >
                                             Yo
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setQuienRecibe('otra_persona')}
-                                            className={`flex-1 h-full rounded-[8px] text-[14px] font-semibold transition-all cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                quienRecibe === 'otra_persona'
-                                                    ? 'bg-white text-[var(--texto)] shadow-xs'
-                                                    : 'text-[var(--texto-secundario)] hover:text-[var(--texto)]'
-                                            }`}
+                                            className={`flex-1 h-full rounded-md font-semibold transition-all cursor-pointer select-none ${quienRecibe === 'otra_persona'
+                                                    ? 'bg-white text-slate-900 shadow-xs'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                                }`}
                                         >
                                             Otra persona
                                         </button>
                                     </div>
 
-                                    {/* Campos si elige "Otra persona" */}
                                     {quienRecibe === 'otra_persona' && (
-                                        <div className="space-y-3 pt-1">
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div>
-                                                    <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
+                                                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                                                         Nombre
                                                     </label>
                                                     <input
@@ -1451,12 +1334,11 @@ export default function FormularioPedidoPage() {
                                                         onChange={(e) => setNombreOtro(e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '').slice(0, 80))}
                                                         placeholder="Nombre de quien recibe"
                                                         maxLength={80}
-                                                        className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                        className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-base text-slate-900 focus:border-sky-600 outline-none"
                                                     />
                                                 </div>
-
                                                 <div>
-                                                    <label className="block text-[14px] font-semibold text-[var(--texto)] mb-1">
+                                                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                                                         Teléfono
                                                     </label>
                                                     <input
@@ -1467,13 +1349,13 @@ export default function FormularioPedidoPage() {
                                                         onChange={(e) => setTelefonoOtro(e.target.value.replace(/\D/g, '').slice(0, 9))}
                                                         placeholder="942 000 000"
                                                         maxLength={9}
-                                                        className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] bg-white text-[15px] text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                        className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-base text-slate-900 focus:border-sky-600 outline-none tabular-nums"
                                                     />
                                                 </div>
                                             </div>
 
                                             {errorReceptor && (
-                                                <p className="text-[14px] text-rose-600 font-normal">
+                                                <p className="text-xs text-rose-600 font-medium">
                                                     {errorReceptor}
                                                 </p>
                                             )}
@@ -1484,182 +1366,146 @@ export default function FormularioPedidoPage() {
                         )}
 
                         {/* ========================================== */}
-                        {/* PASO 3 · PAGO (Imágenes 5 y 6)             */}
+                        {/* PASO 3: PAGO (EFECTIVO Y YAPE DIGITAL)     */}
                         {/* ========================================== */}
                         {pasoActual === 3 && (
                             <div className="space-y-8">
                                 <div>
-                                    <h2 className="text-[20px] font-semibold text-[var(--texto)]">
+                                    <h2 className="text-lg font-bold text-slate-900">
                                         ¿Cómo vas a pagar?
                                     </h2>
+                                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                                        Pagas cuando el repartidor llegue con tus bidones.
+                                    </p>
                                 </div>
 
-                                <div className="space-y-3">
-                                    {/* Opción 1: Efectivo al recibir */}
+                                <div role="radiogroup" aria-label="Selección de método de pago" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {/* Opción 1: Efectivo */}
                                     <div
                                         onClick={() => setMetodoPago('efectivo')}
                                         role="radio"
                                         aria-checked={metodoPago === 'efectivo'}
                                         tabIndex={0}
                                         onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setMetodoPago('efectivo')}
-                                        className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                            metodoPago === 'efectivo'
-                                                ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
-                                                : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
-                                        }`}
+                                        className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between gap-2 ${metodoPago === 'efectivo'
+                                                ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600'
+                                                : 'border-slate-200 bg-white hover:border-slate-300'
+                                            }`}
                                     >
-                                        <div className="flex items-center gap-4">
-                                            <div
-                                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                                    metodoPago === 'efectivo'
-                                                        ? 'border-[var(--azul-marca)] bg-white'
-                                                        : 'border-[#6B8499] bg-white'
-                                                }`}
-                                            >
-                                                {metodoPago === 'efectivo' && (
-                                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                                )}
+                                        <div className="flex items-start gap-2.5">
+                                            <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${metodoPago === 'efectivo' ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white'
+                                                }`}>
+                                                {metodoPago === 'efectivo' && <Check className="w-3 h-3 stroke-[3]" />}
                                             </div>
-
-                                            <div className="flex flex-col text-left">
-                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                            <div>
+                                                <span className="text-sm font-semibold text-slate-900 block">
                                                     Efectivo al recibir
                                                 </span>
-                                                <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
-                                                    Pagas al repartidor cuando llega.
-                                                </span>
+                                                <p className="text-xs text-slate-500 mt-0.5">
+                                                    Pagas al repartidor cuando entregue tu pedido.
+                                                </p>
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Opción 2: Yape o transferencia */}
+                                    {/* Opción 2: Yape */}
                                     <div
                                         onClick={() => setMetodoPago('yape')}
                                         role="radio"
                                         aria-checked={metodoPago === 'yape'}
                                         tabIndex={0}
                                         onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setMetodoPago('yape')}
-                                        className={`w-full min-h-[72px] py-4 px-5 rounded-[12px] flex items-center justify-between gap-4 cursor-pointer transition-colors select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                            metodoPago === 'yape'
-                                                ? 'border-2 border-[var(--azul-marca)] bg-[var(--superficie-tenue)]'
-                                                : 'border border-[var(--borde)] bg-white hover:bg-[var(--superficie-tenue)]/50'
-                                        }`}
+                                        className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between gap-2 ${metodoPago === 'yape'
+                                                ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600'
+                                                : 'border-slate-200 bg-white hover:border-slate-300'
+                                            }`}
                                     >
-                                        <div className="flex items-center gap-4">
-                                            <div
-                                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                                    metodoPago === 'yape'
-                                                        ? 'border-[var(--azul-marca)] bg-white'
-                                                        : 'border-[#6B8499] bg-white'
-                                                }`}
-                                            >
-                                                {metodoPago === 'yape' && (
-                                                    <div className="w-2.5 h-2.5 rounded-full bg-[var(--azul-marca)]" />
-                                                )}
+                                        <div className="flex items-start gap-2.5">
+                                            <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${metodoPago === 'yape' ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white'
+                                                }`}>
+                                                {metodoPago === 'yape' && <Check className="w-3 h-3 stroke-[3]" />}
                                             </div>
-
-                                            <div className="flex flex-col text-left">
-                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                            <div>
+                                                <span className="text-sm font-semibold text-slate-900 block">
                                                     Yape o transferencia
                                                 </span>
-                                                <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 leading-snug">
+                                                <p className="text-xs text-slate-500 mt-0.5">
                                                     Envías la captura por WhatsApp y la planta valida tu pago.
-                                                </span>
+                                                </p>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Detalle si elige efectivo (Imágenes 5 y 6) */}
+                                {/* Desglose en efectivo */}
                                 {metodoPago === 'efectivo' && (
-                                    <div className="space-y-4 pt-2">
-                                        <span className="block text-[16px] font-semibold text-[var(--texto)]">
+                                    <div className="space-y-3 pt-1">
+                                        <span className="text-xs font-semibold text-slate-700 block">
                                             ¿Con cuánto pagarás?
                                         </span>
 
-                                        <div className="flex items-center gap-2.5 flex-wrap">
-                                            {/* Monto exacto */}
+                                        <div className="flex items-center gap-2 flex-wrap">
                                             <button
                                                 type="button"
                                                 onClick={() => setOpcionEfectivo('exacto')}
-                                                className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                    opcionEfectivo === 'exacto'
-                                                        ? 'bg-[var(--azul-marca)] text-white shadow-xs'
-                                                        : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
-                                                }`}
+                                                style={{ touchAction: 'manipulation' }}
+                                                className={`h-9 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer select-none active:scale-95 ${opcionEfectivo === 'exacto'
+                                                        ? 'bg-sky-600 text-white shadow-xs'
+                                                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                    }`}
                                             >
                                                 Monto exacto
                                             </button>
 
-                                            {/* Billete 200 o dinámicos */}
-                                            {(billetesDisponibles.length > 0 ? billetesDisponibles : [200]).map((billete) => {
-                                                const sel = opcionEfectivo === String(billete);
-                                                return (
-                                                    <button
-                                                        key={billete}
-                                                        type="button"
-                                                        onClick={() => setOpcionEfectivo(String(billete))}
-                                                        className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                            sel
-                                                                ? 'bg-[var(--azul-marca)] text-white shadow-xs'
-                                                                : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
+                                            {billetesDisponibles.map((b) => (
+                                                <button
+                                                    key={b}
+                                                    type="button"
+                                                    onClick={() => setOpcionEfectivo(String(b))}
+                                                    style={{ touchAction: 'manipulation' }}
+                                                    className={`h-9 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer tabular-nums select-none active:scale-95 ${opcionEfectivo === String(b)
+                                                            ? 'bg-sky-600 text-white shadow-xs'
+                                                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                                                         }`}
-                                                    >
-                                                        Con S/ {billete}
-                                                    </button>
-                                                );
-                                            })}
+                                                >
+                                                    Con S/ {b}
+                                                </button>
+                                            ))}
 
-                                            {/* Otro */}
                                             <button
                                                 type="button"
                                                 onClick={() => setOpcionEfectivo('otro')}
-                                                className={`h-[44px] px-4 rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none ${
-                                                    opcionEfectivo === 'otro'
-                                                        ? 'bg-[var(--azul-marca)] text-white shadow-xs'
-                                                        : 'border border-[var(--borde)] text-[var(--texto)] hover:bg-[var(--superficie-tenue)]'
-                                                }`}
+                                                style={{ touchAction: 'manipulation' }}
+                                                className={`h-9 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer select-none active:scale-95 ${opcionEfectivo === 'otro'
+                                                        ? 'bg-sky-600 text-white shadow-xs'
+                                                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                    }`}
                                             >
                                                 Otro
                                             </button>
                                         </div>
 
-                                        {/* Input si elige "Otro" (Imagen 6) */}
                                         {opcionEfectivo === 'otro' && (
-                                            <div className="flex items-center gap-2 max-w-[220px] pt-1">
-                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                    S/
-                                                </span>
+                                            <div className="flex items-center gap-2 max-w-[200px] pt-1">
+                                                <span className="text-xs font-semibold text-slate-600">S/</span>
                                                 <input
                                                     type="number"
-                                                    inputMode="decimal"
                                                     min={totalPagar}
-                                                    max={5000}
-                                                    step="0.01"
+                                                    max={Math.max(15000, totalPagar + 2000)}
+                                                    step="0.10"
                                                     value={montoOtroEfectivo}
-                                                    onKeyDown={(e) => {
-                                                        if (['e', 'E', '+', '-'].includes(e.key)) {
-                                                            e.preventDefault();
-                                                        }
-                                                    }}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        if (val === '' || (!val.includes('-') && !val.includes('+'))) {
-                                                            setMontoOtroEfectivo(val);
-                                                        }
-                                                    }}
-                                                    onBlur={() => {
-                                                        const num = parseFloat(montoOtroEfectivo);
-                                                        if (isNaN(num) || num < totalPagar) {
-                                                            setMontoOtroEfectivo(totalPagar.toFixed(2));
-                                                        } else if (num > 5000) {
-                                                            setMontoOtroEfectivo('5000.00');
-                                                        }
-                                                    }}
+                                                    onChange={(e) => setMontoOtroEfectivo(e.target.value)}
                                                     placeholder={totalPagar.toFixed(2)}
-                                                    className="w-full h-[48px] px-4 rounded-[12px] border border-[var(--borde)] text-[16px] font-semibold text-[var(--texto)] focus:border-[var(--azul-marca)] outline-none tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2"
+                                                    aria-label="Monto en efectivo con el que pagarás"
+                                                    className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white font-semibold text-base text-slate-900"
                                                 />
                                             </div>
+                                        )}
+
+                                        {vueltoCalculado > 0 && (
+                                            <p className="text-xs text-slate-600 pt-1">
+                                                El repartidor llevará <strong className="text-slate-900 font-semibold">S/ {vueltoCalculado.toFixed(2)} de vuelto</strong> en efectivo.
+                                            </p>
                                         )}
                                     </div>
                                 )}
@@ -1668,133 +1514,72 @@ export default function FormularioPedidoPage() {
                     </div>
 
                     {/* ============================================================== */}
-                    {/* TARJETA DE RESUMEN BLANCA (4 columnas, sticky top 96 px)      */}
+                    {/* TARJETA DE RESUMEN BLANCA Y LIMPIA (4 cols, rounded-2xl)       */}
                     {/* ============================================================== */}
-                    <div className="hidden lg:block lg:col-span-4 sticky top-24">
-                        <div
-                            style={{
-                                borderRadius: '24px',
-                                border: '1px solid var(--borde)',
-                                backgroundColor: '#FFFFFF',
-                                boxShadow: 'var(--sombra-tarjeta)'
-                            }}
-                            className="w-full p-8 text-[var(--texto)] flex flex-col justify-between"
-                        >
-                            <div className="space-y-6">
-                                <h2 className="text-[20px] font-bold text-[var(--texto)]">
-                                    Resumen del pedido
-                                </h2>
+                    <div className="hidden lg:block lg:col-span-4 sticky top-20">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 text-sm text-slate-900 shadow-xs">
+                            <h2 className="text-base font-bold text-slate-900">
+                                Resumen del pedido
+                            </h2>
 
-                                <div className="space-y-3 text-[16px]">
-                                    {/* Fila cantidad de bidones */}
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[var(--texto)] font-normal">
-                                            {cantidadBidones} {cantidadBidones === 1 ? 'bidón' : 'bidones'}
-                                        </span>
-                                        <span className="text-[var(--texto)] font-normal tabular-nums">
-                                            S/ {subtotalAgua.toFixed(2)}
-                                        </span>
-                                    </div>
-
-                                    {/* Fila Envases nuevos (solo si tipoEnvases === 'nuevos') */}
-                                    {tipoEnvases === 'nuevos' && k > 0 && (
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-[var(--texto)] font-normal">
-                                                {k} {k === 1 ? 'envase nuevo' : 'envases nuevos'}
-                                            </span>
-                                            <span className="text-[var(--texto)] font-normal tabular-nums">
-                                                S/ {subtotalEnvases.toFixed(2)}
-                                            </span>
-                                        </div>
-                                    )}
-
-                                    {/* Fila Envío */}
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[var(--texto)] font-normal">
-                                            Envío a tu local
-                                        </span>
-                                        <span className="text-[var(--verde)] font-semibold">
-                                            Gratis
-                                        </span>
-                                    </div>
-
-                                    {/* Fila Entrega */}
-                                    <div className="flex items-start justify-between gap-3">
-                                        <span className="text-[var(--texto)] font-normal shrink-0">
-                                            Entrega
-                                        </span>
-                                        {pasoActual >= 2 ? (
-                                            <div className="text-right flex flex-col items-end">
-                                                <span className="text-[var(--texto-secundario)] font-normal whitespace-nowrap">
-                                                    {textoEntregaFecha}
-                                                </span>
-                                                <span className="text-[14px] text-[var(--texto-secundario)] font-normal whitespace-nowrap">
-                                                    {textoRangoHorario}
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <span className="text-[var(--texto-secundario)] font-normal text-right">
-                                                Por definir
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    {/* Fila Pago */}
-                                    <div className="flex items-start justify-between gap-3">
-                                        <span className="text-[var(--texto)] font-normal shrink-0">
-                                            Pago
-                                        </span>
-                                        <span className="text-[var(--texto-secundario)] font-normal text-right">
-                                            {pasoActual >= 3 ? textoPagoResumen : 'Por elegir'}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* Bloque del total */}
-                                <div className="pt-4 border-t border-[var(--borde)] flex items-baseline justify-between">
-                                    <span className="text-[16px] font-normal text-[var(--texto)]">
-                                        Total a pagar
+                            <div className="space-y-2.5 pb-4 border-b border-slate-100 text-xs sm:text-sm">
+                                <div className="flex justify-between">
+                                    <span className="text-slate-600">
+                                        {cantidadBidones} {cantidadBidones === 1 ? 'bidón de 20L' : 'bidones de 20L'}
                                     </span>
-                                    <div className="text-right">
-                                        <span className="text-[28px] font-bold text-[var(--texto)] tabular-nums leading-none">
-                                            S/ {totalPagar.toFixed(2)}
-                                        </span>
-                                        <p className="text-[14px] text-[var(--texto-secundario)] font-normal mt-1 mb-0">
-                                            Incluye IGV
-                                        </p>
-                                    </div>
+                                    <span className="font-semibold text-slate-900 tabular-nums">
+                                        S/ {subtotalAgua.toFixed(2)}
+                                    </span>
                                 </div>
-                            </div>
 
-                            {/* Botones al pie del resumen */}
-                            <div className="pt-6 space-y-3">
-                                {pasoActual > 1 && (
-                                    <div className="text-center">
-                                        <button
-                                            type="button"
-                                            onClick={handleAtras}
-                                            className="text-[15px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none"
-                                        >
-                                            Atrás
-                                        </button>
+                                {tipoEnvases === 'nuevos' && k > 0 && (
+                                    <div className="flex justify-between">
+                                        <span className="text-slate-600">
+                                            {k} {k === 1 ? 'envase nuevo' : 'envases nuevos'}
+                                        </span>
+                                        <span className="font-semibold text-slate-900 tabular-nums">
+                                            S/ {subtotalEnvases.toFixed(2)}
+                                        </span>
                                     </div>
                                 )}
 
+                                <div className="flex justify-between">
+                                    <span className="text-slate-600">Envío a tu local</span>
+                                    <span className="font-semibold text-emerald-600">Gratis</span>
+                                </div>
+
+                                <div className="flex justify-between items-start gap-2 pt-1 text-xs text-slate-500">
+                                    <span>Entrega:</span>
+                                    <span className="font-medium text-slate-700 text-right">
+                                        {pasoActual >= 2 ? textoEntregaResumen : 'Por definir'}
+                                    </span>
+                                </div>
+
+                                <div className="flex justify-between items-start gap-2 text-xs text-slate-500">
+                                    <span>Pago:</span>
+                                    <span className="font-medium text-slate-700 text-right">
+                                        {pasoActual >= 3 ? textoPagoResumen : 'Por elegir'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="flex items-baseline justify-between pt-1">
+                                <span className="text-sm font-semibold text-slate-800">Total a pagar</span>
+                                <div className="text-right">
+                                    <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                                        S/ {totalPagar.toFixed(2)}
+                                    </span>
+                                    <p className="text-[11px] text-slate-400">Incluye IGV</p>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2 pt-2">
                                 {pasoActual === 1 ? (
                                     <button
                                         type="button"
                                         onClick={handleContinuarPaso1}
                                         disabled={!esValidoPaso1}
-                                        style={
-                                            esValidoPaso1
-                                                ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
-                                                : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
-                                        }
-                                        className={`w-full h-[52px] rounded-[14px] text-[16px] font-semibold flex items-center justify-center transition-all ${
-                                            esValidoPaso1
-                                                ? 'text-white hover:brightness-[1.05] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none'
-                                                : 'cursor-not-allowed shadow-none'
-                                        }`}
+                                        className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         Continuar
                                     </button>
@@ -1803,16 +1588,7 @@ export default function FormularioPedidoPage() {
                                         type="button"
                                         onClick={handleContinuarPaso2}
                                         disabled={!esValidoPaso2}
-                                        style={
-                                            esValidoPaso2
-                                                ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
-                                                : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
-                                        }
-                                        className={`w-full h-[52px] rounded-[14px] text-[16px] font-semibold flex items-center justify-center transition-all ${
-                                            esValidoPaso2
-                                                ? 'text-white hover:brightness-[1.05] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none'
-                                                : 'cursor-not-allowed shadow-none'
-                                        }`}
+                                        className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         Continuar
                                     </button>
@@ -1821,26 +1597,31 @@ export default function FormularioPedidoPage() {
                                         type="button"
                                         onClick={handleConfirmarPedido}
                                         disabled={procesando || !esValidoPaso3}
-                                        style={
-                                            esValidoPaso3 && !procesando
-                                                ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
-                                                : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
-                                        }
-                                        className={`w-full h-[52px] rounded-[14px] text-[16px] font-semibold flex items-center justify-center transition-all ${
-                                            esValidoPaso3 && !procesando
-                                                ? 'text-white hover:brightness-[1.05] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none'
-                                                : 'cursor-not-allowed shadow-none'
-                                        }`}
+                                        className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
-                                        {procesando ? 'Enviando...' : 'Confirmar pedido'}
+                                        {procesando ? (
+                                            <span className="flex items-center gap-2">
+                                                <RefreshCw className="w-4 h-4 animate-spin" />
+                                                Enviando...
+                                            </span>
+                                        ) : 'Confirmar pedido'}
                                     </button>
                                 )}
 
-                                {/* Mensaje informativo bajo el botón */}
-                                <p className="text-[14px] text-[var(--texto-secundario)] font-normal text-left leading-relaxed pt-1">
-                                    La planta confirma el turno de entrega y te avisa por WhatsApp antes de llegar.
-                                </p>
+                                {pasoActual > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleAtras}
+                                        className="w-full py-1.5 text-center text-xs font-semibold text-sky-600 hover:underline cursor-pointer"
+                                    >
+                                        Atrás
+                                    </button>
+                                )}
                             </div>
+
+                            <p className="text-xs text-slate-400 text-center leading-normal pt-1">
+                                La planta confirmará el turno y te avisará por WhatsApp antes de llegar.
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -1849,105 +1630,78 @@ export default function FormularioPedidoPage() {
             {/* ============================================================== */}
             {/* BARRA INFERIOR PARA MÓVIL                                      */}
             {/* ============================================================== */}
-            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[var(--borde)] shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
-                {/* Desglose desplegable */}
+            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-lg pb-[calc(env(safe-area-inset-bottom,0px))]">
                 {resumenMovilAbierto && (
-                    <div className="p-5 border-b border-[var(--borde)] max-h-[55vh] overflow-y-auto space-y-4 text-[14px] bg-white">
-                        <div className="flex items-center justify-between pb-2 border-b border-[var(--borde)]">
-                            <span className="font-semibold text-[var(--texto)] text-[15px]">Resumen del pedido</span>
+                    <div className="p-4 border-b border-slate-200 max-h-[50vh] overflow-y-auto space-y-2.5 bg-white text-xs">
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <span className="font-semibold text-slate-900">Resumen del pedido</span>
                             <button
                                 type="button"
                                 onClick={() => setResumenMovilAbierto(false)}
-                                className="text-[var(--texto-secundario)] hover:text-[var(--texto)]"
+                                aria-label="Cerrar resumen"
+                                className="text-slate-400 hover:text-slate-600"
                             >
-                                <ChevronDown className="w-5 h-5" />
+                                <ChevronDown className="w-4 h-4" />
                             </button>
                         </div>
-
-                        <div className="space-y-2">
+                        <div className="space-y-1.5 text-slate-600">
                             <div className="flex justify-between">
-                                <span className="text-[var(--texto)]">{cantidadBidones} {cantidadBidones === 1 ? 'bidón' : 'bidones'}</span>
-                                <span className="text-[var(--texto)] tabular-nums">S/ {subtotalAgua.toFixed(2)}</span>
+                                <span>{cantidadBidones} {cantidadBidones === 1 ? 'bidón' : 'bidones'}</span>
+                                <span className="font-semibold text-slate-900 tabular-nums">S/ {subtotalAgua.toFixed(2)}</span>
                             </div>
                             {tipoEnvases === 'nuevos' && k > 0 && (
                                 <div className="flex justify-between">
-                                    <span className="text-[var(--texto)]">{k} {k === 1 ? 'envase nuevo' : 'envases nuevos'}</span>
-                                    <span className="text-[var(--texto)] tabular-nums">S/ {subtotalEnvases.toFixed(2)}</span>
+                                    <span>{k} envases nuevos</span>
+                                    <span className="font-semibold text-slate-900 tabular-nums">S/ {subtotalEnvases.toFixed(2)}</span>
                                 </div>
                             )}
                             <div className="flex justify-between">
-                                <span className="text-[var(--texto)]">Envío a tu local</span>
-                                <span className="text-[var(--verde)] font-semibold">Gratis</span>
+                                <span>Envío a tu local</span>
+                                <span className="font-semibold text-emerald-600">Gratis</span>
                             </div>
-                            <div className="flex justify-between items-start gap-3">
-                                <span className="text-[var(--texto)] shrink-0">Entrega</span>
-                                {pasoActual >= 2 ? (
-                                    <div className="text-right flex flex-col items-end">
-                                        <span className="text-[var(--texto-secundario)] whitespace-nowrap">
-                                            {textoEntregaFecha}
-                                        </span>
-                                        <span className="text-[13px] text-[var(--texto-secundario)] whitespace-nowrap">
-                                            {textoRangoHorario}
-                                        </span>
-                                    </div>
-                                ) : (
-                                    <span className="text-[var(--texto-secundario)] text-right">Por definir</span>
-                                )}
+                            <div className="flex justify-between text-slate-400">
+                                <span>Entrega:</span>
+                                <span>{pasoActual >= 2 ? textoEntregaResumen : 'Por definir'}</span>
                             </div>
-                            <div className="flex justify-between items-start gap-3">
-                                <span className="text-[var(--texto)] shrink-0">Pago</span>
-                                <span className="text-[var(--texto-secundario)] text-right">{pasoActual >= 3 ? textoPagoResumen : 'Por elegir'}</span>
+                            <div className="flex justify-between text-slate-400">
+                                <span>Pago:</span>
+                                <span>{pasoActual >= 3 ? textoPagoResumen : 'Por elegir'}</span>
                             </div>
                         </div>
                     </div>
                 )}
 
-                {/* Barra fija visible */}
                 <div className="p-4 flex items-center justify-between gap-3">
-                    {/* Botón Atrás a la izquierda si paso > 1 */}
-                    {pasoActual > 1 && (
-                        <button
-                            type="button"
-                            onClick={handleAtras}
-                            className="text-[var(--azul-marca)] text-[15px] font-semibold hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--azul-marca)] focus-visible:outline-offset-2 outline-none shrink-0"
-                        >
-                            Atrás
-                        </button>
-                    )}
-
-                    {/* Total e indicador desplegable */}
                     <div
                         onClick={() => setResumenMovilAbierto(!resumenMovilAbierto)}
                         className="flex flex-col cursor-pointer select-none"
                     >
-                        <div className="flex items-center gap-1">
-                            <span className="text-[12px] text-[var(--texto-secundario)]">Total a pagar</span>
-                            {resumenMovilAbierto ? (
-                                <ChevronDown className="w-3.5 h-3.5 text-[var(--texto-secundario)]" />
-                            ) : (
-                                <ChevronUp className="w-3.5 h-3.5 text-[var(--texto-secundario)]" />
-                            )}
+                        <div className="flex items-center gap-1 text-slate-500 text-[11px]">
+                            <span>Total a pagar</span>
+                            {resumenMovilAbierto ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
                         </div>
-                        <span className="text-[20px] font-bold text-[var(--texto)] tabular-nums leading-tight">
+                        <span className="text-xl font-bold text-slate-900 tabular-nums leading-tight">
                             S/ {totalPagar.toFixed(2)}
                         </span>
                     </div>
 
-                    {/* Botón principal */}
                     <div className="flex items-center gap-2 flex-1 justify-end max-w-[200px]">
+                        {pasoActual > 1 && (
+                            <button
+                                type="button"
+                                onClick={handleAtras}
+                                className="px-2 text-xs font-semibold text-sky-600 hover:underline cursor-pointer"
+                            >
+                                Atrás
+                            </button>
+                        )}
+
                         {pasoActual === 1 ? (
                             <button
                                 type="button"
                                 onClick={handleContinuarPaso1}
                                 disabled={!esValidoPaso1}
-                                style={
-                                    esValidoPaso1
-                                        ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
-                                        : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
-                                }
-                                className={`w-full h-[48px] rounded-[12px] text-[15px] font-semibold flex items-center justify-center ${
-                                    esValidoPaso1 ? 'text-white cursor-pointer' : 'cursor-not-allowed'
-                                }`}
+                                className="w-full h-11 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40"
                             >
                                 Continuar
                             </button>
@@ -1956,14 +1710,7 @@ export default function FormularioPedidoPage() {
                                 type="button"
                                 onClick={handleContinuarPaso2}
                                 disabled={!esValidoPaso2}
-                                style={
-                                    esValidoPaso2
-                                        ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
-                                        : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
-                                }
-                                className={`w-full h-[48px] rounded-[12px] text-[15px] font-semibold flex items-center justify-center ${
-                                    esValidoPaso2 ? 'text-white cursor-pointer' : 'cursor-not-allowed'
-                                }`}
+                                className="w-full h-11 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40"
                             >
                                 Continuar
                             </button>
@@ -1972,14 +1719,7 @@ export default function FormularioPedidoPage() {
                                 type="button"
                                 onClick={handleConfirmarPedido}
                                 disabled={procesando || !esValidoPaso3}
-                                style={
-                                    esValidoPaso3 && !procesando
-                                        ? { background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))' }
-                                        : { backgroundColor: '#E2E8F0', color: '#94A3B8' }
-                                }
-                                className={`w-full h-[48px] rounded-[12px] text-[15px] font-semibold flex items-center justify-center ${
-                                    esValidoPaso3 && !procesando ? 'text-white cursor-pointer' : 'cursor-not-allowed'
-                                }`}
+                                className="w-full h-11 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center transition-colors active:scale-95 disabled:opacity-40"
                             >
                                 {procesando ? 'Enviando...' : 'Confirmar'}
                             </button>
