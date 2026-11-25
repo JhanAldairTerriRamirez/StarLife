@@ -5,10 +5,12 @@ import { Unlock, DollarSign, User, X, Check } from 'lucide-react';
 export default function ModalAperturaTurno({
     isOpen,
     onClose,
-    onConfirmarApertura
+    onConfirmarApertura,
+    cajeroActual,
+    guardando = false
 }) {
     const [montoApertura, setMontoApertura] = useState('150.00');
-    const [nombreCajero, setNombreCajero] = useState('Marcos Benites (Cajero Principal)');
+    const [turnoElegido,setTurnoElegido] = useState('Mañana');
 
     // Manejo de tecla Escape
     useEffect(() => {
@@ -24,11 +26,11 @@ export default function ModalAperturaTurno({
 
     if (!isOpen) return null;
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         const montoNum = parseFloat(montoApertura);
         if (isNaN(montoNum) || montoNum < 0) return;
-        onConfirmarApertura(montoNum, nombreCajero);
+        await onConfirmarApertura(montoNum, turnoElegido);
     };
 
     return createPortal(
@@ -71,6 +73,11 @@ export default function ModalAperturaTurno({
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    <label className="block text-xs font-bold text-slate-800">Turno
+                        <select value={turnoElegido} onChange={e=>setTurnoElegido(e.target.value)} className="block w-full rounded-lg p-3 mt-2 border border-slate-300">
+                            <option value="Mañana">Mañana</option><option value="Tarde">Tarde</option>
+                        </select>
+                    </label>
                     {/* Cajero */}
                     <div className="space-y-1.5">
                         <label className="block text-xs font-bold text-slate-800">
@@ -80,8 +87,8 @@ export default function ModalAperturaTurno({
                             <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                                 type="text"
-                                value={nombreCajero}
-                                onChange={(e) => setNombreCajero(e.target.value)}
+                                value={cajeroActual || 'Usuario autenticado'}
+                                readOnly
                                 className="min-h-[44px] w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition"
                                 required
                             />
@@ -137,6 +144,7 @@ export default function ModalAperturaTurno({
                         </button>
                         <button
                             type="submit"
+                            disabled={guardando}
                             className="min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] transition flex items-center gap-2 cursor-pointer shadow-xs"
                         >
                             <Check className="w-4 h-4 stroke-[3]" />

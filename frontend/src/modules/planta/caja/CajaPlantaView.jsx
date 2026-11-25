@@ -21,6 +21,7 @@ import ModalArqueoCierre from './components/ModalArqueoCierre';
 export default function CajaPlantaView() {
     const {
         turno,
+        loadingCaja, errorCaja, guardandoCaja, cargarCaja,
         pedidos,
         gastos,
         choferes,
@@ -47,11 +48,25 @@ export default function CajaPlantaView() {
         rechazarPago,
         liquidarChofer,
         registrarNuevoGasto,
-        cerrarTurnoConArqueo
+        cerrarTurnoConArqueo,
+        loadingDigitales,
+        loadingValidar,
+        loadingRechazar,
+        errorDigitales,
+        cargarDigitales,
+        loadingRutas,
+        errorRutas,
+        cargarRutas,
+        loadingLiquidar,
     } = useCajaPlanta();
 
     return (
         <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-12 animate-in fade-in duration-150">
+            <div role="note" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-950">
+                Turnos, validación digital, caja chica y liquidación de choferes consultan y registran directamente en PostgreSQL.
+            </div>
+            {loadingCaja && <p role="status" className="text-sm text-slate-600">Consultando turno y gastos de caja...</p>}
+            {errorCaja && <div role="alert" className="bg-rose-50 border border-rose-300 p-3 rounded-lg text-rose-900 text-sm">{errorCaja} <button type="button" onClick={cargarCaja} className="underline ml-3">Reintentar</button></div>}
             {/* 1. Header ejecutivo con métricas de 3 números y estado del turno */}
             <ResumenFinancieroHeader
                 turno={turno}
@@ -59,9 +74,9 @@ export default function CajaPlantaView() {
                 digitalVerificadoTotal={digitalVerificadoTotal}
                 efectivoEnRuta={efectivoEnRuta}
                 totalGastosTurno={totalGastosTurno}
-                onOpenModalGasto={() => setModalGastoOpen(true)}
-                onOpenModalCierre={() => setModalCierreOpen(true)}
-                onOpenModalApertura={() => setModalAperturaOpen(true)}
+                onOpenModalGasto={() => {if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') setModalGastoOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Es necesario abrir un turno real de caja antes de registrar un gasto.'});}}
+                onOpenModalCierre={() => { if (!loadingCaja && !errorCaja && !guardandoCaja && turno.estado === 'ABIERTO') setModalCierreOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Abre un turno de caja antes de realizar el arqueo.'}); }}
+                onOpenModalApertura={() => {if (!loadingCaja && !errorCaja) setModalAperturaOpen(true);}}
             />
 
             {/* Banner de Notificaciones Operativas Flotantes */}
@@ -199,6 +214,10 @@ export default function CajaPlantaView() {
                     onSeleccionarPedido={setPedidoSeleccionadoId}
                     onValidarPago={validarPago}
                     onRechazarPago={rechazarPago}
+                    loadingValidar={loadingValidar}
+                    loadingRechazar={loadingRechazar}
+                    loadingDigitales={loadingDigitales}
+                    errorDigitales={errorDigitales}
                 />
             )}
 
@@ -206,6 +225,10 @@ export default function CajaPlantaView() {
                 <LiquidacionChoferesTab
                     choferes={choferes}
                     onLiquidarChofer={liquidarChofer}
+                    loadingRutas={loadingRutas}
+                    errorRutas={errorRutas}
+                    onReintentar={cargarRutas}
+                    loadingLiquidar={loadingLiquidar}
                 />
             )}
 
@@ -213,7 +236,7 @@ export default function CajaPlantaView() {
                 <GastosCajaChicaTab
                     gastos={gastos}
                     totalGastosTurno={totalGastosTurno}
-                    onOpenModalGasto={() => setModalGastoOpen(true)}
+                    onOpenModalGasto={() => {if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') setModalGastoOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Es necesario abrir un turno real de caja antes de registrar un gasto.'});}}
                 />
             )}
 
@@ -230,12 +253,15 @@ export default function CajaPlantaView() {
                 isOpen={modalAperturaOpen}
                 onClose={() => setModalAperturaOpen(false)}
                 onConfirmarApertura={abrirNuevoTurno}
+                cajeroActual={turno.cajero}
+                guardando={guardandoCaja}
             />
 
             <ModalGastoOperativo
                 isOpen={modalGastoOpen}
                 onClose={() => setModalGastoOpen(false)}
                 onGuardarGasto={registrarNuevoGasto}
+                guardando={guardandoCaja}
             />
 
             <ModalArqueoCierre
@@ -243,6 +269,7 @@ export default function CajaPlantaView() {
                 onClose={() => setModalCierreOpen(false)}
                 efectivoTeorico={efectivoEnGaveta}
                 onConfirmarCierre={cerrarTurnoConArqueo}
+                guardando={guardandoCaja}
             />
         </div>
     );

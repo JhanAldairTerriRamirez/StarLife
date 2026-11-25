@@ -7,12 +7,17 @@ import {
     Clock,
     AlertCircle,
     MapPin,
-    ShieldCheck
+    ShieldCheck,
+    Loader2
 } from 'lucide-react';
 
 export default function LiquidacionChoferesTab({
     choferes = [],
-    onLiquidarChofer
+    onLiquidarChofer,
+    loadingRutas = false,
+    errorRutas = null,
+    onReintentar,
+    loadingLiquidar = false,
 }) {
     return (
         <div className="space-y-4 sm:space-y-5">
@@ -28,8 +33,35 @@ export default function LiquidacionChoferesTab({
                 </div>
             </div>
 
+            {/* Estado de Carga */}
+            {loadingRutas && (
+                <div role="status" className="px-4 py-3 rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs font-semibold text-indigo-900 flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
+                    <span>Consultando hojas de ruta en tiempo real...</span>
+                </div>
+            )}
+
+            {/* Estado de Error */}
+            {errorRutas && (
+                <div role="alert" className="p-4 rounded-xl border border-rose-300 bg-rose-50 text-xs text-rose-900 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                        <span>No se pudieron cargar las hojas de ruta: {errorRutas}</span>
+                    </div>
+                    {onReintentar && (
+                        <button
+                            type="button"
+                            onClick={onReintentar}
+                            className="font-bold underline ml-3 text-rose-950 hover:text-rose-800 cursor-pointer"
+                        >
+                            Reintentar
+                        </button>
+                    )}
+                </div>
+            )}
+
             {/* Estado Vacío (DEF-13 Empty State) */}
-            {choferes.length === 0 ? (
+            {!loadingRutas && !errorRutas && choferes.length === 0 ? (
                 <div className="bg-white rounded-xl border border-slate-200/90 p-8 sm:p-12 text-center space-y-3 shadow-2xs">
                     <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto border border-slate-200">
                         <Truck className="w-6 h-6" />
@@ -47,7 +79,8 @@ export default function LiquidacionChoferesTab({
                 /* Grid de Choferes / Unidades */
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                     {choferes.map((ch) => {
-                        const isLiquidado = ch.estado === 'LIQUIDADO';
+                        const isLiquidado = ch.estado === 'LIQUIDADO' || ch.liquidado;
+                        const puedeLiquidar = ch.puedeLiquidar === true || ch.estadoRuta === 'Completada';
 
                         return (
                             <div
@@ -87,7 +120,7 @@ export default function LiquidacionChoferesTab({
                                                 : 'bg-amber-50 text-amber-900 border border-amber-300'
                                         }`}
                                     >
-                                        {isLiquidado ? 'Liquidado en Caja' : 'En Ruta · Cobrando'}
+                                        {isLiquidado ? 'Liquidado en Caja' : puedeLiquidar ? 'Ruta completada' : 'Pendiente de completar'}
                                     </span>
                                 </div>
 
@@ -152,16 +185,21 @@ export default function LiquidacionChoferesTab({
                                     ) : (
                                         <button
                                             type="button"
-                                            onClick={() => onLiquidarChofer(ch.id)}
-                                            className="min-h-[48px] w-full py-3 px-4 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                                            disabled={loadingLiquidar || !puedeLiquidar}
+                                            onClick={() => onLiquidarChofer(ch.id, ch.efectivoRecaudado)}
+                                            className="min-h-[48px] w-full py-3 px-4 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
-                                            <DollarSign className="w-4 h-4 text-emerald-400 stroke-[3] shrink-0" />
+                                            {loadingLiquidar ? (
+                                                <Loader2 className="w-4 h-4 animate-spin text-emerald-400 shrink-0" />
+                                            ) : (
+                                                <DollarSign className="w-4 h-4 text-emerald-400 stroke-[3] shrink-0" />
+                                            )}
                                             <span className="truncate">
-                                                Recibir Efectivo y Liquidar Chofer (S/{' '}
-                                                <span className="font-mono tabular-nums">
-                                                    {(Number(ch.efectivoRecaudado) || 0).toFixed(2)}
-                                                </span>
-                                                )
+                                                {loadingLiquidar
+                                                    ? 'Registrando en Caja...'
+                                                    : !puedeLiquidar
+                                                        ? 'La ruta debe estar completada'
+                                                        : `Recibir Efectivo y Liquidar Chofer (S/ ${(Number(ch.efectivoRecaudado) || 0).toFixed(2)})`}
                                             </span>
                                         </button>
                                     )}

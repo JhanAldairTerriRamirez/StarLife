@@ -1,5 +1,13 @@
 import pedidosService from './pedidos.service.js';
-import { crearPedidoSchema, registrarComprobanteSchema, validarPagoSchema, programarEntregaSchema, guardarDireccionSchema } from './pedidos.schema.js';
+import {
+    crearPedidoSchema,
+    registrarComprobanteSchema,
+    validarPagoSchema,
+    rechazarPagoSchema,
+    consultarValidadosSchema,
+    programarEntregaSchema,
+    guardarDireccionSchema
+} from './pedidos.schema.js';
 
 class PedidosController {
 
@@ -64,7 +72,7 @@ class PedidosController {
         }
     }
 
-    /* GET /api/pedidos/activo 
+    /* GET /api/pedidos/activo
         Obtiene el pedido en curso del cliente autenticado para el banner y tarjetas
      */
     async getPedidoActivo(req, res, next) {
@@ -238,6 +246,45 @@ class PedidosController {
     }
 
     /**
+     * GET /api/pedidos/pendientes-validacion
+     * Obtiene los pedidos con pagos digitales por validar para la bandeja de planta/caja
+     */
+    async getPendientesValidacion(req, res, next) {
+        try {
+            const resultado = await pedidosService.obtenerPedidosPendientesValidacion();
+            return res.status(200).json({
+                success: true,
+                data: resultado
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    /**
+     * GET /api/pedidos/validados
+     * Consulta pedidos con pagos digitales aprobados, con filtros opcionales de fecha o turno
+     */
+    async getValidados(req, res, next) {
+        try {
+            const queryParams = consultarValidadosSchema.parse(req.query);
+            const resultado = await pedidosService.obtenerPedidosValidados(queryParams);
+            return res.status(200).json({
+                success: true,
+                data: resultado
+            });
+        } catch (error) {
+            if (error.name === 'ZodError') {
+                return res.status(400).json({
+                    success: false,
+                    message: error.errors[0]?.message || 'Parámetros de consulta inválidos'
+                });
+            }
+            next(error);
+        }
+    }
+
+    /**
      * PATCH /api/pedidos/:id/validar-pago
      * Validación por personal de planta / cajero (RBAC: CAJERO, ADMINISTRADOR, SUPERVISOR_PLANTA)
      */
@@ -253,9 +300,44 @@ class PedidosController {
             return res.status(200).json({
                 success: true,
                 message: resultado.message,
-                data: resultado.pago
+                data: resultado.data
             });
         } catch (error) {
+            if (error.name === 'ZodError') {
+                return res.status(400).json({
+                    success: false,
+                    message: error.errors[0]?.message || 'Datos de validación inválidos'
+                });
+            }
+            next(error);
+        }
+    }
+
+    /**
+     * PATCH /api/pedidos/:id/rechazar-pago
+     * Rechazo de comprobante por el personal de caja con motivo obligatorio
+     */
+    async rechazarPago(req, res, next) {
+        try {
+            const { id } = req.params;
+            const idUsuarioValidador = req.user?.id_usuario;
+
+            const parsedData = rechazarPagoSchema.parse(req.body);
+
+            const resultado = await pedidosService.rechazarPagoPlanta(id, idUsuarioValidador, parsedData);
+
+            return res.status(200).json({
+                success: true,
+                message: resultado.message,
+                data: resultado.data
+            });
+        } catch (error) {
+            if (error.name === 'ZodError') {
+                return res.status(400).json({
+                    success: false,
+                    message: error.errors[0]?.message || 'Datos de rechazo inválidos'
+                });
+            }
             next(error);
         }
     }

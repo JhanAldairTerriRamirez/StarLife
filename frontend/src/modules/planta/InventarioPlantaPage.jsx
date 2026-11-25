@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { obtenerInventarioApi, registrarLlenadoApi, registrarCuadreApi, registrarAjusteParqueApi } from '../../api/inventario.api.js';
 import {
     Boxes,
     CheckCircle2,
@@ -44,31 +46,52 @@ export const calcularDistribucionSegunTotal = (total) => {
 };
 
 export default function InventarioPlanta() {
-    // Total de Envases de StarLife (Configurable por el empleado)
-    const [parqueTotalEmpresa, setParqueTotalEmpresa] = useState(() => {
-        const guardado = localStorage.getItem('starlife_parque_total_bidones');
-        return guardado ? parseInt(guardado) : 500;
-    });
-
-    // Stock Físico Activo (Totalmente dinámico según el total o conteo del empleado)
-    const [stockFisico, setStockFisico] = useState(() => {
-        const guardadoStock = localStorage.getItem('starlife_stock_fisico_planta');
-        if (guardadoStock) {
-            try {
-                const data = JSON.parse(guardadoStock);
-                const suma = (data.llenos || 0) + (data.vacios || 0) + (data.enCustodia || 0) + (data.mermas || 0);
-                if (suma === parqueTotalEmpresa) {
-                    return data;
-                }
-            } catch (e) {
-                console.error(e);
-            }
+    const { token, user } = useAuth();
+    const rolActual = user?.rol?.nombre_rol || user?.nombre_rol || user?.rol_nombre;
+    const puedeModificarInventario = ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolActual);
+    const esAdministrador = rolActual === 'ADMINISTRADOR';
+    const [parqueTotalEmpresa, setParqueTotalEmpresa] = useState(0);
+    const [stockFisico, setStockFisico] = useState({llenos:0,vacios:0,enCustodia:0,mermas:0});
+    const [inventarioDisponible, setInventarioDisponible] = useState(false);
+    const [cargando, setCargando] = useState(true);
+    const [guardando, setGuardando] = useState(false);
+    const [errorInventario, setErrorInventario] = useState('');
+    const [rutasReales, setRutasReales] = useState([]);
+    const [movimientos, setMovimientos] = useState([]);
+    const refrescarInventario = async () => {
+        if (!token) {setInventarioDisponible(false);setCargando(false);return;}
+        setCargando(true);setErrorInventario('');
+        try {
+            const data = await obtenerInventarioApi(token);
+            setInventarioDisponible(Boolean(data.inventario));
+            const actual = data.inventario || {llenos:0,vacios:0,enCustodia:0,mermas:0,total:0};
+            setParqueTotalEmpresa(actual.total);
+            setStockFisico({llenos:actual.llenos,vacios:actual.vacios,enCustodia:actual.enCustodia,mermas:actual.mermas});
+            setRutasReales(data.rutas || []);
+            setMovimientos(data.movimientos || []);
+            const auditoriasReales = (data.cuadres || []).map(c=>({
+                id:String(c.id),fecha:new Date(c.fecha).toLocaleString('es-PE'),fechaCorta:new Date(c.fecha).toLocaleDateString('es-PE'),turno:c.turno,
+                esCoherente:c.diferencia === 0,diferencia:c.diferencia,llenos:'—',vacios:'—',enCustodia:'—',mermas:'—',
+                totalCalculado:c.totalCalculado,parqueTotal:c.parqueTotal,motivo:c.motivo || c.resultado,
+                observacion:'El esquema histórico actual no conserva el detalle por categoría.',responsable:c.responsable
+            }));
+            setAuditorias(auditoriasReales);
+        } catch(e) {
+            setInventarioDisponible(false);
+            setParqueTotalEmpresa(0);
+            setStockFisico({llenos:0,vacios:0,enCustodia:0,mermas:0});
+            setRutasReales([]);setMovimientos([]);setAuditorias([]);
+            setErrorInventario(e.message || 'No se pudo consultar inventario');
         }
-        return calcularDistribucionSegunTotal(parqueTotalEmpresa);
-    });
+        finally {setCargando(false);}
+    };
+    useEffect(()=>{refrescarInventario();},[token]);
 
     // Modal Ajustar Total y Distribución
     const [modalEditarParque, setModalEditarParque] = useState(false);
+    const [tipoAjuste, setTipoAjuste] = useState('Alta');
+    const [cantidadAjuste, setCantidadAjuste] = useState(1);
+    const [motivoAjuste, setMotivoAjuste] = useState('');
     const [nuevoParqueTotalInput, setNuevoParqueTotalInput] = useState(parqueTotalEmpresa);
     const [edicionStock, setEdicionStock] = useState({ ...stockFisico });
 
@@ -88,11 +111,7 @@ export default function InventarioPlanta() {
     const [conteoMermas, setConteoMermas] = useState(stockFisico.mermas);
     const [motivoDescuadre, setMotivoDescuadre] = useState('canje_pendiente');
     const [observacionEmpleado, setObservacionEmpleado] = useState('');
-
-    // Persistir stock físico en localStorage
-    useEffect(() => {
-        localStorage.setItem('starlife_stock_fisico_planta', JSON.stringify(stockFisico));
-    }, [stockFisico]);
+    const [turnoCuadre, setTurnoCuadre] = useState('Manana');
 
     // Ciclo de vida y auto-cierre seguro de notificaciones toast
     useEffect(() => {
@@ -119,8 +138,9 @@ export default function InventarioPlanta() {
 
     // Cuando el usuario abre el modal de ajustar parque
     const handleAbrirEditarParque = () => {
-        setNuevoParqueTotalInput(parqueTotalEmpresa);
-        setEdicionStock({ ...stockFisico });
+        setTipoAjuste('Alta');
+        setCantidadAjuste(1);
+        setMotivoAjuste('');
         setModalEditarParque(true);
     };
 
@@ -132,33 +152,17 @@ export default function InventarioPlanta() {
         setEdicionStock(dist);
     };
 
-    // Guardar parque total configurado y sincronizar stock
-    const handleGuardarParqueTotal = (e) => {
+    const handleGuardarParqueTotal = async (e) => {
         e.preventDefault();
-        const valor = parseInt(nuevoParqueTotalInput) || 0;
-        if (valor <= 0) return;
-
-        // Comprobamos si la suma de edicionStock coincide con el nuevo total
-        const sumaEditada =
-            (parseInt(edicionStock.llenos) || 0) +
-            (parseInt(edicionStock.vacios) || 0) +
-            (parseInt(edicionStock.enCustodia) || 0) +
-            (parseInt(edicionStock.mermas) || 0);
-
-        let stockFinal = edicionStock;
-        if (sumaEditada !== valor) {
-            stockFinal = calcularDistribucionSegunTotal(valor);
-        }
-
-        setParqueTotalEmpresa(valor);
-        setStockFisico(stockFinal);
-        localStorage.setItem('starlife_parque_total_bidones', String(valor));
-        localStorage.setItem('starlife_stock_fisico_planta', JSON.stringify(stockFinal));
-        setModalEditarParque(false);
-        setToast({
-            tipo: 'exito',
-            mensaje: `Total de bidones actualizado a ${valor} bidones. Las cantidades se sincronizaron dinámicamente.`
-        });
+        if (guardando || !esAdministrador) return;
+        setGuardando(true);
+        try {
+            await registrarAjusteParqueApi(token, {tipo:tipoAjuste,cantidad:Number(cantidadAjuste),motivo:motivoAjuste});
+            setModalEditarParque(false);
+            await refrescarInventario();
+            setToast({tipo:'exito',mensaje:'Ajuste registrado con comprobante de auditoría.'});
+        } catch(err) {setToast({tipo:'error',mensaje:err.message});}
+        finally {setGuardando(false);}
     };
 
     // Ajustadores para los steppers del modal de cuadre
@@ -184,93 +188,19 @@ export default function InventarioPlanta() {
     // Filtro de la Tabla de Auditorías Históricas
     const [filtroAuditorias, setFiltroAuditorias] = useState('todas'); // 'todas', 'descuadre', 'coherentes'
 
-    // Estado del Camión Único de Reparto (Sincronizado con el repartidor)
-    // Estados posibles: 'esperando_carga', 'en_ruta', 'retornando'
-    const [estadoRepartidor, setEstadoRepartidor] = useState('en_ruta');
-
+    // El estado de la ruta procede exclusivamente de PostgreSQL.
+    const rutaActual = rutasReales[0] || null;
+    const estadoRepartidor = !rutaActual ? 'sin_ruta' : rutaActual.estado === 'Planificada' ? 'esperando_carga' : rutaActual.estado === 'Completada' ? 'retornando' : 'en_ruta';
     const camionData = {
-        unidad: 'Unidad 01 · Camioneta StarLife',
-        placa: 'H2B-814',
-        chofer: 'Marcos Benites',
-        telefono: '942 909 367',
-        capacidadMax: Math.min(50, parqueTotalEmpresa),
-        bidonesEnViaje: Math.min(35, Math.max(5, Math.floor(parqueTotalEmpresa * 0.3))),
-        rutaActual: 'Chimbote Centro y Zona Industrial',
-        horaSalida: '09:15 AM',
-        horaEstimadaRetorno: '01:30 PM',
-        pedidosAsignados: [
-            { codigo: '#SL-1052', cliente: 'Bodega San Martín', cantidad: 5, pago: 'Cancelado Yape' },
-            { codigo: '#SL-1048', cliente: 'Minimarket Don Pepe', cantidad: 15, pago: 'Efectivo en destino' },
-            { codigo: '#SL-1041', cliente: 'Restaurante El Puerto', cantidad: 15, pago: 'Cancelado Yape' }
-        ]
+        unidad:rutaActual?.unidad || 'Sin ruta asignada',
+        placa:rutaActual?.placa || '—',chofer:rutaActual?.chofer || '—',telefono:rutaActual?.telefono || '',
+        capacidadMax:rutaActual?.capacidad || 0,bidonesEnViaje:rutaActual?.bidonesSalida || 0,
+        rutaActual:rutaActual?.codigo || 'Sin ruta',horaSalida:'—',horaEstimadaRetorno:'—',
+        pedidosAsignados:(rutaActual?.pedidos || []).map(p=>({codigo:p.codigo,cliente:'Pedido asignado',cantidad:'—',pago:p.estado}))
     };
 
     // Historial de Auditorías Diarias de Fin de Día
-    const [auditorias, setAuditorias] = useState(() => {
-        const guardadas = localStorage.getItem('starlife_auditorias_planta');
-        if (guardadas) {
-            try {
-                return JSON.parse(guardadas);
-            } catch (e) {
-                console.error(e);
-            }
-        }
-        return [
-            {
-                id: 'aud-03',
-                fecha: 'Ayer, 07:45 PM',
-                fechaCorta: '27 Set 2026',
-                esCoherente: true,
-                diferencia: 0,
-                llenos: 145,
-                vacios: 62,
-                enCustodia: 285,
-                mermas: 8,
-                totalCalculado: 500,
-                parqueTotal: 500,
-                motivo: 'Cuadre perfecto',
-                observacion: 'Cierre del día sin incidencias. Todos los canjes retornaron en la unidad de reparto.',
-                responsable: 'Admin Planta'
-            },
-            {
-                id: 'aud-02',
-                fecha: '26 Set 2026, 08:10 PM',
-                fechaCorta: '26 Set 2026',
-                esCoherente: false,
-                diferencia: -2,
-                llenos: 140,
-                vacios: 65,
-                enCustodia: 285,
-                mermas: 8,
-                totalCalculado: 498,
-                parqueTotal: 500,
-                motivo: 'Canjes pendientes por recoger',
-                observacion: 'En Minimarket Don Pepe no tenían los 2 envases vacíos a mano. Chofer coordinó recogerlos en la primera ruta del día hábil siguiente.',
-                responsable: 'Admin Planta'
-            },
-            {
-                id: 'aud-01',
-                fecha: '25 Set 2026, 07:30 PM',
-                fechaCorta: '25 Set 2026',
-                esCoherente: true,
-                diferencia: 0,
-                llenos: 155,
-                vacios: 52,
-                enCustodia: 285,
-                mermas: 8,
-                totalCalculado: 500,
-                parqueTotal: 500,
-                motivo: 'Cuadre perfecto',
-                observacion: 'Cierre de semana completo. Total de bidones cuadrado en físico.',
-                responsable: 'Admin Planta'
-            }
-        ];
-    });
-
-    // Guardar auditorías en localStorage
-    useEffect(() => {
-        localStorage.setItem('starlife_auditorias_planta', JSON.stringify(auditorias));
-    }, [auditorias]);
+    const [auditorias, setAuditorias] = useState([]);
 
     // Bloquear el scroll de la página principal cuando cualquier modal esté activo
     useEffect(() => {
@@ -297,7 +227,7 @@ export default function InventarioPlanta() {
         (stockFisico.vacios || 0) +
         (stockFisico.enCustodia || 0) +
         (stockFisico.mermas || 0);
-    const balanceEnVivoCoherente = totalEnVivo === parqueTotalEmpresa;
+    const balanceEnVivoCoherente = inventarioDisponible && !cargando && !errorInventario && totalEnVivo === parqueTotalEmpresa;
     const diferenciaEnVivo = totalEnVivo - parqueTotalEmpresa;
 
     // Cálculo en vivo del modal de auditoría
@@ -316,69 +246,46 @@ export default function InventarioPlanta() {
     const pctEnCustodia = (((parseInt(conteoEnCustodia) || 0) / totalBaseParaPct) * 100).toFixed(1);
     const pctMermas = (((parseInt(conteoMermas) || 0) / totalBaseParaPct) * 100).toFixed(1);
 
-    // Guardar Cuadre de Bidones de Hoy
-    const handleGuardarAuditoria = (e) => {
+    // Solo persiste el total y la justificación: el esquema actual no conserva el desglose.
+    const handleGuardarAuditoria = async (e) => {
         e.preventDefault();
-
-        const hora = new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
-        const fecha = new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
-
-        const motivoEncontrado = OPCIONES_DESCUADRE.find((op) => op.id === motivoDescuadre)?.label || 'Observación operativa manual';
-        const motivoTexto = esCoherenteFormulario ? 'Cuadre perfecto' : motivoEncontrado;
-
-        const nuevaAuditoria = {
-            id: `aud-${Date.now()}`,
-            fecha: `Hoy, ${hora}`,
-            fechaCorta: fecha,
-            esCoherente: esCoherenteFormulario,
-            diferencia: diferenciaFormulario,
-            llenos: parseInt(conteoLlenos) || 0,
-            vacios: parseInt(conteoVacios) || 0,
-            enCustodia: parseInt(conteoEnCustodia) || 0,
-            mermas: parseInt(conteoMermas) || 0,
-            totalCalculado: totalFormulario,
-            parqueTotal: parqueTotalEmpresa,
-            motivo: motivoTexto,
-            observacion: observacionEmpleado.trim() || (esCoherenteFormulario ? 'Cierre de jornada balanceado sin observaciones.' : 'Sin detalle adicional especificado.'),
-            responsable: 'Admin Planta'
-        };
-
-        // Actualizar el stock físico activo con los números finales auditados
-        setStockFisico({
-            llenos: nuevaAuditoria.llenos,
-            vacios: nuevaAuditoria.vacios,
-            enCustodia: nuevaAuditoria.enCustodia,
-            mermas: nuevaAuditoria.mermas
-        });
-
-        setAuditorias([nuevaAuditoria, ...auditorias]);
-        setModalAuditoria(false);
-
-        setToast({
-            tipo: esCoherenteFormulario ? 'exito' : 'aviso',
-            mensaje: esCoherenteFormulario
-                ? `¡Cuadre Confirmado! El balance de ${parqueTotalEmpresa} bidones cuadró al 100%.`
-                : `Cuadre registrado con observación (${diferenciaFormulario > 0 ? `+${diferenciaFormulario}` : diferenciaFormulario} envases). Quedó archivado para inspección.`
-        });
+        if (!puedeModificarInventario || !inventarioDisponible || guardando) return;
+        const datos = {llenos:Number(conteoLlenos),vacios:Number(conteoVacios),
+            enCustodia:Number(conteoEnCustodia),mermas:Number(conteoMermas),
+            turno:turnoCuadre,motivo:esCoherenteFormulario?'':motivoDescuadre,
+            observacion:observacionEmpleado.trim()};
+        if (Object.values(datos).slice(0,4).some(n => !Number.isSafeInteger(n) || n < 0)) {
+            setToast({tipo:'aviso',mensaje:'Ingresa cantidades enteras y no negativas.'});return;
+        }
+        if (!esCoherenteFormulario && datos.observacion.length < 5) {
+            setToast({tipo:'aviso',mensaje:'Explica el descuadre con al menos 5 caracteres.'});return;
+        }
+        setGuardando(true);
+        try {
+            await registrarCuadreApi(token,datos);
+            await refrescarInventario();
+            setModalAuditoria(false);
+            setToast({tipo:'exito',mensaje:'Cuadre total registrado en PostgreSQL; el desglose por categoría no se almacena en el esquema actual.'});
+        } catch (error) {
+            setToast({tipo:'aviso',mensaje:error.message || 'No se registró el cuadre.'});
+        } finally {setGuardando(false);}
     };
 
-    // Handler de Llenado Rápido (para pasar envases de vacíos a llenos)
-    const handleConfirmarLlenado = (e) => {
+    // Transferencia real y atómica: vacíos -> llenos, con movimiento persistido.
+    const handleConfirmarLlenado = async (e) => {
         e.preventDefault();
-        const cant = parseInt(cantidadLlenar) || 0;
-        if (cant <= 0) return;
-
-        setStockFisico((prev) => ({
-            ...prev,
-            llenos: prev.llenos + cant,
-            vacios: Math.max(0, prev.vacios - cant)
-        }));
-        setModalLlenadoRapido(false);
-
-        setToast({
-            tipo: 'exito',
-            mensaje: `¡Lote ingresado! Se pasaron +${cant} envases de vacíos a llenos disponibles.`
-        });
+        const cant = Number(cantidadLlenar);
+        if (!puedeModificarInventario || !Number.isSafeInteger(cant) || cant <= 0 || cant > stockFisico.vacios || !inventarioDisponible || guardando) {
+            setToast({tipo:'aviso',mensaje:'Cantidad no válida o stock insuficiente.'});return;
+        }
+        setGuardando(true);
+        try {
+            await registrarLlenadoApi(token,cant);
+            setModalLlenadoRapido(false);
+            await refrescarInventario();
+            setToast({tipo:'exito',mensaje:`Se registró el llenado de ${cant} bidones en PostgreSQL.`});
+        } catch(e) {setToast({tipo:'aviso',mensaje:e.message});}
+        finally {setGuardando(false);}
     };
 
     // Filtrar auditorías históricas memoizadas
@@ -399,7 +306,7 @@ export default function InventarioPlanta() {
                         Control y Cuadre de Bidones
                     </h1>
                     <p className="text-sm text-slate-500 font-medium mt-1">
-                        Monitoreo de envases en planta, camioneta de reparto y cuadre de fin de turno.
+                        Consulta de existencias y rutas reales; llenado registrado en PostgreSQL.
                     </p>
                 </div>
 
@@ -412,8 +319,9 @@ export default function InventarioPlanta() {
                         </span>
                         <button
                             onClick={handleAbrirEditarParque}
-                            className="ml-1 p-1 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
-                            title="Cambiar la cantidad total de bidones que posee StarLife"
+                            disabled={!esAdministrador || !inventarioDisponible || cargando}
+                            title="Ajuste especial de parque: exclusivo para Administrador"
+                            className="ml-1 p-1 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer disabled:opacity-40"
                         >
                             <Edit2 className="w-3 h-3" />
                         </button>
@@ -421,6 +329,7 @@ export default function InventarioPlanta() {
 
                     <button
                         onClick={() => setModalLlenadoRapido(true)}
+                        disabled={!puedeModificarInventario || !inventarioDisponible || cargando || stockFisico.vacios === 0}
                         className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl font-bold text-xs sm:text-sm text-slate-700 bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition cursor-pointer"
                     >
                         <Plus className="w-4 h-4 text-emerald-600" />
@@ -428,12 +337,15 @@ export default function InventarioPlanta() {
                     </button>
 
                     <button
+                        disabled={!puedeModificarInventario || !inventarioDisponible || cargando || guardando}
+                        title={!puedeModificarInventario ? 'Solo supervisión y administración pueden registrar cuadres' : 'Registrar conteo total del turno'}
                         onClick={() => {
                             setConteoLlenos(stockFisico.llenos);
                             setConteoVacios(stockFisico.vacios);
                             setConteoEnCustodia(stockFisico.enCustodia);
                             setConteoMermas(stockFisico.mermas);
                             setObservacionEmpleado('');
+                            setTurnoCuadre('Manana');
                             setMotivoDescuadre('canje_pendiente');
                             setModalAuditoria(true);
                         }}
@@ -445,6 +357,13 @@ export default function InventarioPlanta() {
                 </div>
             </div>
 
+            {(cargando || errorInventario || !inventarioDisponible) && (
+                <div role="status" className={`p-4 rounded-xl border text-sm font-semibold ${errorInventario ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                    {cargando ? 'Consultando existencias reales…' : errorInventario ? `Error al consultar inventario: ${errorInventario}` : 'No existe inventario inicial registrado en PostgreSQL. No se muestran cantidades ficticias.'}
+                    {!cargando && <button type="button" onClick={refrescarInventario} className="ml-4 underline font-bold">Reintentar</button>}
+                </div>
+            )}
+            {!cargando && !errorInventario && inventarioDisponible && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">Existencias sincronizadas con PostgreSQL. {puedeModificarInventario ? 'El llenado registra movimientos reales.' : 'Tu cuenta tiene acceso de consulta; los movimientos requieren supervisión.'} El cuadre total por turno está disponible para supervisión; el desglose histórico por categoría sigue pendiente. Los ajustes de parque necesitan migración aprobada.</div>}
             {/* Toast de Notificación Automática */}
             {toast && (
                 <div
@@ -586,7 +505,7 @@ export default function InventarioPlanta() {
             </div>
 
             {/* Banner Informativo de Coherencia en Tiempo Real */}
-            <div
+            {!cargando && !errorInventario && inventarioDisponible && <div
                 className={`p-3.5 rounded-2xl border flex items-center justify-between transition-colors ${
                     balanceEnVivoCoherente
                         ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
@@ -614,9 +533,15 @@ export default function InventarioPlanta() {
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-white/80 border border-black/5">
                     {totalEnVivo} / {parqueTotalEmpresa}
                 </span>
-            </div>
+            </div>}
 
+            {!cargando && !errorInventario && inventarioDisponible && !rutaActual && <div className="p-5 rounded-2xl border border-slate-200 bg-white text-sm text-slate-600">No hay rutas pendientes o en reparto registradas en PostgreSQL.</div>}
+            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+                <h2 className="font-black text-slate-900">Últimos movimientos de inventario</h2>
+                {movimientos.length === 0 ? <p className="text-sm text-slate-500">No hay movimientos registrados.</p> : movimientos.slice(0,8).map(m=><div key={m.id} className="flex justify-between gap-4 text-xs py-2 border-b border-slate-100"><span>{m.tipo}: {m.cantidad} bidones · {m.origen} → {m.destino}</span><span className="text-slate-500">{new Date(m.fecha).toLocaleString('es-PE')}</span></div>)}
+            </section>
             {/* SECCIÓN 1: Monitoreo del Camión de Reparto */}
+            {rutaActual && (
             <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-6">
                 {/* Cabecera de la Movilidad */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -642,7 +567,7 @@ export default function InventarioPlanta() {
                     {/* Acceso Rápido al Chofer */}
                     <div className="flex items-center gap-2">
                         <a
-                            href={`https://wa.me/51${camionData.telefono.replace(/\s+/g, '')}?text=Hola%20Marcos,%20te%20escribimos%20desde%20planta%20para%20coordinar%20el%20reparto.`}
+                            href={camionData.telefono ? `https://wa.me/51${camionData.telefono.replace(/\D/g, '')}?text=Hola,%20te%20escribimos%20desde%20planta.` : undefined}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 border border-slate-200 transition"
@@ -658,7 +583,7 @@ export default function InventarioPlanta() {
                     <div className="flex items-center justify-between text-xs font-bold text-slate-500">
                         <span className="uppercase tracking-wider">Estado de la Unidad en Tiempo Real</span>
                         <span className="text-[11px] font-normal text-slate-400">
-                            Sincronizado con la ruta del chofer
+                            Estado registrado en la hoja de ruta
                         </span>
                     </div>
 
@@ -666,8 +591,8 @@ export default function InventarioPlanta() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         {/* Paso 1: Cargando en Planta */}
                         <div
-                            onClick={() => setEstadoRepartidor('esperando_carga')}
-                            className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
+
+                            className={`p-3.5 rounded-2xl border transition-all ${
                                 estadoRepartidor === 'esperando_carga'
                                     ? 'bg-amber-50 border-amber-300 shadow-xs ring-2 ring-amber-400/20'
                                     : 'bg-white border-slate-200/80 hover:bg-slate-50'
@@ -696,8 +621,8 @@ export default function InventarioPlanta() {
 
                         {/* Paso 2: Ya Salió a Ruta */}
                         <div
-                            onClick={() => setEstadoRepartidor('en_ruta')}
-                            className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
+
+                            className={`p-3.5 rounded-2xl border transition-all ${
                                 estadoRepartidor === 'en_ruta'
                                     ? 'bg-sky-50 border-sky-300 shadow-xs ring-2 ring-sky-400/20'
                                     : 'bg-white border-slate-200/80 hover:bg-slate-50'
@@ -726,8 +651,8 @@ export default function InventarioPlanta() {
 
                         {/* Paso 3: Retornando a Planta */}
                         <div
-                            onClick={() => setEstadoRepartidor('retornando')}
-                            className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
+
+                            className={`p-3.5 rounded-2xl border transition-all ${
                                 estadoRepartidor === 'retornando'
                                     ? 'bg-emerald-50 border-emerald-300 shadow-xs ring-2 ring-emerald-400/20'
                                     : 'bg-white border-slate-200/80 hover:bg-slate-50'
@@ -766,7 +691,7 @@ export default function InventarioPlanta() {
                             )}
                             {estadoRepartidor === 'en_ruta' && (
                                 <span>
-                                    <strong>En Reparto Activo:</strong> El chofer Marcos Benites salió a las <strong>{camionData.horaSalida}</strong> con {camionData.bidonesEnViaje} bidones para entregar en {camionData.rutaActual}. Retorno estimado a planta: <strong>{camionData.horaEstimadaRetorno}</strong>.
+                                    <strong>En Reparto Activo:</strong> El chofer {camionData.chofer} salió a las <strong>{camionData.horaSalida}</strong> con {camionData.bidonesEnViaje} bidones para entregar en {camionData.rutaActual}. Retorno estimado a planta: <strong>{camionData.horaEstimadaRetorno}</strong>.
                                 </span>
                             )}
                             {estadoRepartidor === 'retornando' && (
@@ -800,6 +725,7 @@ export default function InventarioPlanta() {
                 </div>
             </div>
 
+            )}
             {/* SECCIÓN 2: Historial de Cuadres Diarios de Fin de Turno */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden space-y-4">
                 <div className="p-6 sm:p-7 border-b border-slate-100 space-y-4">
@@ -883,7 +809,7 @@ export default function InventarioPlanta() {
                                         <td className="px-6 py-4 font-bold text-slate-900 text-xs">
                                             <div>{aud.fecha}</div>
                                             <span className="font-mono text-[10px] text-slate-400 font-normal">
-                                                {aud.id} · {aud.responsable}
+                                                {aud.id} · {aud.turno || "Turno no disponible"} · {aud.responsable}
                                             </span>
                                         </td>
 
@@ -892,7 +818,7 @@ export default function InventarioPlanta() {
                                             {aud.esCoherente ? (
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                                                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                                    Cuadre Exacto ({aud.totalCalculado} / {aud.parqueTotal || parqueTotalEmpresa})
+                                                    Cuadre Exacto ({aud.totalCalculado} / {aud.parqueTotal ?? parqueTotalEmpresa})
                                                 </span>
                                             ) : (
                                                 <div>
@@ -901,7 +827,7 @@ export default function InventarioPlanta() {
                                                         Descuadre ({aud.diferencia > 0 ? `+${aud.diferencia}` : aud.diferencia} envases)
                                                     </span>
                                                     <span className="block text-[11px] text-slate-400 font-normal mt-0.5">
-                                                        Total contado: {aud.totalCalculado} de {aud.parqueTotal || parqueTotalEmpresa}
+                                                        Total contado: {aud.totalCalculado} de {aud.parqueTotal ?? parqueTotalEmpresa}
                                                     </span>
                                                 </div>
                                             )}
@@ -948,171 +874,44 @@ export default function InventarioPlanta() {
                 </div>
             </div>
 
-            {/* MODAL: Ajustar Total de Bidones y Distribución */}
+            {/* MODAL: Alta o baja auditable del parque, sin redistribución ficticia. */}
             {modalEditarParque && createPortal(
-                <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
-                    <div 
-                        className="bg-white rounded-2xl p-5 sm:p-7 max-w-lg w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5 max-h-[92vh] overflow-y-auto no-scrollbar"
-                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                    >
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                                    <Boxes className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <h3 className="text-lg font-black text-slate-900">
-                                        Total de Bidones de StarLife
-                                    </h3>
-                                    <p className="text-xs text-slate-500 font-medium">
-                                        Configura el total de envases registrados y su distribución.
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setModalEditarParque(false)}
-                                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                <div className="fixed inset-0 z-[9999] bg-slate-900/65 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-lg font-black text-slate-900">Ajuste del parque de bidones</h3>
+                            <button type="button" onClick={() => setModalEditarParque(false)} disabled={guardando}><X className="w-5 h-5" /></button>
                         </div>
-
-                        <form onSubmit={handleGuardarParqueTotal} className="space-y-4">
-                            <div>
-                                <div className="flex items-center justify-between mb-1.5">
-                                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                        Cantidad Total de Bidones de la Empresa:
-                                    </label>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleRecalcularDistribucion(nuevoParqueTotalInput)}
-                                        className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 cursor-pointer"
-                                    >
-                                        <RotateCcw className="w-3 h-3" />
-                                        <span>Auto-distribuir</span>
-                                    </button>
-                                </div>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    value={nuevoParqueTotalInput}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        setNuevoParqueTotalInput(val);
-                                        if (val && parseInt(val) > 0) {
-                                            handleRecalcularDistribucion(val);
-                                        }
-                                    }}
-                                    placeholder="Ej. 120"
-                                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-900 font-black text-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                                    required
-                                />
-                                <span className="text-[11px] text-slate-500 font-medium mt-1.5 block">
-                                    Al cambiar este número, las 4 categorías se sincronizan automáticamente para que la suma sea coherente.
-                                </span>
+                        <p className="text-xs text-slate-600">Solo altas y bajas físicas de bidones vacíos en planta. Cada ajuste requiere un motivo y un comprobante en PostgreSQL. No se redistribuyen automáticamente existencias entre categorías.</p>
+                        {!esAdministrador && <p className="text-xs text-amber-700">Solo el Administrador puede realizar ajustes del parque.</p>}
+                        <form className="space-y-4" onSubmit={handleGuardarParqueTotal}>
+                            <div className="grid grid-cols-2 gap-3">
+                                <label className="text-xs font-bold text-slate-700">Operación
+                                    <select value={tipoAjuste} onChange={e=>setTipoAjuste(e.target.value)} className="mt-1 w-full border rounded-lg p-2">
+                                        <option value="Alta">Alta</option><option value="Baja">Baja</option>
+                                    </select>
+                                </label>
+                                <label className="text-xs font-bold text-slate-700">Cantidad
+                                    <input type="number" min="1" max="100000" step="1" required value={cantidadAjuste} onChange={e=>setCantidadAjuste(e.target.value)} className="mt-1 w-full border rounded-lg p-2" />
+                                </label>
                             </div>
-
-                            {/* Desglose editable de los 4 tipos de bidones */}
-                            <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-                                        Distribución de Bidones:
-                                    </span>
-                                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                                        (parseInt(edicionStock.llenos) || 0) +
-                                        (parseInt(edicionStock.vacios) || 0) +
-                                        (parseInt(edicionStock.enCustodia) || 0) +
-                                        (parseInt(edicionStock.mermas) || 0) === (parseInt(nuevoParqueTotalInput) || 0)
-                                            ? 'bg-emerald-100 text-emerald-800'
-                                            : 'bg-amber-100 text-amber-800'
-                                    }`}>
-                                        Suma: {(parseInt(edicionStock.llenos) || 0) +
-                                        (parseInt(edicionStock.vacios) || 0) +
-                                        (parseInt(edicionStock.enCustodia) || 0) +
-                                        (parseInt(edicionStock.mermas) || 0)} / {nuevoParqueTotalInput || 0}
-                                    </span>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-3 text-xs">
-                                    <div className="bg-white p-2.5 rounded-xl border border-emerald-200/80 shadow-2xs">
-                                        <label className="text-[11px] font-bold text-emerald-800 block mb-1">
-                                            Llenos en Planta
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            value={edicionStock.llenos}
-                                            onChange={(e) => setEdicionStock({ ...edicionStock, llenos: Math.max(0, parseInt(e.target.value) || 0) })}
-                                            className="w-full font-black text-slate-900 text-base bg-emerald-50/40 px-2 py-1 rounded-lg border border-emerald-100 focus:outline-none focus:bg-white"
-                                        />
-                                    </div>
-
-                                    <div className="bg-white p-2.5 rounded-xl border border-amber-200/80 shadow-2xs">
-                                        <label className="text-[11px] font-bold text-amber-800 block mb-1">
-                                            Vacíos en Planta
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            value={edicionStock.vacios}
-                                            onChange={(e) => setEdicionStock({ ...edicionStock, vacios: Math.max(0, parseInt(e.target.value) || 0) })}
-                                            className="w-full font-black text-slate-900 text-base bg-amber-50/40 px-2 py-1 rounded-lg border border-amber-100 focus:outline-none focus:bg-white"
-                                        />
-                                    </div>
-
-                                    <div className="bg-white p-2.5 rounded-xl border border-sky-200/80 shadow-2xs">
-                                        <label className="text-[11px] font-bold text-sky-800 block mb-1">
-                                            En Clientes (Canjes)
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            value={edicionStock.enCustodia}
-                                            onChange={(e) => setEdicionStock({ ...edicionStock, enCustodia: Math.max(0, parseInt(e.target.value) || 0) })}
-                                            className="w-full font-black text-slate-900 text-base bg-sky-50/40 px-2 py-1 rounded-lg border border-sky-100 focus:outline-none focus:bg-white"
-                                        />
-                                    </div>
-
-                                    <div className="bg-white p-2.5 rounded-xl border border-rose-200/80 shadow-2xs">
-                                        <label className="text-[11px] font-bold text-rose-800 block mb-1">
-                                            Mermas / Rotos
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            value={edicionStock.mermas}
-                                            onChange={(e) => setEdicionStock({ ...edicionStock, mermas: Math.max(0, parseInt(e.target.value) || 0) })}
-                                            className="w-full font-black text-slate-900 text-base bg-rose-50/40 px-2 py-1 rounded-lg border border-rose-100 focus:outline-none focus:bg-white"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="pt-2 flex gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setModalEditarParque(false)}
-                                    className="flex-1 py-3 px-4 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="flex-1 py-3 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition cursor-pointer"
-                                >
-                                    Guardar Total y Stock
-                                </button>
+                            <p className="text-xs text-slate-600">Parque actual: <strong>{parqueTotalEmpresa}</strong> · Vacíos disponibles para baja: <strong>{stockFisico.vacios}</strong></p>
+                            <label className="block text-xs font-bold text-slate-700">Motivo de ajuste
+                                <textarea required minLength={10} maxLength={250} rows={3} value={motivoAjuste} onChange={e=>setMotivoAjuste(e.target.value)} placeholder="Ej.: Compra documentada de bidones vacíos" className="mt-1 w-full border rounded-lg p-3" />
+                            </label>
+                            <div className="flex gap-3">
+                                <button type="button" onClick={() => setModalEditarParque(false)} disabled={guardando} className="flex-1 p-3 rounded-xl bg-slate-100 text-slate-700 font-bold">Cancelar</button>
+                                <button type="submit" disabled={guardando || !esAdministrador || !Number.isSafeInteger(Number(cantidadAjuste)) || Number(cantidadAjuste)<1 || motivoAjuste.trim().length<10} className="flex-1 p-3 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50">{guardando?'Guardando...':'Registrar ajuste'}</button>
                             </div>
                         </form>
                     </div>
-                </div>,
-                document.body
+                </div>, document.body
             )}
 
             {/* MODAL: Llenado Rápido de Bidones */}
             {modalLlenadoRapido && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
-                    <div 
+                    <div
                         className="bg-white rounded-2xl p-5 sm:p-8 max-w-md w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5 max-h-[92vh] overflow-y-auto no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
@@ -1141,7 +940,7 @@ export default function InventarioPlanta() {
                                 <input
                                     type="number"
                                     min={1}
-                                    max={stockFisico.vacios || 500}
+                                    max={stockFisico.vacios}
                                     value={cantidadLlenar}
                                     onChange={(e) => setCantidadLlenar(e.target.value)}
                                     className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-900 font-black text-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
@@ -1161,7 +960,7 @@ export default function InventarioPlanta() {
                                     Cancelar
                                 </button>
                                 <button
-                                    type="submit"
+                                    type="submit" disabled={guardando || !inventarioDisponible}
                                     className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition cursor-pointer"
                                 >
                                     Confirmar Llenado
@@ -1176,7 +975,7 @@ export default function InventarioPlanta() {
             {/* MODAL: Cuadre y Conciliación de Turno */}
             {modalAuditoria && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
-                    <div 
+                    <div
                         className="bg-white rounded-2xl p-4 sm:p-5 max-w-2xl w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-3.5 max-h-[92vh] overflow-y-auto overflow-x-hidden no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
@@ -1306,6 +1105,14 @@ export default function InventarioPlanta() {
                         </div>
 
                         <form onSubmit={handleGuardarAuditoria} className="space-y-3">
+                            <div className="text-xs rounded-xl p-3 bg-sky-50 text-sky-900 border border-sky-200">
+                                Se guardarán el total físico, la diferencia, el turno y la observación. El desglose por categoría solo sirve para calcular el total; la tabla actual no puede conservarlo históricamente. Este registro no modifica el stock.
+                            </div>
+                            <label className="block text-xs font-bold text-slate-700">Turno del conteo
+                                <select value={turnoCuadre} onChange={e=>setTurnoCuadre(e.target.value)} className="ml-3 px-3 py-2 border rounded-lg bg-white">
+                                    <option value="Manana">Mañana</option><option value="Tarde">Tarde</option><option value="Noche">Noche</option>
+                                </select>
+                            </label>
                             {/* 4 Tarjetas de Conteo Operativo con anclaje visual sutil */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
                                 {/* Tarjeta 1: Llenos en Planta */}
@@ -1555,7 +1362,8 @@ export default function InventarioPlanta() {
                                     type="text"
                                     value={observacionEmpleado}
                                     onChange={(e) => setObservacionEmpleado(e.target.value)}
-                                    placeholder="Observación o nota operativa de cierre (opcional)..."
+                                    placeholder={esCoherenteFormulario ? 'Observación opcional (máximo 75 caracteres)' : 'Describe la diferencia (mínimo 5 caracteres)'}
+                                    maxLength={75}
                                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 shadow-2xs transition"
                                 />
                             </div>
@@ -1571,6 +1379,7 @@ export default function InventarioPlanta() {
                                 </button>
                                 <button
                                     type="submit"
+                                    disabled={guardando || !puedeModificarInventario}
                                     className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-xs flex items-center gap-2 cursor-pointer ${
                                         esCoherenteFormulario
                                             ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-98'
@@ -1583,9 +1392,7 @@ export default function InventarioPlanta() {
                                         <AlertTriangle className="w-4 h-4 text-amber-100" />
                                     )}
                                     <span>
-                                        {esCoherenteFormulario
-                                            ? 'Confirmar Cuadre'
-                                            : 'Guardar con Observación'}
+                                        {guardando ? 'Guardando…' : esCoherenteFormulario ? 'Confirmar Cuadre' : 'Guardar con Observación'}
                                     </span>
                                 </button>
                             </div>
@@ -1598,7 +1405,7 @@ export default function InventarioPlanta() {
             {/* MODAL: Inspección de Detalle de Auditoría Pasada */}
             {auditoriaDetalle && createPortal(
                 <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
-                    <div 
+                    <div
                         className="bg-white rounded-2xl p-5 sm:p-7 max-w-md w-full shadow-xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar"
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
@@ -1610,7 +1417,7 @@ export default function InventarioPlanta() {
                                 <h3 className="text-lg font-black text-slate-900 mt-1">
                                     Detalle del Cuadre de Bidones
                                 </h3>
-                                <p className="text-xs text-slate-500 font-medium">{auditoriaDetalle.fecha}</p>
+                                <p className="text-xs text-slate-500 font-medium">{auditoriaDetalle.fecha} · {auditoriaDetalle.turno || 'Turno no disponible'}</p>
                             </div>
                             <button
                                 onClick={() => setAuditoriaDetalle(null)}
@@ -1636,8 +1443,8 @@ export default function InventarioPlanta() {
                             <div className="text-xs">
                                 <span className="font-bold block">
                                     {auditoriaDetalle.esCoherente
-                                        ? `Cuadre Exacto (${auditoriaDetalle.totalCalculado} de ${auditoriaDetalle.parqueTotal || parqueTotalEmpresa})`
-                                        : `Descuadre de ${auditoriaDetalle.diferencia > 0 ? `+${auditoriaDetalle.diferencia}` : auditoriaDetalle.diferencia} envases (${auditoriaDetalle.totalCalculado} de ${auditoriaDetalle.parqueTotal || parqueTotalEmpresa})`}
+                                        ? `Cuadre Exacto (${auditoriaDetalle.totalCalculado} de ${auditoriaDetalle.parqueTotal ?? parqueTotalEmpresa})`
+                                        : `Descuadre de ${auditoriaDetalle.diferencia > 0 ? `+${auditoriaDetalle.diferencia}` : auditoriaDetalle.diferencia} envases (${auditoriaDetalle.totalCalculado} de ${auditoriaDetalle.parqueTotal ?? parqueTotalEmpresa})`}
                                 </span>
                                 <span className="opacity-80 font-medium">{auditoriaDetalle.motivo}</span>
                             </div>
@@ -1671,7 +1478,7 @@ export default function InventarioPlanta() {
                         <div className="space-y-1">
                             <span className="text-xs font-bold text-slate-700 block">Detalle u Observación Registrada:</span>
                             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs text-slate-700 leading-relaxed font-medium">
-                                {auditoriaDetalle.observacion}
+                                {auditoriaDetalle.motivo || 'Sin observación'}
                             </div>
                         </div>
 

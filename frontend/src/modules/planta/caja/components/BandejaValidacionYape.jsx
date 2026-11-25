@@ -18,9 +18,15 @@ import {
     Trash2,
     Paperclip,
     ChevronRight,
-    ImageOff
+    ImageOff,
+    Loader2
 } from 'lucide-react';
-import { esYapePagado } from '../../../../utils/mockPedidos';
+
+// Helper local: un pedido de la API está "ya validado" si su estadoPago es 'Validado'
+function esDigitalValidado(pedido) {
+    if (!pedido) return false;
+    return pedido.estadoPago === 'Validado';
+}
 
 export default function BandejaValidacionYape({
     pedidosPendientes = [],
@@ -28,7 +34,11 @@ export default function BandejaValidacionYape({
     pedidoSeleccionado,
     onSeleccionarPedido,
     onValidarPago,
-    onRechazarPago
+    onRechazarPago,
+    loadingValidar = false,
+    loadingRechazar = false,
+    loadingDigitales = false,
+    errorDigitales = null
 }) {
     const [subTab, setSubTab] = useState('pendientes'); // 'pendientes' | 'validados'
     const [filtroTexto, setFiltroTexto] = useState('');
@@ -38,6 +48,10 @@ export default function BandejaValidacionYape({
     const [modalZoomFoto, setModalZoomFoto] = useState(null);
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
     const [imgErrorMap, setImgErrorMap] = useState({});
+
+    // ─── Estado para el flujo de rechazo con motivo ───────────────────────────
+    const [mostrarFormRechazo, setMostrarFormRechazo] = useState(false);
+    const [motivoRechazo, setMotivoRechazo] = useState('');
 
     const inputOpRef = useRef(null);
     const inputOpMobileRef = useRef(null);
@@ -99,9 +113,16 @@ export default function BandejaValidacionYape({
         );
     });
 
+    // Nunca mantener la referencia de un pedido anterior en el siguiente.
+    useEffect(() => {
+        setCodigoOperacionInput('');
+        setMostrarFormRechazo(false);
+        setMotivoRechazo('');
+    }, [pedidoKey]);
+
     // Auto-focus en input al cambiar pedido seleccionado
     useEffect(() => {
-        if (pedidoSeleccionado && !esYapePagado(pedidoSeleccionado)) {
+        if (pedidoSeleccionado && !esDigitalValidado(pedidoSeleccionado)) {
             // Intentar enfocar el input en desktop
             const timer = setTimeout(() => {
                 inputOpRef.current?.focus();
@@ -151,14 +172,17 @@ export default function BandejaValidacionYape({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [modalZoomFoto, mobileDrawerOpen, listaFiltrada, pedidoKey, onSeleccionarPedido]);
 
-    const handleConfirmar = (e) => {
+    const handleConfirmar = async (e) => {
         e?.preventDefault();
-        if (!pedidoSeleccionado) return;
-        const opFinal = codigoOperacionInput.trim() || `OP-${Math.floor(100000 + Math.random() * 900000)}`;
-        onValidarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, opFinal);
-        setCodigoOperacionInput('');
-        // En móvil cerrar drawer tras validar
-        setMobileDrawerOpen(false);
+        if (!pedidoSeleccionado || loadingValidar || loadingRechazar) return;
+        const idEnviado = pedidoSeleccionado.id || pedidoSeleccionado.codigo;
+        const opFinal = codigoOperacionInput.trim() || undefined;
+        const correcto = await onValidarPago(idEnviado, opFinal);
+        // No perder el código escrito ni cerrar el panel si la API falla.
+        if (correcto) {
+            setCodigoOperacionInput('');
+            setMobileDrawerOpen(false);
+        }
     };
 
     const handleCopiarTelefono = (telefono) => {
@@ -178,8 +202,8 @@ export default function BandejaValidacionYape({
     };
 
     // Formatear teléfono para enlace de WhatsApp seguro (sanitizar caracteres no numéricos)
-    const telefonoSanitizado = (pedidoSeleccionado?.telefono || '942909367').replace(/\D/g, '');
-    const whatsAppUrl = pedidoSeleccionado
+    const telefonoSanitizado = (pedidoSeleccionado?.telefono || '').replace(/\D/g, '');
+    const whatsAppUrl = pedidoSeleccionado && telefonoSanitizado.length === 9
         ? `https://wa.me/51${telefonoSanitizado}?text=${encodeURIComponent(
               `Hola ${pedidoSeleccionado.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar la salida de tu pedido ${pedidoSeleccionado.codigo} por S/ ${(Number(pedidoSeleccionado.total) || 0).toFixed(2)}, por favor envíanos la captura de tu voucher o tu número de operación Yape.`
           )}`
@@ -205,7 +229,7 @@ export default function BandejaValidacionYape({
             );
         }
 
-        const isPagado = esYapePagado(pedidoSeleccionado);
+        const isPagado = esDigitalValidado(pedidoSeleccionado);
         const hasImgError = pedidoKey && imgErrorMap[pedidoKey];
 
         return (
@@ -374,7 +398,7 @@ export default function BandejaValidacionYape({
                         )}
 
                         <p className="text-[10px] text-slate-500 font-medium text-center border-t border-emerald-100 pt-1.5">
-                            Admite pegado directo de portapapeles o capturas PNG/JPG
+                            Vista previa local: la imagen pegada NO se guarda en el servidor. Usa únicamente el comprobante ya registrado por el cliente para validar el pago.
                         </p>
                     </div>
 
@@ -393,10 +417,10 @@ export default function BandejaValidacionYape({
                             <div className="flex justify-between items-center gap-2">
                                 <span className="text-slate-600 font-medium">WhatsApp:</span>
                                 <div className="flex items-center gap-1 font-bold font-mono tabular-nums text-slate-900">
-                                    <span>{pedidoSeleccionado.telefono || '942 909 367'}</span>
+                                    <span>{pedidoSeleccionado.telefono || 'No registrado'}</span>
                                     <button
                                         type="button"
-                                        onClick={() => handleCopiarTelefono(pedidoSeleccionado.telefono || '942 909 367')}
+                                        onClick={() => handleCopiarTelefono(pedidoSeleccionado.telefono || 'No registrado')}
                                         className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
                                         title="Copiar número"
                                         aria-label="Copiar número telefónico"
@@ -420,6 +444,8 @@ export default function BandejaValidacionYape({
                             href={whatsAppUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => { if (whatsAppUrl === '#') e.preventDefault(); }}
+                            aria-disabled={whatsAppUrl === '#'}
                             className="min-h-[44px] w-full px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
                         >
                             <MessageCircle className="w-4 h-4 shrink-0" />
@@ -451,30 +477,89 @@ export default function BandejaValidacionYape({
                                         placeholder="Ej. 849201"
                                         value={codigoOperacionInput}
                                         onChange={(e) => setCodigoOperacionInput(e.target.value)}
-                                        className="min-h-[44px] flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono tabular-nums text-sm font-bold text-slate-900 placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600 transition"
+                                        disabled={loadingValidar || loadingRechazar}
+                                        className="min-h-[44px] flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono tabular-nums text-sm font-bold text-slate-900 placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
                                     />
                                     <button
                                         type="submit"
-                                        className="min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs shrink-0"
+                                        disabled={loadingValidar || loadingRechazar}
+                                        className="min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs shrink-0 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100"
                                     >
-                                        <Check className="w-4 h-4 stroke-[3]" />
-                                        <span>Validar y Liberar Pedido</span>
+                                        {loadingValidar ? (
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                        ) : (
+                                            <Check className="w-4 h-4 stroke-[3]" />
+                                        )}
+                                        <span>{loadingValidar ? 'Validando...' : 'Validar y Liberar Pedido'}</span>
                                     </button>
                                 </div>
                                 <p className="text-[11px] text-slate-600 font-medium">
-                                    Si confirmas en blanco, el sistema generará un correlativo oficial automáticamente.
+                                    Ingresa el código real de la operación o comprueba que el pedido ya tenga uno registrado. No se generan referencias bancarias ficticias.
                                 </p>
                             </div>
 
+                            {/* Sección de Rechazo con Motivo */}
                             <div className="flex justify-end pt-1">
-                                <button
-                                    type="button"
-                                    onClick={() => onRechazarPago(pedidoKey, 'Cliente no acreditó voucher')}
-                                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3 text-xs font-bold text-rose-700 hover:text-rose-900 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                                >
-                                    <X className="w-4 h-4 stroke-[2.5]" />
-                                    <span>Rechazar / Cancelar Pedido</span>
-                                </button>
+                                {!mostrarFormRechazo ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setMostrarFormRechazo(true); setMotivoRechazo(''); }}
+                                        disabled={loadingValidar || loadingRechazar}
+                                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3 text-xs font-bold text-rose-700 hover:text-rose-900 hover:bg-rose-50 rounded-lg transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                        <X className="w-4 h-4 stroke-[2.5]" />
+                                        <span>Rechazar Comprobante</span>
+                                    </button>
+                                ) : (
+                                    <div className="w-full space-y-2 p-3 bg-rose-50 rounded-xl border border-rose-200">
+                                        <p className="text-xs font-bold text-rose-900">
+                                            Motivo del rechazo <span className="font-normal text-rose-700">(mín. 3 caracteres — el pedido queda pendiente para reenvío)</span>
+                                        </p>
+                                        <textarea
+                                            value={motivoRechazo}
+                                            onChange={(e) => setMotivoRechazo(e.target.value)}
+                                            placeholder="Ej: Voucher ilegible, número de operación no coincide, monto incorrecto..."
+                                            rows={2}
+                                            maxLength={200}
+                                            disabled={loadingRechazar}
+                                            className="w-full px-3 py-2 rounded-lg border border-rose-300 bg-white text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-600 transition resize-none disabled:opacity-50"
+                                        />
+                                        <div className="flex justify-between items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => { setMostrarFormRechazo(false); setMotivoRechazo(''); }}
+                                                disabled={loadingRechazar}
+                                                className="min-h-[36px] px-3 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                                            >
+                                                Cancelar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={motivoRechazo.trim().length < 3 || loadingRechazar || loadingValidar}
+                                                onClick={() => {
+                                                    if (motivoRechazo.trim().length < 3) return;
+                                                    // Se conserva el motivo para corregir/reintentar ante un error HTTP.
+                                                    void (async () => {
+                                                        const correcto = await onRechazarPago(pedidoKey, motivoRechazo.trim());
+                                                        if (correcto) {
+                                                            setMostrarFormRechazo(false);
+                                                            setMotivoRechazo('');
+                                                            setMobileDrawerOpen(false);
+                                                        }
+                                                    })();
+                                                }}
+                                                className="min-h-[36px] px-4 py-2 rounded-lg font-bold text-xs text-white bg-rose-700 hover:bg-rose-800 active:scale-[0.98] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
+                                            >
+                                                {loadingRechazar ? (
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                ) : (
+                                                    <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                )}
+                                                <span>{loadingRechazar ? 'Rechazando...' : 'Confirmar Rechazo'}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </form>
                     ) : (
@@ -577,9 +662,11 @@ export default function BandejaValidacionYape({
                     </div>
                 </div>
 
+                {loadingDigitales && <div role="status" className="px-4 py-2 text-xs text-indigo-800 bg-indigo-50">Consultando pagos en StarLife...</div>}
+                {errorDigitales && <div role="alert" className="px-4 py-3 text-xs text-rose-900 bg-rose-50 border-t border-rose-200">No se pudieron cargar los pagos: {errorDigitales}</div>}
                 {/* Lista de Pedidos con scroll vertical independiente */}
                 <div className="flex-1 overflow-y-auto divide-y divide-slate-100 p-2 space-y-1.5 max-h-[520px] md:max-h-none">
-                    {listaFiltrada.length === 0 ? (
+                    {!loadingDigitales && !errorDigitales && listaFiltrada.length === 0 ? (
                         <div className="p-8 text-center space-y-2">
                             <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
                                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
@@ -600,7 +687,7 @@ export default function BandejaValidacionYape({
                             const isSelected =
                                 pedidoSeleccionado &&
                                 (pedidoSeleccionado.id === item.id || pedidoSeleccionado.codigo === item.codigo);
-                            const esPagado = esYapePagado(item);
+                            const esPagado = esDigitalValidado(item);
 
                             return (
                                 <button

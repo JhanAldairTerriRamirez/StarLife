@@ -1,4 +1,16 @@
 import prisma from '../../config/prisma.js';
+import { seleccionarPagoDigital, colocarPagoPrimero, ESTADOS_POR_VALIDAR } from './pagoDigital.utils.js';
+
+export const METODOS_DIGITALES = [
+    'Yape',
+    'Plin',
+    'Transferencia BCP',
+    'Transferencia Interbank',
+    'yape_transferencia',
+    'Transferencia',
+    'YAPE',
+    'PLIN'
+];
 
 /**
  * Servicio de Lógica de Negocio para el Módulo de Pedidos StarLife S.A.C.
@@ -73,7 +85,7 @@ class PedidosService {
             estado: estadoNormalizado,
             estado_pedido_db: p.estado_pedido,
             observaciones: p.observaciones || '',
-            
+
             // Cantidades
             cantidad: cantidadRecargas,
             envasesComprados: envasesNuevos,
@@ -96,6 +108,8 @@ class PedidosService {
             codigoOperacion: pagoPrincipal?.codigo_operacion || '',
             voucherUrl: pagoPrincipal?.voucher_url || null,
             fechaPago: pagoPrincipal?.fecha_pago || null,
+            idCajaTurno: pagoPrincipal?.id_caja_turno || null,
+            idUsuarioValidador: pagoPrincipal?.id_usuario_validador || null,
 
             // Intercambio de envases
             intercambioEnvases: p.intercambio_envases ? {
@@ -216,13 +230,13 @@ class PedidosService {
 
         return {
             total,
-            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(p))
+            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ESTADOS_POR_VALIDAR)))
         };
     }
 
     /**
      * Obtiene todos los pedidos del cliente (tanto activos como historial completo)
-     * @param {number} idCliente 
+     * @param {number} idCliente
      */
     async obtenerTodosPedidosCliente(idCliente) {
         if (!idCliente) {
@@ -633,6 +647,7 @@ class PedidosService {
             data: {
                 ...(codigoOperacion ? { codigo_operacion: codigoOperacion } : {}),
                 ...(voucherUrl ? { voucher_url: voucherUrl } : {}),
+                estado_pago: 'Pendiente', // Revertir a Pendiente si estaba Rechazado para re-evaluación
                 fecha_pago: new Date()
             }
         });
@@ -645,36 +660,415 @@ class PedidosService {
     }
 
     /**
-     * Valida el pago desde el módulo de caja / planta
-     * Requiere rol ADMINISTRADOR, CAJERO o SUPERVISOR_PLANTA
+     * Consulta pedidos con pagos digitales pendientes de validación
+     * Accesible por personal de planta (CAJERO, ADMINISTRADOR, SUPERVISOR_PLANTA)
      */
-    async validarPagoPlanta(idPedido, idUsuarioValidador, { codigoOperacion }) {
-        const pedido = await prisma.pedido.findUnique({
-            where: { id_pedido: Number(idPedido) },
-            include: { pago: true }
+    async obtenerPedidosPendientesValidacion() {
+        const pedidos = await prisma.pedido.findMany({
+            where: {
+                estado_pedido: { notIn: ['Cancelado', 'Entregado'] },
+                pago: {
+                    some: {
+                        estado_pago: { in: ['Pendiente', 'Observado'] },
+                        metodo_pago: { in: METODOS_DIGITALES }
+                    }
+                }
+            },
+            include: {
+                cliente: {
+                    include: { usuario: true }
+                },
+                direccion_entrega: true,
+                pago: {
+                    include: {
+                        usuario: {
+                            select: { id_usuario: true, nombre_completo: true }
+                        },
+                        caja_turno: true
+                    }
+                },
+                intercambio_envases: true,
+                detalle_pedido: {
+                    include: { producto: true }
+                }
+            },
+            orderBy: { fecha_emision: 'desc' }
         });
 
-        if (!pedido || pedido.pago.length === 0) {
-            const error = new Error('Pedido o pago no encontrado');
+        return {
+            total: pedidos.length,
+            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ['Validado'])))
+        };
+    }
+
+    /**
+     * Consulta pedidos con pagos digitales aprobados / validados
+     * Admite filtros opcionales de fecha, turno o turno de caja específico
+     */
+    async obtenerPedidosValidados({ fecha, turno, idCajaTurno, limit = 50, offset = 0 } = {}) {
+        const whereConditions = {
+            pago: {
+                some: {
+                    estado_pago: 'Validado',
+                    metodo_pago: { in: METODOS_DIGITALES }
+                }
+            }
+        };
+
+        // Filtro por fecha de validación/pago
+        if (fecha) {
+            const fechaInicio = new Date(`${fecha}T00:00:00.000Z`);
+            const fechaFin = new Date(`${fecha}T23:59:59.999Z`);
+            whereConditions.pago.some.fecha_pago = {
+                gte: fechaInicio,
+                lte: fechaFin
+            };
+        }
+
+        // Filtro por turno de entrega del pedido
+        if (turno) {
+            whereConditions.turno_entrega = {
+                contains: turno,
+                mode: 'insensitive'
+            };
+        }
+
+        // Filtro por id_caja_turno asignado al pago
+        if (idCajaTurno) {
+            whereConditions.pago.some.id_caja_turno = Number(idCajaTurno);
+        }
+
+        const [pedidos, total] = await Promise.all([
+            prisma.pedido.findMany({
+                where: whereConditions,
+                include: {
+                    cliente: {
+                        include: { usuario: true }
+                    },
+                    direccion_entrega: true,
+                    pago: {
+                        include: {
+                            usuario: {
+                                select: { id_usuario: true, nombre_completo: true }
+                            },
+                            caja_turno: true
+                        }
+                    },
+                    intercambio_envases: true,
+                    detalle_pedido: {
+                        include: { producto: true }
+                    }
+                },
+                orderBy: { fecha_emision: 'desc' },
+                take: Math.min(Number(limit) || 50, 100),
+                skip: Number(offset) || 0
+            }),
+            prisma.pedido.count({ where: whereConditions })
+        ]);
+
+        return {
+            total,
+            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(p))
+        };
+    }
+
+    /**
+     * Valida el pago desde el módulo de caja / planta y aprueba el pedido
+     * Registra validador, OP, turno activo y transiciona el pedido a 'Aprobado' en una transacción Prisma
+     */
+    async validarPagoPlanta(idPedido, idUsuarioValidador, { codigoOperacion, idCajaTurno, observaciones } = {}) {
+        const esNumero = !isNaN(Number(idPedido));
+        const whereCond = esNumero
+            ? { id_pedido: Number(idPedido) }
+            : { codigo_pedido: String(idPedido).trim() };
+
+        const pedido = await prisma.pedido.findFirst({
+            where: whereCond,
+            include: {
+                pago: true,
+                cliente: { include: { usuario: true } }
+            }
+        });
+
+        if (!pedido) {
+            const error = new Error(`El pedido ${idPedido} no fue encontrado`);
             error.statusCode = 404;
             throw error;
         }
 
-        const pago = pedido.pago[0];
+        // Validación de estado del pedido
+        if (['Cancelado', 'Entregado'].includes(pedido.estado_pedido)) {
+            const error = new Error(`No se puede validar el pago: El pedido #${pedido.codigo_pedido} ya se encuentra '${pedido.estado_pedido}'`);
+            error.statusCode = 400;
+            throw error;
+        }
 
-        const pagoValidado = await prisma.pago.update({
-            where: { id_pago: pago.id_pago },
-            data: {
-                estado_pago: 'Validado',
-                id_usuario_validador: idUsuarioValidador,
-                ...(codigoOperacion ? { codigo_operacion: codigoOperacion } : {})
+        if (!pedido.pago || pedido.pago.length === 0) {
+            const error = new Error(`El pedido #${pedido.codigo_pedido} no cuenta con un registro de pago asociado`);
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const pagoPrincipal = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ESTADOS_POR_VALIDAR);
+        if (!pagoPrincipal) {
+            const error = new Error('No se identificó un único pago digital pendiente para este pedido. Actualiza la bandeja o revisa sus comprobantes.');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        // Prevención de validaciones duplicadas
+        if (pagoPrincipal.estado_pago === 'Validado') {
+            const error = new Error(`Validación duplicada: El pago del pedido #${pedido.codigo_pedido} ya fue validado previamente (Código OP: #${pagoPrincipal.codigo_operacion || 'S/N'}, Validador ID: ${pagoPrincipal.id_usuario_validador || 'N/A'})`);
+            error.statusCode = 409;
+            throw error;
+        }
+
+        // Validación del método de pago digital
+        if (!METODOS_DIGITALES.includes(pagoPrincipal.metodo_pago)) {
+            const error = new Error(`El método de pago es '${pagoPrincipal.metodo_pago}'. La validación digital de comprobantes en caja aplica únicamente a pagos por Yape, Plin o Transferencia bancaria`);
+            error.statusCode = 400;
+            throw error;
+        }
+
+        // El turno nunca puede atribuirse arbitrariamente a otro cajero.
+        // Si no hay turno propio, se valida sin asociarlo y se informa la advertencia.
+        let turnoActivo = null;
+        if (idCajaTurno) {
+            turnoActivo = await prisma.caja_turno.findFirst({
+                where: {
+                    id_caja_turno: Number(idCajaTurno),
+                    id_usuario_cajero: idUsuarioValidador,
+                    estado_caja: 'Abierta'
+                }
+            });
+            if (!turnoActivo) {
+                const error = new Error('El turno indicado no está abierto o no pertenece al usuario autenticado');
+                error.statusCode = 403;
+                throw error;
             }
+        } else {
+            turnoActivo = await prisma.caja_turno.findFirst({
+                where: { id_usuario_cajero: idUsuarioValidador, estado_caja: 'Abierta' },
+                orderBy: { fecha_apertura: 'desc' }
+            });
+        }
+
+        const idTurnoAsignado = turnoActivo ? turnoActivo.id_caja_turno : null;
+        // Nunca inventar referencias bancarias: la operación debe existir y ser verificable.
+        const opFinal = codigoOperacion?.trim() || pagoPrincipal.codigo_operacion?.trim();
+        if (!opFinal) {
+            const error = new Error('Ingresa el código de operación real del pago antes de validarlo');
+            error.statusCode = 400;
+            throw error;
+        }
+        const montoValidado = Number(pagoPrincipal.monto_pagado);
+
+        // Transacción atómica en Prisma
+        const resultadoTx = await prisma.$transaction(async (tx) => {
+            // 1. Actualizar el pago a Validado con el validador, OP y turno
+            // Escritura condicional: evita duplicar el abono en caja si dos cajeros confirman a la vez.
+            const aplicado = await tx.pago.updateMany({
+                where: {
+                    id_pago: pagoPrincipal.id_pago,
+                    estado_pago: { in: ['Pendiente', 'Observado'] }
+                },
+                data: {
+                    estado_pago: 'Validado',
+                    id_usuario_validador: idUsuarioValidador,
+                    id_caja_turno: idTurnoAsignado,
+                    codigo_operacion: opFinal,
+                    fecha_pago: new Date()
+                }
+            });
+            if (aplicado.count !== 1) {
+                const error = new Error('El comprobante ya fue procesado por otro operador. Actualiza la bandeja.');
+                error.statusCode = 409;
+                throw error;
+            }
+            const pagoActualizado = await tx.pago.findUnique({ where: { id_pago: pagoPrincipal.id_pago } });
+
+            // 2. Transicionar el pedido a 'Aprobado' para autorizar la programación logística
+            const obsActualizada = observaciones?.trim()
+                ? (pedido.observaciones ? `${pedido.observaciones} | ${observaciones.trim()}` : observaciones.trim()).slice(0, 200)
+                : pedido.observaciones;
+
+            const pedidoActualizado = await tx.pedido.update({
+                where: { id_pedido: pedido.id_pedido },
+                data: {
+                    estado_pedido: 'Aprobado',
+                    observaciones: obsActualizada,
+                    fecha_actualizacion: new Date()
+                },
+                include: {
+                    cliente: { include: { usuario: true } },
+                    direccion_entrega: true,
+                    pago: {
+                        include: {
+                            usuario: { select: { id_usuario: true, nombre_completo: true } },
+                            caja_turno: true
+                        }
+                    },
+                    intercambio_envases: true,
+                    detalle_pedido: { include: { producto: true } }
+                }
+            });
+
+            // 3. Si existe un turno abierto, acumular el importe al total_digital_validado
+            if (turnoActivo) {
+                await tx.caja_turno.update({
+                    where: { id_caja_turno: turnoActivo.id_caja_turno },
+                    data: {
+                        total_digital_validado: {
+                            increment: montoValidado
+                        }
+                    }
+                });
+            }
+
+            return {
+                pago: pagoActualizado,
+                pedido: pedidoActualizado
+            };
+        }, {
+            maxWait: 10000,
+            timeout: 25000
         });
 
         return {
             success: true,
-            message: 'Pago validado exitosamente en caja',
-            pago: pagoValidado
+            message: `Pago validado exitosamente con OP #${opFinal}. Pedido #${pedido.codigo_pedido} aprobado para despacho.`,
+            data: {
+                pago: resultadoTx.pago,
+                pedido: this.formatearPedidoParaCliente(resultadoTx.pedido),
+                turnoAsignado: turnoActivo ? {
+                    id_caja_turno: turnoActivo.id_caja_turno,
+                    turno: turnoActivo.turno,
+                    id_usuario_cajero: turnoActivo.id_usuario_cajero
+                } : null,
+                avisoTurno: !turnoActivo
+                    ? 'Aviso: No se encontró un turno de caja abierto; el pago fue validado sin asignación a turno de caja.'
+                    : null
+            }
+        };
+    }
+
+    /**
+     * Rechaza el comprobante de pago digital con motivo obligatorio.
+     * No cancela el pedido para permitir que el cliente presente un nuevo voucher/código de operación.
+     */
+    async rechazarPagoPlanta(idPedido, idUsuarioValidador, { motivo }) {
+        if (!motivo || motivo.trim().length < 3) {
+            const error = new Error('El motivo del rechazo es obligatorio y debe tener al menos 3 caracteres');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const esNumero = !isNaN(Number(idPedido));
+        const whereCond = esNumero
+            ? { id_pedido: Number(idPedido) }
+            : { codigo_pedido: String(idPedido).trim() };
+
+        const pedido = await prisma.pedido.findFirst({
+            where: whereCond,
+            include: {
+                pago: true,
+                cliente: { include: { usuario: true } }
+            }
+        });
+
+        if (!pedido) {
+            const error = new Error(`El pedido ${idPedido} no fue encontrado`);
+            error.statusCode = 404;
+            throw error;
+        }
+
+        // Validación de estado del pedido
+        if (['Cancelado', 'Entregado'].includes(pedido.estado_pedido)) {
+            const error = new Error(`No se puede rechazar el comprobante: El pedido #${pedido.codigo_pedido} ya se encuentra '${pedido.estado_pedido}'`);
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (!pedido.pago || pedido.pago.length === 0) {
+            const error = new Error(`El pedido #${pedido.codigo_pedido} no cuenta con un registro de pago asociado`);
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const pagoPrincipal = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ESTADOS_POR_VALIDAR);
+        if (!pagoPrincipal) {
+            const error = new Error('No se identificó un único pago digital pendiente para este pedido. Actualiza la bandeja o revisa sus comprobantes.');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        // No se puede rechazar si ya fue validado
+        if (pagoPrincipal.estado_pago === 'Validado') {
+            const error = new Error(`Operación inválida: El pago del pedido #${pedido.codigo_pedido} ya fue validado y acreditado`);
+            error.statusCode = 409;
+            throw error;
+        }
+
+        // Transacción atómica en Prisma
+        const resultadoTx = await prisma.$transaction(async (tx) => {
+            // 1. Marcar el pago como Rechazado
+            const aplicado = await tx.pago.updateMany({
+                where: {
+                    id_pago: pagoPrincipal.id_pago,
+                    estado_pago: { in: ['Pendiente', 'Observado'] }
+                },
+                data: {
+                    estado_pago: 'Rechazado',
+                    id_usuario_validador: idUsuarioValidador
+                }
+            });
+            if (aplicado.count !== 1) {
+                const error = new Error('El comprobante ya fue procesado. Actualiza la bandeja.');
+                error.statusCode = 409;
+                throw error;
+            }
+            const pagoActualizado = await tx.pago.findUnique({ where: { id_pago: pagoPrincipal.id_pago } });
+
+            // 2. Registrar el motivo en las observaciones del pedido
+            // El estado del pedido se mantiene en 'Pendiente' (no se cancela) para permitir reenvío de comprobante
+            const notaMotivo = `[Comprobante rechazado: ${motivo.trim()}]`;
+            const obsActualizada = pedido.observaciones
+                ? `${pedido.observaciones} | ${notaMotivo}`.slice(0, 200)
+                : notaMotivo.slice(0, 200);
+
+            const pedidoActualizado = await tx.pedido.update({
+                where: { id_pedido: pedido.id_pedido },
+                data: {
+                    estado_pedido: 'Pendiente',
+                    observaciones: obsActualizada,
+                    fecha_actualizacion: new Date()
+                },
+                include: {
+                    cliente: { include: { usuario: true } },
+                    direccion_entrega: true,
+                    pago: true,
+                    intercambio_envases: true,
+                    detalle_pedido: { include: { producto: true } }
+                }
+            });
+
+            return {
+                pago: pagoActualizado,
+                pedido: pedidoActualizado
+            };
+        }, {
+            maxWait: 10000,
+            timeout: 25000
+        });
+
+        return {
+            success: true,
+            message: `Comprobante rechazado correctamente: "${motivo.trim()}". El pedido #${pedido.codigo_pedido} se mantiene pendiente para reenvío de comprobante.`,
+            data: {
+                pago: resultadoTx.pago,
+                pedido: this.formatearPedidoParaCliente(resultadoTx.pedido),
+                motivoRechazo: motivo.trim()
+            }
         };
     }
 }

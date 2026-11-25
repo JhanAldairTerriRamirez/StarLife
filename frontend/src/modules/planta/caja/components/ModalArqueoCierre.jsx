@@ -31,26 +31,32 @@ export default function ModalArqueoCierre({
     isOpen,
     onClose,
     efectivoTeorico = 0,
-    onConfirmarCierre
+    onConfirmarCierre,
+    guardando = false
 }) {
     // Conteo por denominación: { 200: 0, 100: 5, ... }
     const [cantidades, setCantidades] = useState({});
     const [observaciones, setObservaciones] = useState('');
 
+    useEffect(() => {
+        if (isOpen) { setCantidades({}); setObservaciones(''); }
+    }, [isOpen]);
+
     // Manejo de tecla Escape
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (e) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !guardando) {
                 onClose();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, onClose]);
+    }, [isOpen, onClose, guardando]);
 
     const handleCantidadChange = (valor, strQty) => {
-        const qty = parseInt(strQty, 10) || 0;
+        const parsed = Number(strQty);
+        const qty = Number.isSafeInteger(parsed) && parsed >= 0 ? Math.min(parsed, 1000000) : 0;
         setCantidades((prev) => ({
             ...prev,
             [valor]: Math.max(0, qty)
@@ -85,6 +91,7 @@ export default function ModalArqueoCierre({
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (guardando || Math.round(diferencia * 100) !== 0) return;
         onConfirmarCierre({
             totalContado: totalFisicoContado,
             diferencia,
@@ -95,7 +102,7 @@ export default function ModalArqueoCierre({
 
     return createPortal(
         <div
-            onClick={onClose}
+            onClick={() => { if (!guardando) onClose(); }}
             className="fixed inset-0 z-[99999] bg-slate-900/65 backdrop-blur-xs flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 overflow-hidden sm:overflow-y-auto animate-in fade-in duration-150"
             role="dialog"
             aria-modal="true"
@@ -124,7 +131,7 @@ export default function ModalArqueoCierre({
                     </div>
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={() => { if (!guardando) onClose(); }}
                         className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer shrink-0"
                         aria-label="Cerrar modal de arqueo"
                     >
@@ -293,11 +300,16 @@ export default function ModalArqueoCierre({
                         </div>
                     )}
 
+                    {Math.round(diferencia * 100) !== 0 && (
+                        <p role="alert" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                            Cierre con descuadre no disponible hasta habilitar el registro auditable de observaciones. Revisa el efectivo contado o solicita conciliación administrativa.
+                        </p>
+                    )}
                     {/* Botones de Acción (Fijos al final) */}
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
                         <button
                             type="button"
-                            onClick={onClose}
+                            onClick={() => { if (!guardando) onClose(); }}
                             className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-[0.98] transition cursor-pointer"
                         >
                             Volver a Operaciones
@@ -305,10 +317,11 @@ export default function ModalArqueoCierre({
 
                         <button
                             type="submit"
+                            disabled={guardando || Math.round(diferencia * 100) !== 0}
                             className="min-h-[44px] px-5 sm:px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center gap-2 cursor-pointer shadow-xs shrink-0"
                         >
                             <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
-                            <span>Confirmar Arqueo y Cerrar Turno</span>
+                            <span>{guardando ? 'Cerrando turno...' : 'Confirmar Arqueo y Cerrar Turno'}</span>
                         </button>
                     </div>
                 </form>
