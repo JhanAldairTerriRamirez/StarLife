@@ -35,11 +35,36 @@ export async function consultarInventario() {
         prisma.movimiento_inventario.findMany({orderBy:{fecha_movimiento:'desc'},take:30}),
         prisma.cuadre_diario_inventario.findMany({orderBy:{fecha_auditoria:'desc'},take:30,include:{usuario:{select:{nombre_completo:true}}}}),
     ]);
+    let ajustesParque = [];
+    if (prisma.ajuste_parque_bidon) {
+        try {
+            const lista = await prisma.ajuste_parque_bidon.findMany({
+                orderBy: { fecha_ajuste: 'desc' },
+                take: 20,
+                include: { usuario: { select: { nombre_completo: true } } },
+            });
+            ajustesParque = lista.map(a => ({
+                id: Number(a.id_ajuste),
+                tipo: a.tipo_ajuste,
+                cantidad: a.cantidad,
+                vaciosAntes: a.vacios_antes,
+                vaciosDespues: a.vacios_despues,
+                parqueAntes: a.parque_antes,
+                parqueDespues: a.parque_despues,
+                motivo: a.motivo,
+                fecha: a.fecha_ajuste,
+                responsable: a.usuario?.nombre_completo || 'Administrador',
+            }));
+        } catch (err) {
+            if (err.code !== 'P2021') throw err;
+        }
+    }
     return {
         inventario: dtoInventario(actual),
         rutas: rutas.map(r=>({id:r.id_hoja_ruta,codigo:r.codigo_ruta,estado:r.estado_ruta,chofer:r.usuario?.nombre_completo || 'Sin chofer',telefono:r.usuario?.telefono || '',placa:r.vehiculo?.placa_rodaje || '—',unidad:r.vehiculo?.marca_modelo || 'Unidad asignada',capacidad:r.vehiculo?.capacidad_bidones || 0,bidonesSalida:r.bidones_cargados_salida,bidonesRetorno:r.bidones_retornados_vacios,pedidos:r.parada_ruta.map(p=>({codigo:p.pedido.codigo_pedido,estado:p.estado_visita}))})),
         movimientos: movimientos.map(m=>({id:m.id_movimiento,tipo:m.tipo_movimiento,cantidad:m.cantidad_bidones,fecha:m.fecha_movimiento,origen:m.origen_ubicacion,destino:m.destino_ubicacion})),
         cuadres: cuadres.map(c=>({id:c.id_cuadre_inv,fecha:c.fecha_auditoria,turno:c.turno_auditoria,totalCalculado:c.conteo_fisico_total,parqueTotal:c.saldo_teorico_esperado,diferencia:c.diferencia_balance,resultado:c.resultado_evaluacion,motivo:c.motivo_descuadre,responsable:c.usuario?.nombre_completo || 'Usuario'})),
+        ajustesParque,
     };
 }
 
@@ -54,7 +79,7 @@ export async function llenarBidones(cantidad) {
             data:{stock_vacios_planta:{decrement:n},stock_llenos_planta:{increment:n},fecha_balance:new Date()}
         });
         if (resultado.count !== 1) {const e = new Error('No existen suficientes bidones vacíos disponibles. Actualice el inventario.');e.statusCode=409;throw e;}
-        await tx.movimiento_inventario.create({data:{id_inventario:actual.id_inventario,tipo_movimiento:'Llenado',cantidad_bidones:n,origen_ubicacion:'Vacíos en planta',destino_ubicacion:'Llenos en planta'}});
+        await tx.movimiento_inventario.create({data:{id_inventario:actual.id_inventario,tipo_movimiento:'Ingreso por Llenado/Producción',cantidad_bidones:n,origen_ubicacion:'Vacíos en planta',destino_ubicacion:'Llenos en planta'}});
         return {cantidad:n};
     });
 }
@@ -98,7 +123,7 @@ export async function registrarCuadre(idUsuarioAuditor, body) {
             conteo_fisico_total:datos.total,
             saldo_teorico_esperado:inventario.total_parque_empresa,
             diferencia_balance:diferencia,
-            resultado_evaluacion:diferencia === 0 ? 'Conforme' : 'Observado',
+            resultado_evaluacion:diferencia === 0 ? 'Cuadrado Exacto' : (diferencia < 0 ? 'Faltante de Envases' : 'Sobrante no Registrado'),
             motivo_descuadre:razon
         }});
         return {id:creado.id_cuadre_inv,turno:creado.turno_auditoria,totalContado:creado.conteo_fisico_total,
@@ -152,7 +177,7 @@ export async function ajustarParque(idUsuario, body) {
             stock_vacios_planta:vaciosNuevo,total_parque_empresa:totalNuevo,fecha_balance:new Date()
         }});
         await tx.movimiento_inventario.create({data:{
-            id_inventario:actual.id_inventario, tipo_movimiento:tipo === 'Alta' ? 'Alta de parque' : 'Baja de parque',
+            id_inventario:actual.id_inventario, tipo_movimiento:tipo === 'Alta' ? 'Compra y Alta de Bidones Nuevos' : 'Baja Definitiva por Merma',
             cantidad_bidones:cantidad,origen_ubicacion:tipo === 'Alta' ? 'Alta autorizada' : 'Vacíos en planta',
             destino_ubicacion:tipo === 'Alta' ? 'Vacíos en planta' : 'Baja autorizada'
         }});

@@ -88,10 +88,16 @@ export default function EstadisticasPlantaPage() {
           <Grafico titulo="Cobros validados y gastos de caja (S/)" data={series} keys={[{key:'ingresos',nombre:'Ingresos'},{key:'gastos',nombre:'Gastos'}]}/>
           <Grafico titulo="Bidones y pedidos registrados" data={series} keys={[{key:'bidones',nombre:'Bidones'},{key:'pedidos',nombre:'Pedidos'}]}/>
         </div>
-        <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-          <h2 className="font-black text-slate-800">Inventario actual</h2>
-          <p className="text-sm text-slate-600 mt-2">Parque de bidones: <strong>{data.indicadores.parqueBidones == null ? 'Sin registro' : entero(data.indicadores.parqueBidones)}</strong> · Vacíos en planta: <strong>{data.indicadores.stockVacios == null ? '—' : entero(data.indicadores.stockVacios)}</strong> · Llenos en planta: <strong>{data.indicadores.stockLlenos == null ? '—' : entero(data.indicadores.stockLlenos)}</strong></p>
-        </section>
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-black text-slate-800">Inventario actual</h2>
+            <p className="text-sm text-slate-600 mt-2">Parque de bidones: <strong>{data.indicadores.parqueBidones == null ? 'Sin registro' : entero(data.indicadores.parqueBidones)}</strong> · Vacíos en planta: <strong>{data.indicadores.stockVacios == null ? '—' : entero(data.indicadores.stockVacios)}</strong> · Llenos en planta: <strong>{data.indicadores.stockLlenos == null ? '—' : entero(data.indicadores.stockLlenos)}</strong></p>
+          </section>
+          <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <h2 className="font-black text-slate-800">Liquidaciones y caja del periodo</h2>
+            <p className="text-sm text-slate-600 mt-2">Turnos abiertos/cerrados: <strong>{entero(data.indicadores.turnosCaja)}</strong> · Rutas liquidadas: <strong>{entero(data.indicadores.liquidacionesRegistradas)}</strong> · Efectivo rendido en rutas: <strong>{moneda(data.indicadores.efectivoLiquidadoRutas)}</strong></p>
+          </section>
+        </div>
         <section className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-950">
           <h2 className="font-black mb-2">Alcance de los indicadores</h2>
           <ul className="list-disc pl-5 space-y-1">{data.notas.map(n => <li key={n}>{n}</li>)}</ul>

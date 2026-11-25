@@ -1,4 +1,10 @@
-const TURNOS_CUADRE = new Set(['Manana', 'Tarde', 'Noche']);
+const TURNOS_MAP = {
+    'Cierre Mañana': 'Cierre Mañana',
+    'Cierre Diario/Noche': 'Cierre Diario/Noche',
+    Manana: 'Cierre Mañana',
+    Tarde: 'Cierre Mañana',
+    Noche: 'Cierre Diario/Noche',
+};
 const MOTIVOS_CUADRE = new Set(['canje_pendiente', 'extraviado', 'merma', 'compra_nueva', 'otro']);
 
 export function validarCuadre(body) {
@@ -14,7 +20,8 @@ export function validarCuadre(body) {
         }
         cantidades[categoria] = v;
     }
-    if (!TURNOS_CUADRE.has(body.turno)) {
+    const turnoBD = TURNOS_MAP[body.turno];
+    if (!turnoBD) {
         const e = new Error('Turno de auditoría no válido.'); e.statusCode = 400; throw e;
     }
     const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
@@ -22,7 +29,7 @@ export function validarCuadre(body) {
     if (observacion.length > 75 || (motivo && !MOTIVOS_CUADRE.has(motivo))) {
         const e = new Error('Motivo u observación inválidos.'); e.statusCode = 400; throw e;
     }
-    return { ...cantidades, turno:body.turno, motivo, observacion,
+    return { ...cantidades, turno:turnoBD, motivo, observacion,
         total: cantidades.llenos + cantidades.vacios + cantidades.enCustodia + cantidades.mermas };
 }
 

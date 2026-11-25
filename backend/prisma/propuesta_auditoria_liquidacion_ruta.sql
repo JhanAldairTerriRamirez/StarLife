@@ -68,10 +68,12 @@ CREATE TABLE IF NOT EXISTS liquidacion_ruta (
     CONSTRAINT chk_observacion_si_descuadre
         CHECK (diferencia_efectivo = 0.00 OR (observaciones IS NOT NULL AND length(trim(observaciones)) >= 5)),
 
-    -- Consistencia del estado según descuadre financiero o de envases
+    -- Consistencia del estado: la conformidad financiera exige diferencia de efectivo = 0.00.
+    -- Las diferencias de envases (custodia con clientes o compras) se registran en diferencia_envases
+    -- sin invalidar la conformidad monetaria de la ruta.
     CONSTRAINT chk_estado_consistente_con_diferencia
         CHECK (
-            (diferencia_efectivo = 0.00 AND diferencia_envases = 0 AND estado_liquidacion = 'Conforme')
+            (diferencia_efectivo = 0.00)
             OR (estado_liquidacion IN ('Observada', 'Ajustada'))
         )
 );

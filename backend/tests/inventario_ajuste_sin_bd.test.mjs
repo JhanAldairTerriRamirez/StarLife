@@ -16,9 +16,9 @@ test('rechaza cantidades, tipo o motivos inválidos', () => {
   {tipo:'Baja',cantidad:1,motivo:'muy corto'},
  ]) assert.throws(()=>validarAjusteParque(entrada));
 });
-test('alta y baja requieren rol elevado y auditoría obligatoria', () => {
+test('alta y baja requieren rol administrador y auditoría obligatoria', () => {
  const rutas=leer('inventario.routes.js'); const servicio=leer('inventario.service.js');
- assert.match(rutas,/post\('\/ajustes-parque', requireRole\('ADMINISTRADOR', 'SUPERVISOR_PLANTA'\)/);
+ assert.match(rutas,/post\('\/ajustes-parque', requireRole\('ADMINISTRADOR'\)/);
  assert.match(servicio,/to_regclass\('public.ajuste_parque_bidon'\)/);
  assert.match(servicio,/INSERT INTO ajuste_parque_bidon/);
  assert.match(servicio,/FOR UPDATE/);

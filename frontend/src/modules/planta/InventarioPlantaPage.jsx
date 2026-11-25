@@ -49,6 +49,7 @@ export default function InventarioPlanta() {
     const { token, user } = useAuth();
     const rolActual = user?.rol?.nombre_rol || user?.nombre_rol || user?.rol_nombre;
     const puedeModificarInventario = ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolActual);
+    const esAdministrador = rolActual === 'ADMINISTRADOR';
     const [parqueTotalEmpresa, setParqueTotalEmpresa] = useState(0);
     const [stockFisico, setStockFisico] = useState({llenos:0,vacios:0,enCustodia:0,mermas:0});
     const [inventarioDisponible, setInventarioDisponible] = useState(false);
@@ -153,7 +154,7 @@ export default function InventarioPlanta() {
 
     const handleGuardarParqueTotal = async (e) => {
         e.preventDefault();
-        if (guardando || !puedeModificarInventario) return;
+        if (guardando || !esAdministrador) return;
         setGuardando(true);
         try {
             await registrarAjusteParqueApi(token, {tipo:tipoAjuste,cantidad:Number(cantidadAjuste),motivo:motivoAjuste});
@@ -318,9 +319,9 @@ export default function InventarioPlanta() {
                         </span>
                         <button
                             onClick={handleAbrirEditarParque}
-                            disabled={!puedeModificarInventario || !inventarioDisponible || cargando}
-                            title="Ajuste de parque: requiere supervisión y tabla de auditoría"
-                            className="ml-1 p-1 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+                            disabled={!esAdministrador || !inventarioDisponible || cargando}
+                            title="Ajuste especial de parque: exclusivo para Administrador"
+                            className="ml-1 p-1 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer disabled:opacity-40"
                         >
                             <Edit2 className="w-3 h-3" />
                         </button>
@@ -882,7 +883,7 @@ export default function InventarioPlanta() {
                             <button type="button" onClick={() => setModalEditarParque(false)} disabled={guardando}><X className="w-5 h-5" /></button>
                         </div>
                         <p className="text-xs text-slate-600">Solo altas y bajas físicas de bidones vacíos en planta. Cada ajuste requiere un motivo y un comprobante en PostgreSQL. No se redistribuyen automáticamente existencias entre categorías.</p>
-                        {!puedeModificarInventario && <p className="text-xs text-amber-700">Tu rol actual es de consulta. Se requiere supervisión para guardar.</p>}
+                        {!esAdministrador && <p className="text-xs text-amber-700">Solo el Administrador puede realizar ajustes del parque.</p>}
                         <form className="space-y-4" onSubmit={handleGuardarParqueTotal}>
                             <div className="grid grid-cols-2 gap-3">
                                 <label className="text-xs font-bold text-slate-700">Operación
@@ -900,7 +901,7 @@ export default function InventarioPlanta() {
                             </label>
                             <div className="flex gap-3">
                                 <button type="button" onClick={() => setModalEditarParque(false)} disabled={guardando} className="flex-1 p-3 rounded-xl bg-slate-100 text-slate-700 font-bold">Cancelar</button>
-                                <button type="submit" disabled={guardando || !puedeModificarInventario || !Number.isSafeInteger(Number(cantidadAjuste)) || Number(cantidadAjuste)<1 || motivoAjuste.trim().length<10} className="flex-1 p-3 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50">{guardando?'Guardando...':'Registrar ajuste'}</button>
+                                <button type="submit" disabled={guardando || !esAdministrador || !Number.isSafeInteger(Number(cantidadAjuste)) || Number(cantidadAjuste)<1 || motivoAjuste.trim().length<10} className="flex-1 p-3 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50">{guardando?'Guardando...':'Registrar ajuste'}</button>
                             </div>
                         </form>
                     </div>

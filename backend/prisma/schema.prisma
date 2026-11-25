@@ -11,17 +11,17 @@ datasource db {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model caja_turno {
-  id_caja_turno          Int               @id @default(autoincrement())
+  id_caja_turno          Int                @id @default(autoincrement())
   id_usuario_cajero      Int
-  fecha_apertura         DateTime          @default(now()) @db.Timestamptz(6)
-  turno                  String            @db.VarChar(20)
-  monto_apertura         Decimal           @default(100.00) @db.Decimal(10, 2)
-  total_efectivo_caja    Decimal           @default(0.00) @db.Decimal(10, 2)
-  total_digital_validado Decimal           @default(0.00) @db.Decimal(10, 2)
-  monto_cierre_real      Decimal?          @db.Decimal(10, 2)
-  fecha_cierre           DateTime?         @db.Timestamptz(6)
-  estado_caja            String            @default("Abierta") @db.VarChar(20)
-  usuario                usuario           @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_caja_usuario")
+  fecha_apertura         DateTime           @default(now()) @db.Timestamptz(6)
+  turno                  String             @db.VarChar(20)
+  monto_apertura         Decimal            @default(100.00) @db.Decimal(10, 2)
+  total_efectivo_caja    Decimal            @default(0.00) @db.Decimal(10, 2)
+  total_digital_validado Decimal            @default(0.00) @db.Decimal(10, 2)
+  monto_cierre_real      Decimal?           @db.Decimal(10, 2)
+  fecha_cierre           DateTime?          @db.Timestamptz(6)
+  estado_caja            String             @default("Abierta") @db.VarChar(20)
+  usuario                usuario            @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_caja_usuario")
   gasto_operativo        gasto_operativo[]
   pago                   pago[]
   liquidacion_ruta       liquidacion_ruta[]
@@ -116,18 +116,18 @@ model gasto_operativo {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model hoja_ruta {
-  id_hoja_ruta              Int           @id @default(autoincrement())
-  codigo_ruta               String        @unique @db.VarChar(20)
+  id_hoja_ruta              Int               @id @default(autoincrement())
+  codigo_ruta               String            @unique @db.VarChar(20)
   id_vehiculo               Int
   id_usuario_chofer         Int
-  fecha_despacho            DateTime      @db.Date
-  turno_despacho            String        @db.VarChar(20)
+  fecha_despacho            DateTime          @db.Date
+  turno_despacho            String            @db.VarChar(20)
   bidones_cargados_salida   Int
-  bidones_retornados_vacios Int           @default(0)
-  total_efectivo_rendido    Decimal       @default(0.00) @db.Decimal(10, 2)
-  estado_ruta               String        @default("Planificada") @db.VarChar(25)
-  fecha_creacion            DateTime      @default(now()) @db.Timestamptz(6)
-  usuario                   usuario       @relation(fields: [id_usuario_chofer], references: [id_usuario], map: "fk_hoja_chofer")
+  bidones_retornados_vacios Int               @default(0)
+  total_efectivo_rendido    Decimal           @default(0.00) @db.Decimal(10, 2)
+  estado_ruta               String            @default("Planificada") @db.VarChar(25)
+  fecha_creacion            DateTime          @default(now()) @db.Timestamptz(6)
+  usuario                   usuario           @relation(fields: [id_usuario_chofer], references: [id_usuario], map: "fk_hoja_chofer")
   vehiculo                  vehiculo          @relation(fields: [id_vehiculo], references: [id_vehiculo], map: "fk_hoja_vehiculo")
   parada_ruta               parada_ruta[]
   liquidacion_ruta          liquidacion_ruta?
@@ -162,6 +162,7 @@ model inventario_bidon {
   total_parque_empresa    Int                     @default(69)
   fecha_balance           DateTime                @default(now()) @db.Timestamptz(6)
   movimiento_inventario   movimiento_inventario[]
+  ajuste_parque_bidon     ajuste_parque_bidon[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -306,6 +307,7 @@ model usuario {
   pago                     pago[]
   liquidacion_ruta         liquidacion_ruta[]
   rol                      rol                        @relation(fields: [id_rol], references: [id_rol], map: "fk_usuario_rol")
+  ajuste_parque_bidon      ajuste_parque_bidon[]
 
   @@index([email], map: "idx_usuario_email")
   @@index([id_rol], map: "idx_usuario_rol")
@@ -346,4 +348,23 @@ model liquidacion_ruta {
   @@index([id_caja_turno], map: "idx_liq_caja_turno")
   @@index([id_usuario_cajero], map: "idx_liq_usuario_cajero")
   @@index([fecha_liquidacion], map: "idx_liq_fecha")
+}
+
+model ajuste_parque_bidon {
+  id_ajuste              BigInt           @id @default(autoincrement())
+  id_inventario          Int
+  id_usuario_responsable Int
+  tipo_ajuste            String           @db.VarChar(10)
+  cantidad               Int
+  vacios_antes           Int
+  vacios_despues         Int
+  parque_antes           Int
+  parque_despues         Int
+  motivo                 String           @db.VarChar(250)
+  fecha_ajuste           DateTime         @default(now()) @db.Timestamptz(6)
+  inventario_bidon       inventario_bidon @relation(fields: [id_inventario], references: [id_inventario])
+  usuario                usuario          @relation(fields: [id_usuario_responsable], references: [id_usuario])
+
+  @@index([id_inventario, fecha_ajuste], map: "idx_ajuste_parque_inventario_fecha")
+  @@index([id_usuario_responsable], map: "idx_ajuste_parque_responsable")
 }

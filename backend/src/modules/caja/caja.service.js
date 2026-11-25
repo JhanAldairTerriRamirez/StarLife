@@ -203,7 +203,7 @@ export async function liquidarRuta(idUsuario, idHojaRuta, body) {
 
     return prisma.$transaction(async tx => {
         // 1. Bloqueo exclusivo a nivel de transacción por ruta para evitar carreras concurrentes
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, ${idRuta})::text AS locked`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, ${idRuta}::integer)::text AS locked`;
 
         // 2. Bloqueo de fila exclusivo sobre el turno de caja abierto (evita pérdida de saldo por liquidaciones simultáneas)
         const turnos = await tx.$queryRaw`
@@ -330,7 +330,9 @@ export async function liquidarRuta(idUsuario, idHojaRuta, body) {
         const salidaEnvases = ruta.bidones_cargados_salida || 0;
         const retornoEnvases = ruta.bidones_retornados_vacios || 0;
         const difEnvases = retornoEnvases - salidaEnvases;
-        const estadoLiq = (diferenciaCentimos === 0 && difEnvases === 0) ? 'Conforme' : 'Observada';
+        // La conformidad de la liquidación mide el cuadre monetario; el balance de envases
+        // puede diferir legítimamente por bidones en custodia o ventas de envase nuevo.
+        const estadoLiq = diferenciaCentimos === 0 ? 'Conforme' : 'Observada';
 
         // Una falla de escritura o la ausencia de la tabla ABORTA toda la transacción.
         // Nunca mantener un saldo de caja sin su correspondiente comprobante.

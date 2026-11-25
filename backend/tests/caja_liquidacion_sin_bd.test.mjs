@@ -261,7 +261,7 @@ test('modelo liquidacion_ruta: genera comprobante inmutable con balance de envas
     }) {
         const difEfectivo = efectivoRendidoCtm - cobranzaEsperadaCtm;
         const difEnvases = bidonesRetorno - bidonesSalida;
-        const estado = (difEfectivo === 0 && difEnvases === 0) ? 'Conforme' : 'Observada';
+        const estado = difEfectivo === 0 ? 'Conforme' : 'Observada';
 
         // Restricción matemática de integridad
         assert.ok(cobranzaEsperadaCtm >= 0, 'Cobranza no puede ser negativa');
@@ -306,8 +306,8 @@ test('modelo liquidacion_ruta: genera comprobante inmutable con balance de envas
     assert.equal(liqConforme.diferencia_efectivo, '0.00');
     assert.equal(liqConforme.diferencia_envases, 0);
 
-    // Caso 2: Liquidación Observada por faltante de envases (retornaron 38 de 40)
-    const liqObservadaEnvases = generarRegistroLiquidacion({
+    // Caso 2: Liquidación Conforme en efectivo con diferencia de envases (retornaron 38 de 40 por custodia)
+    const liqConformeConCustodia = generarRegistroLiquidacion({
         idHojaRuta: 2,
         idCajaTurno: 10,
         idUsuarioCajero: 3,
@@ -317,8 +317,8 @@ test('modelo liquidacion_ruta: genera comprobante inmutable con balance de envas
         bidonesRetorno: 38,
         observaciones: '2 envases prestados con cargo a cliente'
     });
-    assert.equal(liqObservadaEnvases.estado_liquidacion, 'Observada');
-    assert.equal(liqObservadaEnvases.diferencia_envases, -2); // faltan 2 envases
+    assert.equal(liqConformeConCustodia.estado_liquidacion, 'Conforme');
+    assert.equal(liqConformeConCustodia.diferencia_envases, -2); // faltan 2 envases en custodia
 
     // Caso 3: Liquidación con descuadre monetario sin observación debe fallar
     assert.throws(() => generarRegistroLiquidacion({

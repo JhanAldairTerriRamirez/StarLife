@@ -23,3 +23,30 @@ test('cuenta clientes distintos y bidones intercambiados sin suponer producción
  assert.equal(r.indicadores.bidonesEntregadosRegistrados,12);
  assert.equal(r.indicadores.parqueBidones,69);
 });
+test('filtros por mes y año corresponden exactamente al inicio del mes/año en hora Lima', () => {
+ const ref = new Date('2026-11-25T15:00:00Z'); // 10:00 AM en Lima
+ const rMes = rangoReporte('mes', ref);
+ assert.equal(rMes.inicio, '2026-11-01');
+ assert.equal(rMes.fin, '2026-11-26');
+ assert.equal(rMes.desde.toISOString(), '2026-11-01T05:00:00.000Z');
+ const rAno = rangoReporte('ano', ref);
+ assert.equal(rAno.inicio, '2026-01-01');
+ assert.equal(rAno.fin, '2026-11-26');
+ assert.equal(rAno.desde.toISOString(), '2026-01-01T05:00:00.000Z');
+});
+test('liquidaciones se reportan por separado sin duplicar ingresosValidados', () => {
+ const f = '2026-11-18T12:00:00Z';
+ const r = prepararReporte({
+  pagos: [{ monto_pagado: '100.00', fecha_pago: f }],
+  gastos: [],
+  intercambios: [],
+  pedidos: [],
+  inventario: null,
+  liquidaciones: [{ total_efectivo_rendido: '80.00', fecha_liquidacion: f }],
+  turnos: [{ id_caja_turno: 1 }],
+ }, rangoReporte('mes', new Date(f)));
+ assert.equal(r.indicadores.ingresosValidados, 100);
+ assert.equal(r.indicadores.efectivoLiquidadoRutas, 80);
+ assert.equal(r.indicadores.liquidacionesRegistradas, 1);
+ assert.equal(r.indicadores.turnosCaja, 1);
+});
