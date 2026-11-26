@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { toast } from 'sonner';
 import {
     obtenerPedidos,
     validarPagoPedido,
@@ -63,6 +64,14 @@ export function useCajaPlanta() {
     // 2. Pedidos y Operaciones
     const [pedidos, setPedidos] = useState(() => obtenerPedidos());
     const [gastos, setGastos] = useState(() => obtenerGastos());
+    const [efectivoDespachoRendido, setEfectivoDespachoRendido] = useState(() => {
+        try {
+            const guardado = localStorage.getItem('starlife_caja_despacho_rendido');
+            return guardado ? Number(guardado) || 0 : 0;
+        } catch {
+            return 0;
+        }
+    });
     const [choferes, setChoferes] = useState(() => {
         try {
             const guardado = localStorage.getItem(CHOFERES_STORAGE_KEY);
@@ -102,18 +111,34 @@ export function useCajaPlanta() {
         }
     }, [choferes]);
 
-    // Escucha de eventos de almacenamiento
+    // Escucha de eventos de almacenamiento y sincronización entre Despacho y Caja
     useEffect(() => {
         const syncData = () => {
             setPedidos(obtenerPedidos());
             setGastos(obtenerGastos());
         };
+        const handleCajaUpdated = (e) => {
+            const monto = Number(e.detail?.efectivoIngresado) || 0;
+            if (monto > 0) {
+                setEfectivoDespachoRendido((prev) => {
+                    const nuevo = prev + monto;
+                    try {
+                        localStorage.setItem('starlife_caja_despacho_rendido', String(nuevo));
+                    } catch (err) {
+                        console.error('Error guardando efectivo despacho rendido:', err);
+                    }
+                    return nuevo;
+                });
+            }
+        };
         window.addEventListener('starlife_pedidos_updated', syncData);
         window.addEventListener('starlife_gastos_updated', syncData);
+        window.addEventListener('starlife_caja_updated', handleCajaUpdated);
         window.addEventListener('storage', syncData);
         return () => {
             window.removeEventListener('starlife_pedidos_updated', syncData);
             window.removeEventListener('starlife_gastos_updated', syncData);
+            window.removeEventListener('starlife_caja_updated', handleCajaUpdated);
             window.removeEventListener('storage', syncData);
         };
     }, []);
@@ -163,11 +188,11 @@ export function useCajaPlanta() {
             .reduce((acc, ch) => acc + (Number(ch.efectivoRecaudado) || 0), 0);
     }, [choferes]);
 
-    // Efectivo Físico Teórico que DEBE haber en la gaveta de planta
+    // Efectivo Físico Teórico que DEBE haber en la gaveta de planta (incluye despacho liquidado, sin enmascarar déficit)
     const efectivoEnGaveta = useMemo(() => {
         const apertura = Number(turno.montoApertura) || 0;
-        return Math.max(0, apertura + efectivoChoferesLiquidados - totalGastosTurno);
-    }, [turno.montoApertura, efectivoChoferesLiquidados, totalGastosTurno]);
+        return apertura + efectivoChoferesLiquidados + efectivoDespachoRendido - totalGastosTurno;
+    }, [turno.montoApertura, efectivoChoferesLiquidados, efectivoDespachoRendido, totalGastosTurno]);
 
     // Total General de Dinero Acreditado (Gaveta + Digitales en Cuenta)
     const totalConsolidado = useMemo(() => {
@@ -200,22 +225,39 @@ export function useCajaPlanta() {
             montoApertura: Number(montoApertura) || 0
         };
         setTurno(nuevo);
-        // Resetear choferes al abrir nuevo turno
+        // Resetear choferes y efectivo rendido al abrir nuevo turno
         setChoferes(CHOFERES_INICIALES);
+        setEfectivoDespachoRendido(0);
+        try {
+            localStorage.removeItem('starlife_caja_despacho_rendido');
+        } catch (err) {
+            console.error('Error limpiando despacho rendido:', err);
+        }
         setModalAperturaOpen(false);
         setNotificacion({
             tipo: 'exito',
             titulo: '¡Turno de Caja Abierto!',
             mensaje: `Caja aperturada con S/ ${(Number(montoApertura) || 0).toFixed(2)} de fondo base.`
         });
+        toast.success(`Turno abierto con S/ ${(Number(montoApertura) || 0).toFixed(2)} de fondo base.`);
     }, []);
 
     const validarPago = useCallback((id, codigoOperacion) => {
         const ped = pedidos.find((p) => p.id === id || p.codigo === id);
         if (!ped) return;
 
-        const opFinal = codigoOperacion?.trim() || `OP-${Math.floor(100000 + Math.random() * 900000)}`;
-        validarPagoPedido(id, opFinal);
+        const opFinal = codigoOperacion?.trim();
+        if (!opFinal || !/^[A-Za-z0-9]{6,}$/.test(opFinal) || ['undefined', 'null', 'nullnull'].includes(opFinal.toLowerCase())) {
+            toast.error('Código de operación inválido (mínimo 6 caracteres alfanuméricos).');
+            return;
+        }
+
+        try {
+            validarPagoPedido(id, opFinal);
+        } catch (err) {
+            toast.error(err.message || 'Error validando pago.');
+            return;
+        }
         setPedidos(obtenerPedidos());
 
         setNotificacion({
@@ -223,6 +265,7 @@ export function useCajaPlanta() {
             titulo: 'Comprobante Validado',
             mensaje: `Pedido ${ped.codigo} de ${ped.negocio || 'Cliente'} validado con OP #${opFinal}.`
         });
+        toast.success(`Pedido ${ped.codigo} validado (OP #${opFinal})`);
 
         // Pasar al siguiente pendiente automáticamente
         const restantes = yapePendientes.filter((p) => (p.id !== id && p.codigo !== id));
@@ -245,6 +288,7 @@ export function useCajaPlanta() {
             titulo: 'Pedido Rechazado',
             mensaje: `El pedido ${ped.codigo} ha sido cancelado (${motivo}).`
         });
+        toast.error(`Pedido ${ped.codigo} rechazado: ${motivo}`);
 
         const restantes = yapePendientes.filter((p) => (p.id !== id && p.codigo !== id));
         if (restantes.length > 0) {
@@ -254,28 +298,56 @@ export function useCajaPlanta() {
         }
     }, [pedidos, yapePendientes]);
 
-    const liquidarChofer = useCallback((choferId) => {
+    const liquidarChofer = useCallback((choferId, datosLiquidacion = null) => {
         setChoferes((prev) =>
-            prev.map((ch) => (ch.id === choferId ? { ...ch, estado: 'LIQUIDADO' } : ch))
+            prev.map((ch) => {
+                if (ch.id === choferId) {
+                    const recaudado = datosLiquidacion && typeof datosLiquidacion.efectivoRecibido === 'number'
+                        ? datosLiquidacion.efectivoRecibido
+                        : ch.efectivoRecaudado;
+                    return {
+                        ...ch,
+                        estado: 'LIQUIDADO',
+                        efectivoRecaudado: recaudado,
+                        ...(datosLiquidacion ? { datosLiquidacion } : {})
+                    };
+                }
+                return ch;
+            })
         );
         const ch = choferes.find((c) => c.id === choferId);
+        const montoFinal = datosLiquidacion && typeof datosLiquidacion.efectivoRecibido === 'number'
+            ? datosLiquidacion.efectivoRecibido
+            : (ch?.efectivoRecaudado || 0);
+
         setNotificacion({
             tipo: 'exito',
             titulo: 'Chofer Liquidado Conforme',
-            mensaje: `Se ingresaron S/ ${(ch?.efectivoRecaudado || 0).toFixed(2)} en efectivo a la gaveta de planta.`
+            mensaje: `Se ingresaron S/ ${montoFinal.toFixed(2)} en efectivo a la gaveta de planta.`
         });
+        toast.success(`Liquidación registrada: S/ ${montoFinal.toFixed(2)}`);
     }, [choferes]);
 
     const registrarNuevoGasto = useCallback((datosGasto) => {
+        const montoNum = Number(datosGasto.monto) || 0;
+        if (montoNum <= 0) {
+            toast.error('El monto del egreso debe ser mayor a 0');
+            throw new Error('Monto inválido para gasto');
+        }
+        if (montoNum > efectivoEnGaveta) {
+            toast.error(`Saldo insuficiente en gaveta (Disponible: S/ ${efectivoEnGaveta.toFixed(2)}, Requerido: S/ ${montoNum.toFixed(2)})`);
+            throw new Error('Saldo insuficiente en gaveta');
+        }
         guardarGasto(datosGasto);
         setGastos(obtenerGastos());
         setModalGastoOpen(false);
         setNotificacion({
             tipo: 'alerta',
             titulo: 'Egreso Registrado',
-            mensaje: `Se retiraron S/ ${(Number(datosGasto.monto) || 0).toFixed(2)} de caja chica: ${datosGasto.descripcion}.`
+            mensaje: `Se retiraron S/ ${montoNum.toFixed(2)} de caja chica: ${datosGasto.descripcion}.`
         });
-    }, []);
+        toast.info(`Egreso registrado: S/ ${montoNum.toFixed(2)} (${datosGasto.descripcion})`);
+    }, [efectivoEnGaveta]);
 
     const cerrarTurnoConArqueo = useCallback((datosArqueo) => {
         const registroCierre = {
@@ -312,6 +384,13 @@ export function useCajaPlanta() {
             titulo: 'Turno de Caja Cerrado',
             mensaje: `Arqueo finalizado. Diferencia: S/ ${datosArqueo.diferencia.toFixed(2)}.`
         });
+        if (Math.abs(datosArqueo.diferencia) < 0.01) {
+            toast.success('Turno de caja cerrado. Caja cuadrada perfectamente.');
+        } else if (datosArqueo.diferencia < 0) {
+            toast.error(`Turno cerrado con faltante de S/ ${Math.abs(datosArqueo.diferencia).toFixed(2)}`);
+        } else {
+            toast.warning(`Turno cerrado con sobrante de S/ ${datosArqueo.diferencia.toFixed(2)}`);
+        }
     }, [turno, efectivoEnGaveta, digitalVerificadoTotal, totalGastosTurno]);
 
     return {
@@ -328,6 +407,7 @@ export function useCajaPlanta() {
         setNotificacion,
         // Métricas
         efectivoEnGaveta,
+        efectivoDespachoRendido,
         digitalVerificadoTotal,
         efectivoEnRuta,
         totalConsolidado,
