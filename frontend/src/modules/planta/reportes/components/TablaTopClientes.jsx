@@ -1,8 +1,11 @@
 import React, { useMemo } from 'react';
 import { formatearConteo, formatearSoles } from '../../../../utils/formatters';
 
-export default function TablaTopClientes({ pedidos = [] }) {
+export default function TablaTopClientes({ pedidos = [], rankingDirecto = null }) {
     const ranking = useMemo(() => {
+        if (Array.isArray(rankingDirecto)) {
+            return rankingDirecto.slice(0, 5);
+        }
         const rankingMap = {};
         pedidos.forEach((p) => {
             const clienteNombre = p.negocio || p.encargado || 'Cliente';
@@ -22,7 +25,7 @@ export default function TablaTopClientes({ pedidos = [] }) {
         return Object.values(rankingMap)
             .sort((a, b) => b.totalFacturado - a.totalFacturado)
             .slice(0, 5);
-    }, [pedidos]);
+    }, [pedidos, rankingDirecto]);
 
     return (
         <div className="border border-[#dce5ef] rounded-[12px] bg-white overflow-hidden shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">

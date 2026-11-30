@@ -1,6 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { toast } from 'sonner';
+import { RefreshCw, AlertTriangle } from 'lucide-react';
 import { obtenerPedidos, obtenerGastos } from '../../../utils/mockPedidos';
+import { useAuth } from '../../../context/AuthContext';
+import { getResumenReportesApi } from '../../../api/reportes.api';
 import ReportesMetricsStrip from './components/ReportesMetricsStrip';
 import GraficoFacturacionPlano from './components/GraficoFacturacionPlano';
 import DesgloseGastosPlano from './components/DesgloseGastosPlano';
@@ -8,38 +11,60 @@ import TablaTopClientes from './components/TablaTopClientes';
 import Button from '../../../components/ui/Button';
 import { FIGMA_ICONS } from '../../../assets/figma';
 
+const PERIODO_MAP = {
+    HOY: 'hoy',
+    SEMANA: 'semana',
+    MES: 'mes',
+    TODO: 'todo',
+};
+
 function parsearFechaRegistro(fechaStr) {
     if (!fechaStr) return new Date();
     if (typeof fechaStr !== 'string') return new Date(fechaStr);
     const lower = fechaStr.toLowerCase().trim();
-    if (lower.startsWith('hoy')) {
-        return new Date();
-    }
-    const meses = {
-        'ene': 'Jan', 'feb': 'Feb', 'mar': 'Mar', 'abr': 'Apr',
-        'may': 'May', 'jun': 'Jun', 'jul': 'Jul', 'ago': 'Aug',
-        'sep': 'Sep', 'oct': 'Oct', 'nov': 'Nov', 'dic': 'Dec'
-    };
-    let normalizada = lower;
-    for (const [es, en] of Object.entries(meses)) {
-        if (normalizada.includes(es)) {
-            normalizada = normalizada.replace(es, en);
-            break;
-        }
-    }
-    const parsed = new Date(normalizada);
+    if (lower.startsWith('hoy')) return new Date();
+    const parsed = new Date(lower);
     return isNaN(parsed.getTime()) ? new Date() : parsed;
 }
 
 export default function ReportesPage() {
-    const [pedidos, setPedidos] = useState(() => obtenerPedidos());
-    const [gastos, setGastos] = useState(() => obtenerGastos());
+    const { token, user, loading: authLoading } = useAuth();
+    const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
+    const tieneRolReportes = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'].includes(rolUsuario));
+
     const [periodo, setPeriodo] = useState('MES'); // 'HOY' | 'SEMANA' | 'MES' | 'TODO'
+    const [reporteBackend, setReporteBackend] = useState(null);
+    const [cargando, setCargando] = useState(false);
+    const [errorBackend, setErrorBackend] = useState(null);
+
+    // Fallback preview local SOLO cuando no hay sesión autenticada
+    const [pedidosLocal, setPedidosLocal] = useState(() => obtenerPedidos());
+    const [gastosLocal, setGastosLocal] = useState(() => obtenerGastos());
+
+    const cargarReporteBackend = useCallback(async () => {
+        if (!token || !tieneRolReportes) return;
+        setCargando(true);
+        setErrorBackend(null);
+        try {
+            const data = await getResumenReportesApi(token, PERIODO_MAP[periodo] || 'mes');
+            setReporteBackend(data);
+        } catch (err) {
+            setErrorBackend(err.message || 'No se pudo cargar el reporte real.');
+        } finally {
+            setCargando(false);
+        }
+    }, [token, tieneRolReportes, periodo]);
 
     useEffect(() => {
+        if (authLoading) return;
+        if (tieneRolReportes) {
+            cargarReporteBackend();
+            return undefined;
+        }
+        if (token) return undefined;
         const cargar = () => {
-            setPedidos(obtenerPedidos());
-            setGastos(obtenerGastos());
+            setPedidosLocal(obtenerPedidos());
+            setGastosLocal(obtenerGastos());
         };
         window.addEventListener('starlife_pedidos_updated', cargar);
         window.addEventListener('starlife_gastos_updated', cargar);
@@ -47,126 +72,94 @@ export default function ReportesPage() {
             window.removeEventListener('starlife_pedidos_updated', cargar);
             window.removeEventListener('starlife_gastos_updated', cargar);
         };
-    }, []);
+    }, [authLoading, tieneRolReportes, token, cargarReporteBackend]);
 
-    // Filtrado reactivo de transacciones por período seleccionado
-    const pedidosFiltrados = useMemo(() => {
+    const pedidosFiltradosLocal = useMemo(() => {
+        if (token) return [];
         const hoyInicio = new Date();
         hoyInicio.setHours(0, 0, 0, 0);
         const hace7d = new Date(hoyInicio.getTime() - 7 * 24 * 60 * 60 * 1000);
         const inicioMes = new Date(hoyInicio.getFullYear(), hoyInicio.getMonth(), 1);
-
-        return pedidos.filter((p) => {
-            if (periodo === 'TODO' || periodo === 'HISTORICO') return true;
+        return pedidosLocal.filter((p) => {
+            if (periodo === 'TODO') return true;
             const f = parsearFechaRegistro(p.fecha);
             if (periodo === 'HOY') return f >= hoyInicio;
-            if (periodo === 'SEMANA' || periodo === '7D') return f >= hace7d;
+            if (periodo === 'SEMANA') return f >= hace7d;
             if (periodo === 'MES') return f >= inicioMes;
             return true;
         });
-    }, [pedidos, periodo]);
+    }, [token, pedidosLocal, periodo]);
 
-    const gastosFiltrados = useMemo(() => {
+    const gastosFiltradosLocal = useMemo(() => {
+        if (token) return [];
         const hoyInicio = new Date();
         hoyInicio.setHours(0, 0, 0, 0);
         const hace7d = new Date(hoyInicio.getTime() - 7 * 24 * 60 * 60 * 1000);
         const inicioMes = new Date(hoyInicio.getFullYear(), hoyInicio.getMonth(), 1);
-
-        return gastos.filter((g) => {
-            if (periodo === 'TODO' || periodo === 'HISTORICO') return true;
+        return gastosLocal.filter((g) => {
+            if (periodo === 'TODO') return true;
             const f = parsearFechaRegistro(g.fecha);
             if (periodo === 'HOY') return f >= hoyInicio;
-            if (periodo === 'SEMANA' || periodo === '7D') return f >= hace7d;
+            if (periodo === 'SEMANA') return f >= hace7d;
             if (periodo === 'MES') return f >= inicioMes;
             return true;
         });
-    }, [gastos, periodo]);
+    }, [token, gastosLocal, periodo]);
 
-    // Cálculos ejecutivos macro dependientes del período
-    const { facturacionTotal, totalBidones, ticketPromedio } = useMemo(() => {
-        const pedidosEntregados = pedidosFiltrados.filter((p) => p.estadoPago === 'Cancelado' || p.codigoOperacion);
-        const facturacion = pedidosEntregados.reduce((acc, p) => acc + (Number(p.total) || 0), 0);
-        const bidones = pedidosEntregados.reduce((acc, p) => acc + (Number(p.cantidad) || 0), 0);
-        const promedio = pedidosEntregados.length > 0 ? facturacion / pedidosEntregados.length : 0;
-        return {
-            facturacionTotal: facturacion,
-            totalBidones: bidones,
-            ticketPromedio: promedio
-        };
-    }, [pedidosFiltrados]);
+    const indicadores = useMemo(() => {
+        if (tieneRolReportes && reporteBackend?.indicadores) {
+            const ind = reporteBackend.indicadores;
+            return {
+                facturacionTotal: Number(ind.ingresosValidados || 0),
+                gastosTotal: Number(ind.egresosCaja || 0),
+                margenOperativo: Number(ind.margenOperativo || 0),
+                tasaRetorno: Number(ind.tasaRetorno ?? 100),
+                totalBidones: Number(ind.bidonesEntregadosRegistrados || 0),
+                ticketPromedio: Number(ind.ticketPorPago || 0),
+            };
+        }
+        const pedidosEntregados = pedidosFiltradosLocal.filter((p) => p.estadoPago === 'Cancelado' || p.codigoOperacion);
+        const facturacionTotal = pedidosEntregados.reduce((acc, p) => acc + (Number(p.total) || 0), 0);
+        const totalBidones = pedidosEntregados.reduce((acc, p) => acc + (Number(p.cantidad) || 0), 0);
+        const ticketPromedio = pedidosEntregados.length > 0 ? facturacionTotal / pedidosEntregados.length : 0;
+        const gastosTotal = gastosFiltradosLocal.reduce((acc, g) => acc + (Number(g.monto) || 0), 0);
+        const margenOperativo = facturacionTotal > 0 ? Math.max(0, ((facturacionTotal - gastosTotal) / facturacionTotal) * 100) : 0;
+        return { facturacionTotal, gastosTotal, margenOperativo, tasaRetorno: 98, totalBidones, ticketPromedio };
+    }, [tieneRolReportes, reporteBackend, pedidosFiltradosLocal, gastosFiltradosLocal]);
 
-    const gastosTotal = useMemo(() => {
-        return gastosFiltrados.reduce((acc, g) => acc + (Number(g.monto) || 0), 0);
-    }, [gastosFiltrados]);
-
-    const margenOperativo = useMemo(() => {
-        if (facturacionTotal <= 0) return 0;
-        return Math.max(0, ((facturacionTotal - gastosTotal) / facturacionTotal) * 100);
-    }, [facturacionTotal, gastosTotal]);
-
-    // Generación reactiva de datos del gráfico según el período seleccionado
     const { datosGrafico, tituloGrafico, subtituloGrafico } = useMemo(() => {
-        if (periodo === 'HOY') {
-            const base = facturacionTotal > 0 ? facturacionTotal : 40.00;
+        if (tieneRolReportes && reporteBackend) {
+            const serie = (reporteBackend.serie || []).map((pt) => ({
+                dia: pt.fecha,
+                monto: Number(pt.ingresos ?? pt.monto ?? 0),
+            }));
             return {
-                tituloGrafico: 'Tendencia Horaria de la Jornada (S/)',
-                subtituloGrafico: 'Evolución de facturación por tramos horarios del turno de hoy.',
-                datosGrafico: [
-                    { dia: '08:00', monto: 0 },
-                    { dia: '10:00', monto: Math.round(base * 0.3) },
-                    { dia: '12:00', monto: Math.round(base * 0.6) },
-                    { dia: '14:00', monto: Math.round(base * 0.8) },
-                    { dia: '16:00', monto: base },
-                    { dia: '18:00 (Cierre)', monto: base }
-                ]
+                tituloGrafico: 'Ingresos Validados por Jornada (S/)',
+                subtituloGrafico: `Datos reales desde PostgreSQL (${reporteBackend.desde} al cierre de hoy).`,
+                datosGrafico: serie.length > 0 ? serie : [{ dia: reporteBackend.desde || 'Sin datos', monto: 0 }],
             };
         }
-        if (periodo === 'SEMANA' || periodo === '7D') {
-            return {
-                tituloGrafico: 'Tendencia Diaria de la Semana (S/)',
-                subtituloGrafico: 'Ingresos netos por jornada de los últimos 7 días con marcadores precisos.',
-                datosGrafico: [
-                    { dia: '13 Nov', monto: 340.00 },
-                    { dia: '14 Nov', monto: 520.00 },
-                    { dia: '15 Nov', monto: 480.00 },
-                    { dia: '16 Nov', monto: 610.00 },
-                    { dia: '17 Nov', monto: 420.00 },
-                    { dia: '18 Nov', monto: 750.00 },
-                    { dia: '19 Nov (Hoy)', monto: facturacionTotal > 0 ? facturacionTotal : 580.00 }
-                ]
-            };
-        }
-        if (periodo === 'MES') {
-            return {
-                tituloGrafico: 'Tendencia Semanal del Mes (S/)',
-                subtituloGrafico: 'Ingresos consolidados por semana durante Noviembre 2026.',
-                datosGrafico: [
-                    { dia: 'Sem 1 (1-7 Nov)', monto: 3120.00 },
-                    { dia: 'Sem 2 (8-14 Nov)', monto: 3840.00 },
-                    { dia: 'Sem 3 (15-21 Nov)', monto: 4210.00 },
-                    { dia: 'Sem 4 (Actual)', monto: facturacionTotal > 0 ? facturacionTotal : 2950.00 }
-                ]
-            };
-        }
-        // TODO / HISTORICO
         return {
-            tituloGrafico: 'Evolución Histórica Consolidada (S/)',
-            subtituloGrafico: 'Facturación consolidada mes a mes de la planta StarLife.',
-            datosGrafico: [
-                { dia: 'Jul 2026', monto: 12400.00 },
-                { dia: 'Ago 2026', monto: 13850.00 },
-                { dia: 'Sep 2026', monto: 14200.00 },
-                { dia: 'Oct 2026', monto: 15600.00 },
-                { dia: 'Nov 2026', monto: facturacionTotal > 0 ? 11000 + facturacionTotal : 11570.00 }
-            ]
+            tituloGrafico: 'Vista previa de tendencia (S/)',
+            subtituloGrafico: 'Serie demostrativa en navegador sin sesión conectada.',
+            datosGrafico: [{ dia: 'Hoy', monto: indicadores.facturacionTotal }],
         };
-    }, [periodo, facturacionTotal]);
+    }, [tieneRolReportes, reporteBackend, indicadores.facturacionTotal]);
+
+    const gastosMostrados = tieneRolReportes ? (reporteBackend?.gastosDetalle || []) : gastosFiltradosLocal;
 
     const handleExportar = () => {
         const lineas = [
-            'Tipo,ID,Fecha,Concepto,Monto (PEN)',
-            ...pedidos.map((p) => `"Ingreso","${p.codigo}","${p.fecha}","${p.negocio || 'Cliente'} (${p.cantidad} bidones)",${p.total}`),
-            ...gastos.map((g) => `"Egreso","${g.id}","${g.fecha}","${g.descripcion}",${g.monto}`)
+            'Tipo,Fecha,Detalle,Monto (PEN)',
+            ...(tieneRolReportes && reporteBackend
+                ? [
+                      ...reporteBackend.serie.map((s) => `"Serie Diaria","${s.fecha}","${s.pedidos} pedidos / ${s.bidones} bidones",${s.ingresos}`),
+                      ...(reporteBackend.gastosDetalle || []).map((g) => `"Egreso","${g.fecha}","${String(g.descripcion || '').replace(/"/g, '')}",${g.monto}`),
+                  ]
+                : [
+                      ...pedidosLocal.map((p) => `"Ingreso","${p.fecha}","${p.codigo}",${p.total}`),
+                      ...gastosLocal.map((g) => `"Egreso","${g.fecha}","${g.descripcion}",${g.monto}`),
+                  ]),
         ];
         const blob = new Blob([lineas.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -182,7 +175,6 @@ export default function ReportesPage() {
 
     return (
         <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">
-            {/* Cabecera de la Sección y Botón Primario */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-[4px] border-b border-[#e2e8f0]">
                 <div className="flex flex-col gap-[4px] min-w-0">
                     <h1 className="font-heading font-bold text-[22px] sm:text-[26px] leading-[34px] tracking-[-0.45px] text-[#0f172a] flex items-center gap-[10px]">
@@ -190,22 +182,30 @@ export default function ReportesPage() {
                         <span>Métricas y Reportes de Rendimiento de Planta</span>
                     </h1>
                     <p className="text-[12px] leading-[16px] text-[#64748b] font-normal">
-                        Consolidado financiero de facturación neta, costos operativos y rotación de clientes.
+                        Consolidado financiero de ingresos validados, costos operativos vigentes y rotación de clientes B2B.
                     </p>
                 </div>
 
                 <div className="flex items-center gap-[8px] shrink-0">
-                    <Button
-                        variant="secondary"
-                        onClick={handleExportar}
-                        iconSrc={FIGMA_ICONS.downloadDark}
-                    >
+                    {tieneRolReportes && (
+                        <Button variant="secondary" onClick={cargarReporteBackend} disabled={cargando}>
+                            <RefreshCw className={`size-3.5 mr-1.5 inline ${cargando ? 'animate-spin' : ''}`} />
+                            <span>Actualizar</span>
+                        </Button>
+                    )}
+                    <Button variant="secondary" onClick={handleExportar} iconSrc={FIGMA_ICONS.downloadDark}>
                         Exportar reporte CSV
                     </Button>
                 </div>
             </div>
 
-            {/* Selector de Período estilo píldora Figma */}
+            {errorBackend && (
+                <div role="alert" className="bg-rose-50 border border-rose-200 rounded-[12px] p-3 text-xs text-rose-900 flex items-center gap-2">
+                    <AlertTriangle className="size-4 text-rose-700 shrink-0" />
+                    <span>{errorBackend}</span>
+                </div>
+            )}
+
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="inline-flex h-[36px] items-center justify-start rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px] self-start overflow-x-auto max-w-full">
                     {[
@@ -233,21 +233,21 @@ export default function ReportesPage() {
 
                 <div className="hidden sm:flex items-center gap-[8px] text-[12px] leading-[16px] text-[#475569] bg-white border border-[rgba(226,232,240,0.8)] px-[10px] py-[4px] rounded-[6px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                     <img src={FIGMA_ICONS.calendar} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
-                    <span className="font-medium">Corte: Noviembre 2026 (Moneda oficial: PEN / Soles)</span>
+                    <span className="font-medium">
+                        {tieneRolReportes && reporteBackend ? `Corte real: ${reporteBackend.desde} · PEN` : 'Vista previa PEN'}
+                    </span>
                 </div>
             </div>
 
-            {/* Franja 3x2 de 6 Métricas Ejecutivas */}
             <ReportesMetricsStrip
-                facturacionTotal={facturacionTotal}
-                gastosTotal={gastosTotal}
-                margenOperativo={margenOperativo}
-                tasaRetorno={98}
-                totalBidones={totalBidones}
-                ticketPromedio={ticketPromedio}
+                facturacionTotal={indicadores.facturacionTotal}
+                gastosTotal={indicadores.gastosTotal}
+                margenOperativo={indicadores.margenOperativo}
+                tasaRetorno={indicadores.tasaRetorno}
+                totalBidones={indicadores.totalBidones}
+                ticketPromedio={indicadores.ticketPromedio}
             />
 
-            {/* Cuadrícula de 2 Columnas para Gráficos y Desglose */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-[20px]">
                 <GraficoFacturacionPlano
                     datos={datosGrafico}
@@ -256,11 +256,13 @@ export default function ReportesPage() {
                     periodo={periodo}
                 />
 
-                <DesgloseGastosPlano gastos={gastosFiltrados} />
+                <DesgloseGastosPlano gastos={gastosMostrados} />
             </div>
 
-            {/* Tabla de Top Clientes B2B */}
-            <TablaTopClientes pedidos={pedidosFiltrados} />
+            <TablaTopClientes
+                pedidos={pedidosFiltradosLocal}
+                rankingDirecto={tieneRolReportes ? (reporteBackend?.topClientes || []) : null}
+            />
         </div>
     );
 }

@@ -6,6 +6,7 @@ import pedidosRoutes from './modules/pedidos/pedidos.routes.js';
 import logisticaRoutes from './modules/logistica/logistica.routes.js';
 import inventarioRoutes from './modules/inventario/inventario.routes.js';
 import cajaRoutes from './modules/caja/caja.routes.js';
+import reportesRoutes from './modules/reportes/reportes.routes.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -66,6 +67,9 @@ app.use('/api/inventario', inventarioRoutes);
 
 // Rutas de Caja de Planta
 app.use('/api/caja', cajaRoutes);
+
+// Rutas de Reportes de Planta
+app.use('/api/reportes', reportesRoutes);
 
 // Manejo de rutas inexistentes (404)
 app.use((req, res) => {
