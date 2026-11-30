@@ -11,7 +11,8 @@ import LayoutPlanta from './modules/planta/LayoutPlanta';
 import RequirePlanta from './components/RequirePlanta';
 import RequireRole from './components/RequireRole';
 import LayoutRepartidor from './modules/repartidor/LayoutRepartidor';
-import RepartidorRutaPage from './modules/repartidor/RepartidorRutaPage';
+import RutaActivaPage from './modules/repartidor/pages/RutaActivaPage';
+import RendicionTurnoPage from './modules/repartidor/pages/RendicionTurnoPage';
 import SkeletonSeccionPlanta from './modules/planta/components/SkeletonSeccionPlanta';
 
 // Carga directa para el flujo crítico de Caja
@@ -23,6 +24,7 @@ const InventarioPage = lazy(() => import('./modules/planta/inventario/Inventario
 const ClientesPage = lazy(() => import('./modules/planta/clientes/ClientesPage'));
 const ReportesPage = lazy(() => import('./modules/planta/reportes/ReportesPage'));
 import ConfiguracionPage from './modules/planta/configuracion/ConfiguracionPage';
+const CatalogoKpiShowcase = lazy(() => import('./modules/planta/catalogo-kpi/CatalogoKpiShowcase'));
 
 export default function App() {
     return (
@@ -59,25 +61,34 @@ export default function App() {
                             {/* 1. Caja y Finanzas */}
                             <Route path="caja" element={<CajaPage />} />
 
-                            {/* 2. Despacho y Logística */}
+                            {/* 2. Despacho y Logística (ADMIN / SUPERVISOR) */}
                             <Route
-                                path="despacho"
                                 element={
-                                    <Suspense fallback={<SkeletonSeccionPlanta seccion="despacho" />}>
-                                        <DespachoPage />
-                                    </Suspense>
+                                    <RequireRole
+                                        roles={['ADMINISTRADOR', 'SUPERVISOR_PLANTA']}
+                                        mensajeRestringido="Despacho de rutas está restringido a Administración y Supervisión de Planta."
+                                    />
                                 }
-                            />
+                            >
+                                <Route
+                                    path="despacho"
+                                    element={
+                                        <Suspense fallback={<SkeletonSeccionPlanta seccion="despacho" />}>
+                                            <DespachoPage />
+                                        </Suspense>
+                                    }
+                                />
 
-                            {/* 3. Control de Inventario */}
-                            <Route
-                                path="inventario"
-                                element={
-                                    <Suspense fallback={<SkeletonSeccionPlanta seccion="inventario" />}>
-                                        <InventarioPage />
-                                    </Suspense>
-                                }
-                            />
+                                {/* 3. Control de Inventario (ADMIN / SUPERVISOR) */}
+                                <Route
+                                    path="inventario"
+                                    element={
+                                        <Suspense fallback={<SkeletonSeccionPlanta seccion="inventario" />}>
+                                            <InventarioPage />
+                                        </Suspense>
+                                    }
+                                />
+                            </Route>
 
                             {/* 4. Clientes B2B */}
                             <Route
@@ -110,6 +121,16 @@ export default function App() {
                                     </Suspense>
                                 }
                             />
+
+                            {/* Catálogo de Modelos de Fondo para KPIs */}
+                            <Route
+                                path="catalogo-kpi"
+                                element={
+                                    <Suspense fallback={<SkeletonSeccionPlanta seccion="reportes" />}>
+                                        <CatalogoKpiShowcase />
+                                    </Suspense>
+                                }
+                            />
                         </Route>
                     </Route>
 
@@ -123,7 +144,9 @@ export default function App() {
                         }
                     >
                         <Route path="/reparto" element={<LayoutRepartidor />}>
-                            <Route index element={<RepartidorRutaPage />} />
+                            <Route index element={<RutaActivaPage />} />
+                            <Route path="rendicion" element={<RendicionTurnoPage />} />
+                            <Route path="*" element={<Navigate to="/reparto" replace />} />
                         </Route>
                     </Route>
                 </Routes>

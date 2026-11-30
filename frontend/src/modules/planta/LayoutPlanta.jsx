@@ -1,19 +1,30 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, ChevronRight, X, LogOut } from 'lucide-react';
+import { Menu, ChevronRight, X, LogOut, LogIn } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import RelojDigitalHeader from './components/RelojDigitalHeader';
 import BackgroundOndasAgua from '../../components/ui/BackgroundOndasAgua';
+import { obtenerPedidos, esPedidoResuelto } from '../../utils/mockPedidos';
 import { FIGMA_ICONS } from '../../assets/figma';
 import { useAuth } from '../../context/AuthContext';
-import { getPedidosPendientesValidacionApi } from '../../api/pedidos.api';
-import { getTurnoActivoApi } from '../../api/caja.api';
+import { getPagosDigitalesApi, getTurnoActivoApi } from '../../api/caja.api';
+
+function obtenerInicialesNombre(nombre = '') {
+    const partes = String(nombre).trim().split(/\s+/).filter(Boolean);
+    if (partes.length === 0) return 'SP';
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+    return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
 
 export default function LayoutPlanta() {
     const navigate = useNavigate();
     const location = useLocation();
-    const { token, user, logout } = useAuth();
+    const { user, token, logout } = useAuth();
     const [sidebarAbiertoMovil, setSidebarAbiertoMovil] = useState(false);
+
+    const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
+    const nombreOperador = user?.nombre_completo || 'Planta Central';
+    const inicialesOperador = token ? obtenerInicialesNombre(nombreOperador) : 'SP';
 
     const [menuExpandido, setMenuExpandido] = useState(() => {
         try {
@@ -25,49 +36,79 @@ export default function LayoutPlanta() {
 
     const estaExpandido = menuExpandido || sidebarAbiertoMovil;
 
-    const [yapePendientes, setYapePendientes] = useState(0);
-    const [turnoActivo, setTurnoActivo] = useState({ estado: 'CERRADO' });
+    const [pedidos, setPedidos] = useState(() => (token ? [] : obtenerPedidos()));
+    const [yapePendientesReal, setYapePendientesReal] = useState(0);
+    const [turnoActivo, setTurnoActivo] = useState(() => {
+        if (token) return null;
+        try {
+            const data = localStorage.getItem('starlife_caja_turno_activo');
+            return data ? JSON.parse(data) : { estado: 'ABIERTO' };
+        } catch {
+            return { estado: 'ABIERTO' };
+        }
+    });
 
     useEffect(() => {
-        if (!token) return;
-        let activo = true;
+        if (token) {
+            let activo = true;
+            const sincronizarPlanta = async () => {
+                try {
+                    const [resPagos, resTurno] = await Promise.all([
+                        getPagosDigitalesApi(token).catch(() => null),
+                        getTurnoActivoApi(token).catch(() => null),
+                    ]);
+                    if (!activo) return;
+                    if (Array.isArray(resPagos?.pendientes)) {
+                        setYapePendientesReal(resPagos.pendientes.length);
+                    }
+                    if (resTurno?.turno) {
+                        setTurnoActivo({ estado: resTurno.turno.estado || 'CERRADO' });
+                    } else if (resTurno) {
+                        setTurnoActivo({ estado: 'CERRADO' });
+                    }
+                } catch {
+                    // Silencioso en sidebar; Caja muestra errores detallados
+                }
+            };
 
-        const sincronizarEstadoPlanta = async () => {
+            sincronizarPlanta();
+            const interval = setInterval(sincronizarPlanta, 30000);
+            window.addEventListener('starlife_caja_digitales_actualizados', sincronizarPlanta);
+            window.addEventListener('starlife_caja_updated', sincronizarPlanta);
+            return () => {
+                activo = false;
+                clearInterval(interval);
+                window.removeEventListener('starlife_caja_digitales_actualizados', sincronizarPlanta);
+                window.removeEventListener('starlife_caja_updated', sincronizarPlanta);
+            };
+        }
+
+        const cargar = () => {
+            setPedidos(obtenerPedidos());
             try {
-                const [resDigitales, resTurno] = await Promise.all([
-                    getPedidosPendientesValidacionApi(token).catch(() => null),
-                    getTurnoActivoApi(token).catch(() => null)
-                ]);
-                if (!activo) return;
-                if (resDigitales?.data?.pedidos) {
-                    setYapePendientes(resDigitales.data.pedidos.length);
-                }
-                if (resTurno?.turno) {
-                    setTurnoActivo({ estado: resTurno.turno.estado || 'CERRADO' });
-                } else if (resTurno) {
-                    setTurnoActivo({ estado: 'CERRADO' });
-                }
+                const data = localStorage.getItem('starlife_caja_turno_activo');
+                if (data) setTurnoActivo(JSON.parse(data));
             } catch {
-                // Silencioso en barra lateral; la vista de Caja muestra cualquier alerta detallada
+                // Ignore parse errors
             }
         };
 
-        sincronizarEstadoPlanta();
-        const interval = setInterval(sincronizarEstadoPlanta, 30000);
-        window.addEventListener('starlife_caja_digitales_actualizados', sincronizarEstadoPlanta);
-        window.addEventListener('starlife_caja_updated', sincronizarEstadoPlanta);
+        window.addEventListener('starlife_pedidos_updated', cargar);
+        window.addEventListener('starlife_caja_updated', cargar);
+        window.addEventListener('storage', cargar);
         return () => {
-            activo = false;
-            clearInterval(interval);
-            window.removeEventListener('starlife_caja_digitales_actualizados', sincronizarEstadoPlanta);
-            window.removeEventListener('starlife_caja_updated', sincronizarEstadoPlanta);
+            window.removeEventListener('starlife_pedidos_updated', cargar);
+            window.removeEventListener('starlife_caja_updated', cargar);
+            window.removeEventListener('storage', cargar);
         };
     }, [token]);
 
-    const handleCerrarSesion = async () => {
-        await logout();
-        navigate('/login');
-    };
+    const yapePendientes = useMemo(() => {
+        if (token) return yapePendientesReal;
+        return pedidos.filter(
+            (p) => p.metodoPago === 'Yape / Transferencia' && !esPedidoResuelto(p)
+        ).length;
+    }, [pedidos, token, yapePendientesReal]);
 
     const toggleSidebarMenu = (e) => {
         e?.stopPropagation();
@@ -82,8 +123,8 @@ export default function LayoutPlanta() {
         });
     };
 
-    const grupoOperaciones = useMemo(
-        () => [
+    const grupoOperaciones = useMemo(() => {
+        const items = [
             {
                 to: '/planta/caja',
                 label: 'Caja',
@@ -91,23 +132,30 @@ export default function LayoutPlanta() {
                 iconActive: FIGMA_ICONS.cajaActive,
                 badgeCount: yapePendientes,
             },
-            {
-                to: '/planta/despacho',
-                label: 'Despacho',
-                iconIdle: FIGMA_ICONS.despachoIdle,
-                iconActive: FIGMA_ICONS.despachoActive,
-                badgeCount: 0,
-            },
-            {
-                to: '/planta/inventario',
-                label: 'Inventario',
-                iconIdle: FIGMA_ICONS.inventarioIdle,
-                iconActive: FIGMA_ICONS.inventarioActive,
-                badgeCount: 0,
-            },
-        ],
-        [yapePendientes]
-    );
+        ];
+
+        // Despacho e Inventario requieren ADMINISTRADOR o SUPERVISOR_PLANTA según backend
+        if (rolUsuario !== 'CAJERO') {
+            items.push(
+                {
+                    to: '/planta/despacho',
+                    label: 'Despacho',
+                    iconIdle: FIGMA_ICONS.despachoIdle,
+                    iconActive: FIGMA_ICONS.despachoActive,
+                    badgeCount: 0,
+                },
+                {
+                    to: '/planta/inventario',
+                    label: 'Inventario',
+                    iconIdle: FIGMA_ICONS.inventarioIdle,
+                    iconActive: FIGMA_ICONS.inventarioActive,
+                    badgeCount: 0,
+                }
+            );
+        }
+
+        return items;
+    }, [yapePendientes, rolUsuario]);
 
     const grupoGestion = useMemo(
         () => [
@@ -220,7 +268,7 @@ export default function LayoutPlanta() {
                 }`}
             />
 
-            {/* Sidebar Lateral Flotante */}
+            {/* Sidebar Lateral Flotante: expande exclusivamente hacia la derecha con pestaña orgánica integrada */}
             <aside
                 aria-label="Navegación principal de planta"
                 style={easeSidebar}
@@ -230,6 +278,7 @@ export default function LayoutPlanta() {
                         : '-translate-x-[120%] lg:translate-x-0'
                 } ${menuExpandido ? 'lg:w-[192px]' : 'lg:w-[72px]'}`}
             >
+                {/* Pestaña curva orgánica integrada al borde derecho del Sidebar (Desktop) */}
                 <button
                     type="button"
                     onClick={toggleSidebarMenu}
@@ -270,18 +319,23 @@ export default function LayoutPlanta() {
                     />
                 </button>
 
+                {/* Superficie visual del Sidebar con clipping horizontal fluido */}
                 <div
                     style={easeSidebar}
                     className={`w-full h-full bg-white border border-[rgba(226,232,240,0.85)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between overflow-hidden transition-[border-radius] rounded-[24px] ${
                         menuExpandido ? 'lg:rounded-[24px]' : 'lg:rounded-[36px]'
                     }`}
                 >
-                    {/* Parte superior: Avatar + Navegación */}
+                    {/* Parte superior: SP + Navegación */}
                     <div className="flex flex-col flex-1 min-h-0">
+                        {/* 1. Cabecera Avatar Operador / Planta */}
                         <div className="h-[64px] flex items-center justify-between px-[16px] shrink-0 bg-white">
                             <div className="flex items-center gap-[10px] min-w-0">
-                                <div className="size-[40px] rounded-full bg-[#e0f2fe] border-2 border-white shadow-[0px_1px_1px_0px_rgba(0,0,0,0.05)] flex items-center justify-center font-bold text-[12px] leading-[16px] text-[#075985] shrink-0">
-                                    SP
+                                <div
+                                    title={token ? `${nombreOperador} (${rolUsuario})` : 'Modo Vista Previa Local'}
+                                    className="size-[40px] rounded-full bg-[#e0f2fe] border-2 border-white shadow-[0px_1px_1px_0px_rgba(0,0,0,0.05)] flex items-center justify-center font-bold text-[12px] leading-[16px] text-[#075985] shrink-0"
+                                >
+                                    {inicialesOperador}
                                 </div>
                                 <div
                                     style={labelFadeStyle(estaExpandido)}
@@ -289,11 +343,11 @@ export default function LayoutPlanta() {
                                         estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
                                     }`}
                                 >
-                                    <p className="text-[13px] font-semibold text-[#0f172a] truncate">
-                                        {user?.nombre_completo || 'Planta Central'}
+                                    <p className="text-[13px] font-semibold text-[#0f172a] truncate max-w-[116px]">
+                                        {nombreOperador}
                                     </p>
-                                    <p className="text-[12px] font-normal text-[#64748b]">
-                                        Chimbote
+                                    <p className="text-[11px] font-normal text-[#64748b] truncate max-w-[116px]">
+                                        {token ? (rolUsuario || 'Planta') : 'Vista previa local'}
                                     </p>
                                 </div>
                             </div>
@@ -310,12 +364,14 @@ export default function LayoutPlanta() {
                             )}
                         </div>
 
+                        {/* 2. Enlaces de Navegación + Indicador de Estado */}
                         <nav className="flex-1 overflow-y-auto overflow-x-hidden px-[12px] pt-[12px] pb-[8px] flex flex-col justify-between min-h-0">
                             <div>
                                 <div className="flex flex-col gap-[8px]">
                                     {grupoOperaciones.map(renderNavItem)}
                                 </div>
 
+                                {/* Divisor */}
                                 <div className="flex items-center justify-start px-[8px] py-[16px]">
                                     <div className="bg-[#e2e8f0] h-px w-full" />
                                 </div>
@@ -325,35 +381,96 @@ export default function LayoutPlanta() {
                                 </div>
                             </div>
 
+                            {/* Indicador Sesión / Turno */}
                             <div className="flex items-start justify-start max-h-[56px] pt-[16px] pb-[8px] shrink-0 w-full">
                                 <div
-                                    title={isTurnoAbierto ? 'Sede Chimbote · Turno abierto' : 'Turno cerrado'}
-                                    className="bg-[#ecfdf5] border border-[rgba(167,243,208,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] flex items-center justify-start gap-[8px] h-[32px] w-full px-[19px] rounded-[8px] overflow-hidden"
+                                    title={
+                                        token
+                                            ? `Sesión autenticada (${rolUsuario})`
+                                            : isTurnoAbierto
+                                              ? 'Vista previa local · Turno abierto'
+                                              : 'Vista previa local · Turno cerrado'
+                                    }
+                                    className={`border shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] flex items-center justify-start gap-[8px] h-[32px] w-full px-[19px] rounded-[8px] overflow-hidden ${
+                                        token
+                                            ? 'bg-[#ecfdf5] border-[rgba(167,243,208,0.8)]'
+                                            : 'bg-amber-50 border-amber-200'
+                                    }`}
                                 >
                                     <span
                                         className={`rounded-full size-[8px] shrink-0 ${
-                                            isTurnoAbierto ? 'bg-[#10b981]' : 'bg-slate-400'
+                                            token
+                                                ? 'bg-[#10b981]'
+                                                : isTurnoAbierto
+                                                  ? 'bg-amber-500'
+                                                  : 'bg-slate-400'
                                         }`}
                                     />
                                     <span
                                         style={labelFadeStyle(estaExpandido)}
-                                        className={`text-[12px] leading-[18px] font-medium text-[#047857] whitespace-nowrap ${
+                                        className={`text-[12px] leading-[18px] font-medium whitespace-nowrap ${
+                                            token ? 'text-[#047857]' : 'text-amber-900'
+                                        } ${
                                             estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
                                         }`}
                                     >
-                                        {isTurnoAbierto ? 'Turno abierto' : 'Turno cerrado'}
+                                        {token
+                                            ? rolUsuario || 'Conectado'
+                                            : isTurnoAbierto
+                                              ? 'Preview · Abierto'
+                                              : 'Preview · Cerrado'}
                                     </span>
                                 </div>
                             </div>
                         </nav>
                     </div>
 
-                    {/* Acciones inferiores: Apariencia + Cerrar sesión */}
-                    <div className="shrink-0 bg-white border-t border-[rgba(241,245,249,0.9)] px-[16px] py-[12px] flex flex-col gap-2 w-full">
+                    {/* 3. Barra Inferior: Sesión y Apariencia */}
+                    <div className="shrink-0 bg-white border-t border-[rgba(241,245,249,0.9)] px-[12px] py-[12px] flex flex-col gap-[8px] w-full">
+                        {token ? (
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    await logout();
+                                    navigate('/login', { replace: true });
+                                }}
+                                className="bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-200 h-[38px] w-full px-[11px] rounded-[999px] flex items-center justify-start gap-[10px] overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700"
+                                title="Cerrar sesión"
+                                aria-label="Cerrar sesión"
+                            >
+                                <LogOut className="size-[16px] shrink-0" aria-hidden="true" />
+                                <span
+                                    style={labelFadeStyle(estaExpandido)}
+                                    className={`text-[13px] leading-[20px] font-medium whitespace-nowrap ${
+                                        estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                    }`}
+                                >
+                                    Cerrar sesión
+                                </span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => navigate('/login')}
+                                className="bg-slate-100 hover:bg-sky-50 hover:text-[#0369a1] text-slate-700 border border-slate-200 h-[38px] w-full px-[11px] rounded-[999px] flex items-center justify-start gap-[10px] overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700"
+                                title="Iniciar sesión"
+                                aria-label="Iniciar sesión"
+                            >
+                                <LogIn className="size-[16px] shrink-0" aria-hidden="true" />
+                                <span
+                                    style={labelFadeStyle(estaExpandido)}
+                                    className={`text-[13px] leading-[20px] font-medium whitespace-nowrap ${
+                                        estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                    }`}
+                                >
+                                    Iniciar sesión
+                                </span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => toast.info('Apariencia oscura configurada en Figma (vista actual: Modo Claro)')}
-                            className="bg-[#2563eb] hover:bg-blue-700 active:scale-[0.98] text-white shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] h-[40px] w-full px-[11px] rounded-[999px] flex items-center justify-start gap-[10px] overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700"
+                            className="bg-[#2563eb] hover:bg-blue-700 active:scale-[0.98] text-white shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] h-[38px] w-full px-[11px] rounded-[999px] flex items-center justify-start gap-[10px] overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700"
                             title="Apariencia"
                             aria-label="Cambiar apariencia"
                         >
@@ -367,30 +484,13 @@ export default function LayoutPlanta() {
                                 Apariencia
                             </span>
                         </button>
-
-                        <button
-                            type="button"
-                            onClick={handleCerrarSesion}
-                            className="bg-slate-100 hover:bg-rose-50 hover:text-rose-700 active:scale-[0.98] text-slate-700 h-[38px] w-full px-[11px] rounded-[999px] flex items-center justify-start gap-[10px] overflow-hidden transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                            title="Cerrar sesión"
-                            aria-label="Cerrar sesión"
-                        >
-                            <LogOut className="size-[16px] shrink-0" aria-hidden="true" />
-                            <span
-                                style={labelFadeStyle(estaExpandido)}
-                                className={`text-[13px] leading-[18px] font-medium whitespace-nowrap ${
-                                    estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                                }`}
-                            >
-                                Cerrar sesión
-                            </span>
-                        </button>
                     </div>
                 </div>
             </aside>
 
             {/* Contenido Principal */}
             <div className="flex-1 min-h-screen lg:h-full flex flex-col min-w-0 lg:overflow-y-auto relative z-10">
+                {/* Header Persistente alineado verticalmente al mismo max-w-[1280px] del contenido */}
                 <header className="shrink-0 pt-[14px] pb-[10px] px-4 sm:px-6 lg:px-[32px] bg-transparent w-full flex justify-center">
                     <div className="w-full max-w-[1280px] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
@@ -403,6 +503,7 @@ export default function LayoutPlanta() {
                                 <Menu className="w-5 h-5" />
                             </button>
 
+                            {/* Cápsula Flotante 1: Planta Central Chimbote */}
                             <div className="flex items-center gap-[12px] px-[14px] py-[8px] rounded-[16px] bg-white border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] min-w-0">
                                 <div className="size-[32px] rounded-[8px] bg-[#f0f9ff] border border-[#e0f2fe] hidden sm:flex items-center justify-center shrink-0">
                                     <img src={FIGMA_ICONS.factoryHeader} alt="" className="size-[16px]" aria-hidden="true" />
@@ -423,10 +524,23 @@ export default function LayoutPlanta() {
                             </div>
                         </div>
 
+                        {/* Cápsula Flotante 2: Estado de Sesión/Turno y Reloj */}
                         <div className="flex items-center gap-[12px] px-[14px] py-[8px] rounded-[16px] bg-white border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] text-[12px] leading-[16px] font-medium text-[#334155] shrink-0">
                             <div className="flex items-center gap-[8px] select-none whitespace-nowrap">
-                                <span className={`size-[6px] rounded-full shrink-0 ${isTurnoAbierto ? 'bg-[#10b981]' : 'bg-slate-400'}`} />
-                                <span>{isTurnoAbierto ? 'Turno abierto' : 'Turno cerrado'}</span>
+                                <span
+                                    className={`size-[6px] rounded-full shrink-0 ${
+                                        token
+                                            ? 'bg-[#10b981]'
+                                            : isTurnoAbierto
+                                              ? 'bg-amber-500'
+                                              : 'bg-slate-400'
+                                    }`}
+                                />
+                                <span>
+                                    {token
+                                        ? `Conectado · ${rolUsuario || 'Planta'}`
+                                        : `Vista previa · ${isTurnoAbierto ? 'Abierto' : 'Cerrado'}`}
+                                </span>
                             </div>
                             <span className="text-[#e2e8f0] hidden md:inline">|</span>
                             <RelojDigitalHeader />
@@ -434,6 +548,7 @@ export default function LayoutPlanta() {
                     </div>
                 </header>
 
+                {/* Lienzo Principal */}
                 <main className="flex-1 bg-transparent px-4 sm:px-6 lg:px-[32px] pb-[48px] pt-[16px] min-w-0 flex flex-col items-center">
                     <div className="w-full max-w-[1280px]">
                         <Outlet />

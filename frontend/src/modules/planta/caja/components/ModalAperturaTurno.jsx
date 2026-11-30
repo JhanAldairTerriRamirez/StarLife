@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
 
@@ -6,24 +6,27 @@ export default function ModalAperturaTurno({
     isOpen,
     onClose,
     onConfirmarApertura,
-    cajeroActual = '',
-    guardando = false
+    cajeroNombre = '',
+    guardando = false,
 }) {
+    const turnoDefault = new Date().getHours() < 13 ? 'Mañana' : 'Tarde';
+    const [turno, setTurno] = useState(turnoDefault);
     const [montoApertura, setMontoApertura] = useState('150.00');
-    const [nombreCajero, setNombreCajero] = useState(cajeroActual || 'Cajero de Planta');
 
     useEffect(() => {
-        if (cajeroActual) setNombreCajero(cajeroActual);
-    }, [cajeroActual]);
+        if (isOpen) {
+            setTurno(new Date().getHours() < 13 ? 'Mañana' : 'Tarde');
+            setMontoApertura('150.00');
+        }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (guardando) return;
         const montoNum = parseFloat(montoApertura);
-        if (isNaN(montoNum) || montoNum < 0) return;
-        await onConfirmarApertura(montoNum, nombreCajero);
+        if (isNaN(montoNum) || montoNum < 0 || guardando) return;
+        await onConfirmarApertura({ turno, montoApertura: montoNum.toFixed(2) });
     };
 
     return (
@@ -38,30 +41,39 @@ export default function ModalAperturaTurno({
                         Cancelar
                     </Button>
                     <Button variant="primary" type="submit" form="form-apertura-turno" disabled={guardando}>
-                        {guardando ? 'Abriendo turno...' : 'Abrir turno'}
+                        {guardando ? 'Abriendo...' : 'Abrir turno'}
                     </Button>
                 </>
             }
         >
             <form id="form-apertura-turno" onSubmit={handleSubmit} className="space-y-3.5 text-xs">
                 <div className="space-y-1">
-                    <label htmlFor="nombre-cajero" className="font-semibold text-slate-700 block">
+                    <label className="font-semibold text-slate-700 block">
                         Cajero responsable
                     </label>
-                    <input
-                        id="nombre-cajero"
-                        type="text"
-                        value={nombreCajero}
-                        onChange={(e) => setNombreCajero(e.target.value)}
-                        disabled={guardando}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:opacity-60"
-                        required
-                    />
+                    <div className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center text-xs font-medium text-slate-800">
+                        {cajeroNombre || 'Cajero autenticado'}
+                    </div>
+                </div>
+
+                <div className="space-y-1">
+                    <label htmlFor="turno-apertura" className="font-semibold text-slate-700 block">
+                        Turno operativo
+                    </label>
+                    <select
+                        id="turno-apertura"
+                        value={turno}
+                        onChange={(e) => setTurno(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                    >
+                        <option value="Mañana">Mañana</option>
+                        <option value="Tarde">Tarde</option>
+                    </select>
                 </div>
 
                 <div className="space-y-1">
                     <label htmlFor="fondo-inicial" className="font-semibold text-slate-700 block">
-                        Fondo inicial en gaveta (Sencillo para cambio)
+                        Fondo inicial de caja (Sencillo de apertura)
                     </label>
                     <div className="relative">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-semibold text-sm pointer-events-none">
@@ -74,8 +86,7 @@ export default function ModalAperturaTurno({
                             min="0"
                             value={montoApertura}
                             onChange={(e) => setMontoApertura(e.target.value)}
-                            disabled={guardando}
-                            className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:opacity-60"
+                            className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                             required
                             autoFocus
                         />
@@ -86,8 +97,7 @@ export default function ModalAperturaTurno({
                                 key={val}
                                 type="button"
                                 onClick={() => setMontoApertura(val)}
-                                disabled={guardando}
-                                className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold font-sans text-slate-700 tabular-nums cursor-pointer transition-colors disabled:opacity-50"
+                                className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold font-sans text-slate-700 tabular-nums cursor-pointer transition-colors"
                             >
                                 S/ {val}
                             </button>

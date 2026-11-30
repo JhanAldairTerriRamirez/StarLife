@@ -82,7 +82,7 @@ export default function FichaClienteFlyout({
                                 iconSrc={porcentaje > 80 && porcentaje < 100 ? FIGMA_ICONS.alertAmberBadge : null}
                                 icon={porcentaje >= 100 ? AlertOctagon : porcentaje <= 80 ? CheckCircle2 : null}
                             >
-                                {porcentaje >= 100 ? 'Cupo excedido' : porcentaje > 80 ? 'Alerta cupo' : 'Normal'}
+                                {porcentaje >= 100 ? 'Límite excedido' : porcentaje > 80 ? 'Alerta de límite' : 'Normal'}
                             </StatusBadge>
                         </div>
 
@@ -114,7 +114,7 @@ export default function FichaClienteFlyout({
 
                         <p className="text-[#64748b] text-[12px] leading-[16px] pt-[4px]">
                             {porcentaje >= 100
-                                ? 'El cliente alcanzó su cupo máximo. Requiere fianza en garantía para nuevos despachos.'
+                                ? 'El cliente alcanzó su límite de envases prestados. Requiere garantía para nuevos despachos.'
                                 : `Tiene disponible un margen de ${cupoMax - custodia} envases para nuevos pedidos.`}
                         </p>
 

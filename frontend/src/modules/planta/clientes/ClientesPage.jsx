@@ -219,7 +219,7 @@ export default function ClientesPage() {
                         <span>Directorio Comercial de Clientes B2B</span>
                     </h1>
                     <p className="text-[12px] leading-[16px] text-[#64748b] font-normal">
-                        Control de cupos de envases retornables en custodia, saldos y seguimiento comercial.
+                        Control de envases retornables en préstamo, saldos y seguimiento comercial.
                     </p>
                 </div>
 
@@ -266,7 +266,7 @@ export default function ClientesPage() {
                 <div className="inline-flex h-[36px] items-center justify-start rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px] w-full sm:w-auto overflow-x-auto">
                     {[
                         { id: 'TODOS', label: `Todos (${clientes.length})` },
-                        { id: 'ALERTA', label: `Alerta Cupo (${clientes.filter(c => (c.envasesCustodia/c.cupoMaximo) >= 0.8).length})` },
+                        { id: 'ALERTA', label: `Alerta Límite (${clientes.filter(c => (c.envasesCustodia/c.cupoMaximo) >= 0.8).length})` },
                         { id: 'INACTIVOS', label: `Inactivos > 15d (${clientes.filter(c => c.diasInactivo > 15).length})` }
                     ].map((tab) => (
                         <button
@@ -296,8 +296,8 @@ export default function ClientesPage() {
                                 <th className="px-[16px] py-[10px]">Razón Social / RUC</th>
                                 <th className="px-[16px] py-[10px]">Contacto / Celular</th>
                                 <th className="px-[16px] py-[10px]">Ubicación</th>
-                                <th className="px-[16px] py-[10px] text-center">Custodia / Cupo (bidones)</th>
-                                <th className="px-[16px] py-[10px] text-right">Saldo Deudor</th>
+                                <th className="px-[16px] py-[10px] text-center">Prestados / Límite</th>
+                                <th className="px-[16px] py-[10px] text-right">Deuda Pendiente</th>
                                 <th className="px-[16px] py-[10px] text-center">Último Pedido</th>
                                 <th className="px-[16px] py-[10px] text-right">Acción</th>
                             </tr>

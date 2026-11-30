@@ -13,15 +13,15 @@ import { FIGMA_ICONS } from '../../../assets/figma';
 
 export default function CajaPlantaView() {
     const {
+        cajeroNombre,
+        puedeResolverIncidencias,
         turno,
-        loadingCaja,
-        errorCaja,
-        guardandoCaja,
-        cargarCaja,
+        pedidos,
         gastos,
         choferes,
+        incidencias,
         movimientos,
-        loadingMovimientos,
+        guardando,
         tabActiva,
         setTabActiva,
         notificacion,
@@ -44,19 +44,13 @@ export default function CajaPlantaView() {
         validarPago,
         rechazarPago,
         liquidarChofer,
+        resolverIncidencia,
         registrarNuevoGasto,
-        anularGastoExistente,
-        cerrarTurnoConArqueo,
-        loadingDigitales,
-        loadingValidar,
-        loadingRechazar,
-        errorDigitales,
-        loadingRutas,
-        errorRutas,
-        cargarRutas,
-        loadingLiquidar
+        anularGasto,
+        cerrarTurnoConArqueo
     } = useCajaPlanta();
 
+    const rutasPorLiquidarCount = choferes.filter((c) => c.puedeLiquidar).length;
     const tabs = [
         {
             id: 'digitales',
@@ -68,7 +62,7 @@ export default function CajaPlantaView() {
             id: 'choferes',
             label: 'Liquidación de choferes',
             iconSrc: FIGMA_ICONS.tabChoferes,
-            badge: 0
+            badge: rutasPorLiquidarCount
         },
         {
             id: 'gastos',
@@ -84,52 +78,8 @@ export default function CajaPlantaView() {
         }
     ];
 
-    const abrirModalGastoConGuard = () => {
-        if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') {
-            setModalGastoOpen(true);
-        } else {
-            setNotificacion({
-                tipo: 'alerta',
-                titulo: 'Caja sin turno',
-                mensaje: 'Es necesario abrir un turno real de caja antes de registrar un gasto.'
-            });
-        }
-    };
-
-    const abrirModalCierreConGuard = () => {
-        if (!loadingCaja && !errorCaja && !guardandoCaja && turno.estado === 'ABIERTO') {
-            setModalCierreOpen(true);
-        } else {
-            setNotificacion({
-                tipo: 'alerta',
-                titulo: 'Caja sin turno',
-                mensaje: 'Abre un turno de caja antes de realizar el arqueo.'
-            });
-        }
-    };
-
-    const abrirModalAperturaConGuard = () => {
-        if (!loadingCaja && !errorCaja) {
-            setModalAperturaOpen(true);
-        }
-    };
-
     return (
         <div className="w-full space-y-[24px] pb-[48px] animate-in fade-in duration-150">
-            {loadingCaja && (
-                <p role="status" className="text-xs font-medium text-slate-600">
-                    Consultando turno y gastos de caja...
-                </p>
-            )}
-            {errorCaja && (
-                <div role="alert" className="bg-rose-50 border border-rose-300 p-3 rounded-[8px] text-rose-900 text-xs font-medium flex items-center justify-between gap-3">
-                    <span>{errorCaja}</span>
-                    <button type="button" onClick={cargarCaja} className="font-semibold underline cursor-pointer shrink-0">
-                        Reintentar
-                    </button>
-                </div>
-            )}
-
             {/* 1. Header ejecutivo con 4 KPI cards y estado del turno */}
             <ResumenFinancieroHeader
                 turno={turno}
@@ -137,9 +87,9 @@ export default function CajaPlantaView() {
                 digitalVerificadoTotal={digitalVerificadoTotal}
                 efectivoEnRuta={efectivoEnRuta}
                 totalGastosTurno={totalGastosTurno}
-                onOpenModalGasto={abrirModalGastoConGuard}
-                onOpenModalCierre={abrirModalCierreConGuard}
-                onOpenModalApertura={abrirModalAperturaConGuard}
+                onOpenModalGasto={() => setModalGastoOpen(true)}
+                onOpenModalCierre={() => setModalCierreOpen(true)}
+                onOpenModalApertura={() => setModalAperturaOpen(true)}
             />
 
             {/* Banner de Notificaciones Operativas */}
@@ -234,24 +184,23 @@ export default function CajaPlantaView() {
                     pedidosPendientes={yapePendientes}
                     pedidosValidados={yapeValidados}
                     pedidoSeleccionado={pedidoSeleccionado}
+                    turnoAbierto={turno.estado === 'ABIERTO'}
+                    guardando={guardando}
                     onSeleccionarPedido={setPedidoSeleccionadoId}
                     onValidarPago={validarPago}
                     onRechazarPago={rechazarPago}
-                    loadingValidar={loadingValidar}
-                    loadingRechazar={loadingRechazar}
-                    loadingDigitales={loadingDigitales}
-                    errorDigitales={errorDigitales}
                 />
             )}
 
             {tabActiva === 'choferes' && (
                 <LiquidacionChoferesTab
                     choferes={choferes}
+                    incidencias={incidencias}
+                    turnoAbierto={turno.estado === 'ABIERTO'}
+                    puedeResolverIncidencias={puedeResolverIncidencias}
                     onLiquidarChofer={liquidarChofer}
-                    loadingRutas={loadingRutas}
-                    errorRutas={errorRutas}
-                    onReintentar={cargarRutas}
-                    loadingLiquidar={loadingLiquidar}
+                    onResolverIncidencia={resolverIncidencia}
+                    guardando={guardando}
                 />
             )}
 
@@ -259,16 +208,19 @@ export default function CajaPlantaView() {
                 <GastosCajaChicaTab
                     gastos={gastos}
                     totalGastosTurno={totalGastosTurno}
-                    onOpenModalGasto={abrirModalGastoConGuard}
-                    onAnularGasto={anularGastoExistente}
-                    guardando={guardandoCaja}
+                    turnoAbierto={turno.estado === 'ABIERTO'}
+                    onOpenModalGasto={() => setModalGastoOpen(true)}
+                    onAnularGasto={anularGasto}
+                    guardando={guardando}
                 />
             )}
 
             {tabActiva === 'historial' && (
                 <HistorialMovimientosTab
-                    movimientos={movimientos}
-                    loadingMovimientos={loadingMovimientos}
+                    movimientosBackend={movimientos}
+                    pedidos={pedidos}
+                    gastos={gastos}
+                    choferes={choferes}
                 />
             )}
 
@@ -277,8 +229,8 @@ export default function CajaPlantaView() {
                 isOpen={modalAperturaOpen}
                 onClose={() => setModalAperturaOpen(false)}
                 onConfirmarApertura={abrirNuevoTurno}
-                cajeroActual={turno.cajero}
-                guardando={guardandoCaja}
+                cajeroNombre={cajeroNombre}
+                guardando={guardando}
             />
 
             <ModalGastoOperativo
@@ -286,7 +238,7 @@ export default function CajaPlantaView() {
                 onClose={() => setModalGastoOpen(false)}
                 onGuardarGasto={registrarNuevoGasto}
                 efectivoEnGaveta={efectivoEnGaveta}
-                guardando={guardandoCaja}
+                guardando={guardando}
             />
 
             <ModalArqueoCierre
@@ -294,7 +246,6 @@ export default function CajaPlantaView() {
                 onClose={() => setModalCierreOpen(false)}
                 efectivoTeorico={efectivoEnGaveta}
                 onConfirmarCierre={cerrarTurnoConArqueo}
-                guardando={guardandoCaja}
             />
         </div>
     );

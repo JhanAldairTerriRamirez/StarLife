@@ -1,30 +1,26 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, AlertCircle, Maximize2, Loader2 } from 'lucide-react';
+import { X, AlertCircle, Maximize2 } from 'lucide-react';
+import { esYapePagado } from '../../../../utils/mockPedidos';
 import { formatearSoles } from '../../../../utils/formatters';
 import EmptyState from '../../../../components/ui/EmptyState';
 import { FIGMA_ICONS, FIGMA_ILLUS } from '../../../../assets/figma';
 
-function esDigitalValidado(pedido) {
-    return pedido?.estadoPago === 'Validado';
-}
+const estaValidadoDigital = (p) => Boolean(p && (p.estadoPago === 'Validado' || esYapePagado(p)));
 
 export default function BandejaValidacionYape({
-    pedidosPendientes = [],
-    pedidosValidados = [],
+    pedidosPendientes,
+    pedidosValidados,
     pedidoSeleccionado,
+    turnoAbierto = true,
+    guardando = false,
     onSeleccionarPedido,
     onValidarPago,
-    onRechazarPago,
-    loadingValidar = false,
-    loadingRechazar = false,
-    loadingDigitales = false,
-    errorDigitales = null
+    onRechazarPago
 }) {
     const [subTab, setSubTab] = useState('pendientes'); // 'pendientes' | 'validados'
     const [filtroTexto, setFiltroTexto] = useState('');
     const [codigoOperacionInput, setCodigoOperacionInput] = useState('');
     const [voucherFotoLocal, setVoucherFotoLocal] = useState({});
-    const [imgErrorMap, setImgErrorMap] = useState({});
     const [mostrarRechazoModal, setMostrarRechazoModal] = useState(false);
     const [motivoRechazo, setMotivoRechazo] = useState('Comprobante ilegible o no recibido');
     const [modalZoomFoto, setModalZoomFoto] = useState(null);
@@ -48,22 +44,17 @@ export default function BandejaValidacionYape({
         );
     });
 
-    const pedidoKey = pedidoSeleccionado ? (pedidoSeleccionado.id || pedidoSeleccionado.codigo) : null;
     const fotoActual = pedidoSeleccionado
-        ? voucherFotoLocal[pedidoKey] || (!imgErrorMap[pedidoKey] ? pedidoSeleccionado.voucherUrl : null) || null
+        ? voucherFotoLocal[pedidoSeleccionado.id || pedidoSeleccionado.codigo] || pedidoSeleccionado.voucherUrl || null
         : null;
 
     useEffect(() => {
-        if (pedidoSeleccionado && !esDigitalValidado(pedidoSeleccionado)) {
+        if (pedidoSeleccionado && !estaValidadoDigital(pedidoSeleccionado)) {
             setCodigoOperacionInput(pedidoSeleccionado.codigoOperacion || '');
             setErrorValidacion('');
-            setMostrarRechazoModal(false);
-            const timer = setTimeout(() => {
-                inputCodigoRef.current?.focus({ preventScroll: true });
-            }, 40);
-            return () => clearTimeout(timer);
+            inputCodigoRef.current?.focus({ preventScroll: true });
         }
-    }, [pedidoKey, pedidoSeleccionado]);
+    }, [pedidoSeleccionado]);
 
     const guardarImagenVoucher = (file) => {
         if (!file || !pedidoSeleccionado) return;
@@ -72,9 +63,8 @@ export default function BandejaValidacionYape({
             const base64 = e.target.result;
             setVoucherFotoLocal((prev) => ({
                 ...prev,
-                [pedidoKey]: base64
+                [pedidoSeleccionado.id || pedidoSeleccionado.codigo]: base64
             }));
-            setImgErrorMap((prev) => ({ ...prev, [pedidoKey]: false }));
         };
         reader.readAsDataURL(file);
     };
@@ -96,28 +86,23 @@ export default function BandejaValidacionYape({
         if (file) guardarImagenVoucher(file);
     };
 
-    const opLimpio = codigoOperacionInput.trim();
-    const tieneCapturaCliente = Boolean(pedidoSeleccionado?.voucherUrl);
-    const codigoValidoSiExiste =
-        /^[A-Za-z0-9]{4,}$/.test(opLimpio) &&
-        !['undefined', 'null', 'nullnull'].includes(opLimpio.toLowerCase());
-    const puedeValidar = (opLimpio.length === 0 && tieneCapturaCliente) || codigoValidoSiExiste;
-
     const handleConfirmar = async (e) => {
         e?.preventDefault();
-        if (!pedidoSeleccionado || loadingValidar || loadingRechazar) return;
+        if (!pedidoSeleccionado || !turnoAbierto || guardando) return;
         const opFinal = (codigoOperacionInputRef.current || codigoOperacionInput).trim();
-        if (opFinal.length > 0 && (!/^[A-Za-z0-9]{4,}$/.test(opFinal) || ['undefined', 'null', 'nullnull'].includes(opFinal.toLowerCase()))) {
-            setErrorValidacion('El código de operación debe ser alfanumérico y tener al menos 4 caracteres.');
-            return;
-        }
-        if (opFinal.length === 0 && !tieneCapturaCliente) {
-            setErrorValidacion('Ingresa el N° de operación (mínimo 4 caracteres) si el pedido no adjuntó captura.');
+        if (!/^[A-Za-z0-9-]{6,}$/.test(opFinal) || ['undefined', 'null', 'nullnull'].includes(opFinal.toLowerCase())) {
+            setErrorValidacion('El código de operación debe ser estrictamente alfanumérico y tener al menos 6 caracteres.');
             return;
         }
         setErrorValidacion('');
-        await onValidarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, opFinal);
-        setCodigoOperacionInput('');
+        try {
+            const ok = await onValidarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, opFinal);
+            if (ok !== false) {
+                setCodigoOperacionInput('');
+            }
+        } catch (err) {
+            setErrorValidacion(err?.message || 'No se pudo validar el pago.');
+        }
     };
 
     const handleConfirmarRef = useRef(handleConfirmar);
@@ -126,19 +111,14 @@ export default function BandejaValidacionYape({
     // Atajos de teclado de planta: [Ctrl+Enter] Aprobar / [Alt+R] Rechazar
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (pedidoSeleccionado && !esDigitalValidado(pedidoSeleccionado)) {
+            if (pedidoSeleccionado && !estaValidadoDigital(pedidoSeleccionado)) {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();
                     handleConfirmarRef.current();
                 } else if (e.altKey && (e.key === 'r' || e.key === 'R')) {
                     e.preventDefault();
                     setMostrarRechazoModal(true);
-                } else if (e.key === 'Escape') {
-                    setMostrarRechazoModal(false);
-                    setModalZoomFoto(null);
                 }
-            } else if (e.key === 'Escape') {
-                setModalZoomFoto(null);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
@@ -146,10 +126,15 @@ export default function BandejaValidacionYape({
     }, [pedidoSeleccionado]);
 
     const handleConfirmarRechazo = async () => {
-        if (!pedidoSeleccionado || loadingRechazar || loadingValidar) return;
+        if (!pedidoSeleccionado || guardando) return;
         await onRechazarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, motivoRechazo);
         setMostrarRechazoModal(false);
     };
+
+    const opLimpio = codigoOperacionInput.trim();
+    const isCodigoValido =
+        /^[A-Za-z0-9-]{6,}$/.test(opLimpio) &&
+        !['undefined', 'null', 'nullnull'].includes(opLimpio.toLowerCase());
 
     return (
         <div className="border border-[#dce5ef] rounded-[12px] bg-white overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[560px]">
@@ -203,22 +188,9 @@ export default function BandejaValidacionYape({
                     </div>
                 </div>
 
-                {loadingDigitales && (
-                    <div role="status" className="px-4 py-2 text-xs text-sky-900 bg-sky-50 border-b border-sky-100 flex items-center gap-2">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-700" />
-                        <span>Consultando pagos en StarLife...</span>
-                    </div>
-                )}
-
-                {errorDigitales && (
-                    <div role="alert" className="px-4 py-3 text-xs text-rose-900 bg-rose-50 border-b border-rose-200">
-                        No se pudieron cargar los pagos: {errorDigitales}
-                    </div>
-                )}
-
-                {/* Lista de comprobantes o Estado Vacío */}
+                {/* Lista de comprobantes o Estado Vacío 01B */}
                 <div className="flex-1 overflow-y-auto divide-y divide-[#e2e8f0] max-h-[520px] flex flex-col">
-                    {!loadingDigitales && !errorDigitales && listaFiltrada.length === 0 ? (
+                    {listaFiltrada.length === 0 ? (
                         <EmptyState
                             variant="complete"
                             title={subTab === 'pendientes' ? '¡No hay pagos pendientes por validar!' : 'Sin comprobantes validados'}
@@ -234,7 +206,7 @@ export default function BandejaValidacionYape({
                             const isSelected =
                                 pedidoSeleccionado &&
                                 (pedidoSeleccionado.id === item.id || pedidoSeleccionado.codigo === item.codigo);
-                            const esPagado = esDigitalValidado(item);
+                            const esPagado = estaValidadoDigital(item);
 
                             return (
                                 <button
@@ -254,7 +226,7 @@ export default function BandejaValidacionYape({
                                                     {item.codigo}
                                                 </span>
                                                 <span className="text-[12px] leading-[16px] text-[#64748b]">
-                                                    {item.fecha ? 'Hoy' : 'Reciente'}
+                                                    {item.fecha || 'Hoy'}
                                                 </span>
                                             </div>
                                             <p
@@ -286,13 +258,7 @@ export default function BandejaValidacionYape({
                                                     : 'bg-white text-[#92400e] border-[rgba(253,230,138,0.8)]'
                                             }`}
                                         >
-                                            {esPagado
-                                                ? `Op #${item.codigoOperacion || 'OK'}`
-                                                : item.voucherUrl
-                                                ? 'Con captura'
-                                                : item.codigoOperacion
-                                                ? `Op #${item.codigoOperacion}`
-                                                : 'Por validar'}
+                                            {esPagado ? `Op #${item.codigoOperacion || 'OK'}` : 'Por validar'}
                                         </span>
                                     </div>
                                 </button>
@@ -376,15 +342,15 @@ export default function BandejaValidacionYape({
                                             Origen
                                         </span>
                                         <p className="text-[#475569] text-[12px] mt-[6px] flex items-center gap-[6px] flex-wrap">
-                                            <span>{pedidoSeleccionado.metodoPago || 'Yape / Transferencia'}</span>
+                                            <span>Vía WhatsApp / Yape</span>
                                             <span className="inline-block px-[6px] py-[2px] rounded-[4px] text-[12px] leading-[16px] font-medium bg-[#fffbeb] text-[#b45309]">
-                                                {tieneCapturaCliente ? 'Captura enviada' : 'Por validar'}
+                                                Esperando en Chat
                                             </span>
                                         </p>
                                     </div>
                                     <a
                                         href={`https://wa.me/51${(pedidoSeleccionado.telefono || '942909367').replace(/\D/g, '')}?text=${encodeURIComponent(
-                                            `Hola ${pedidoSeleccionado.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar tu pedido ${pedidoSeleccionado.codigo} por S/ ${(Number(pedidoSeleccionado.total) || 0).toFixed(2)}, confírmanos tu voucher o N° de operación.`
+                                            `Hola ${pedidoSeleccionado.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar tu pedido ${pedidoSeleccionado.codigo} por S/ ${(Number(pedidoSeleccionado.total) || 0).toFixed(2)}, confírmanos tu constancia de pago o N° de operación.`
                                         )}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
@@ -406,7 +372,7 @@ export default function BandejaValidacionYape({
                                     <span className="font-medium text-[#334155]">Comprobante adjunto</span>
                                     <label className="text-[#0369a1] hover:text-sky-800 font-medium cursor-pointer inline-flex items-center gap-[4px]">
                                         <img src={FIGMA_ICONS.paperclipBlue} alt="" className="size-[12px]" aria-hidden="true" />
-                                        <span>{fotoActual ? 'Cambiar vista local' : 'Adjuntar vista local'}</span>
+                                        <span>{fotoActual ? 'Cambiar archivo' : 'Adjuntar comprobante'}</span>
                                         <input
                                             type="file"
                                             accept="image/*"
@@ -421,7 +387,6 @@ export default function BandejaValidacionYape({
                                         <img
                                             src={fotoActual}
                                             alt="Comprobante"
-                                            onError={() => setImgErrorMap((prev) => ({ ...prev, [pedidoKey]: true }))}
                                             className="max-h-[180px] w-auto object-contain"
                                         />
                                         <button
@@ -445,10 +410,10 @@ export default function BandejaValidacionYape({
                                             </div>
                                         </div>
                                         <p className="font-semibold text-[13px] leading-[20px] text-[#17356b]">
-                                            {imgErrorMap[pedidoKey] ? 'No se pudo cargar la captura' : 'Sin imagen adjunta'}
+                                            ¿Recibiste la captura en WhatsApp?
                                         </p>
                                         <p className="text-[12px] leading-[18px] text-[#5c7290]">
-                                            Puedes pegar con{' '}
+                                            Sin imagen adjunta. Puedes pegar con{' '}
                                             <span className="font-semibold text-[#17356b]">Ctrl+V</span>{' '}
                                             o validar directamente con el N° de operación.
                                         </p>
@@ -459,21 +424,20 @@ export default function BandejaValidacionYape({
 
                         {/* Pie de acciones principales */}
                         <div className="p-[12px] border-t border-[#e2e8f0] bg-[#f8fafc] space-y-[8px]">
-                            {!esDigitalValidado(pedidoSeleccionado) ? (
+                            {!estaValidadoDigital(pedidoSeleccionado) ? (
                                 <form onSubmit={handleConfirmar} className="space-y-[8px]">
                                     <div className="flex flex-col sm:flex-row gap-[8px]">
                                         <div className="flex-1">
                                             <input
                                                 ref={inputCodigoRef}
                                                 type="text"
-                                                placeholder={tieneCapturaCliente ? 'N° de operación (opcional si ya tiene captura)' : 'N° de operación (mínimo 4 caracteres)'}
+                                                placeholder="N° de operación (mínimo 6 caracteres)"
                                                 value={codigoOperacionInput}
                                                 onChange={(e) => {
                                                     setCodigoOperacionInput(e.target.value);
                                                     if (errorValidacion) setErrorValidacion('');
                                                 }}
-                                                disabled={loadingValidar || loadingRechazar}
-                                                className={`w-full h-[40px] px-[12px] rounded-[8px] border text-[14px] text-[#0f172a] placeholder:text-[#9ca3af] font-medium tabular-nums bg-white focus:outline-none disabled:opacity-50 ${
+                                                className={`w-full h-[40px] px-[12px] rounded-[8px] border text-[14px] text-[#0f172a] placeholder:text-[#9ca3af] font-medium tabular-nums bg-white focus:outline-none ${
                                                     errorValidacion
                                                         ? 'border-rose-400 focus:ring-2 focus:ring-rose-500'
                                                         : 'border-[#e2e8f0] focus:ring-2 focus:ring-[#0369a1] focus:border-[#0369a1]'
@@ -483,26 +447,21 @@ export default function BandejaValidacionYape({
 
                                         <button
                                             type="submit"
-                                            disabled={!puedeValidar || loadingValidar || loadingRechazar}
+                                            disabled={!isCodigoValido || !turnoAbierto || guardando}
                                             className={`h-[40px] px-[16px] rounded-[8px] text-white text-[14px] leading-[20px] font-semibold transition-all duration-140 flex items-center justify-center gap-[6px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 ${
-                                                puedeValidar && !loadingValidar && !loadingRechazar
+                                                isCodigoValido && turnoAbierto && !guardando
                                                     ? 'bg-[#0369a1] hover:bg-sky-600 active:bg-sky-800 cursor-pointer'
                                                     : 'bg-[#cbd5e1] text-white cursor-not-allowed opacity-60'
                                             }`}
                                         >
-                                            {loadingValidar ? (
-                                                <Loader2 className="w-4 h-4 animate-spin" />
-                                            ) : (
-                                                <img src={FIGMA_ICONS.checkLight} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
-                                            )}
-                                            <span>{loadingValidar ? 'Validando...' : '[Ctrl+Enter] Validar pago'}</span>
+                                            <img src={FIGMA_ICONS.checkLight} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
+                                            <span>{!turnoAbierto ? 'Abre caja para validar' : guardando ? 'Validando...' : '[Ctrl+Enter] Validar pago'}</span>
                                         </button>
 
                                         <button
                                             type="button"
-                                            disabled={loadingValidar || loadingRechazar}
                                             onClick={() => setMostrarRechazoModal(true)}
-                                            className="h-[40px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[#334155] text-[12px] leading-[16px] font-semibold transition-all duration-140 cursor-pointer shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 disabled:opacity-40"
+                                            className="h-[40px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[#334155] text-[12px] leading-[16px] font-semibold transition-all duration-140 cursor-pointer shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0"
                                         >
                                             [Alt+R] Rechazar
                                         </button>
@@ -514,9 +473,7 @@ export default function BandejaValidacionYape({
                                         </span>
                                     ) : (
                                         <span className="text-[12px] leading-[16px] text-[#64748b] block">
-                                            {tieneCapturaCliente
-                                                ? 'Verifica la captura adjunta o registra el código de operación. Presiona Enter para validar.'
-                                                : 'Ingresa el código de operación real (mínimo 4 caracteres alfanuméricos). Presiona Enter para validar.'}
+                                            Ingresa el código de operación o comprobante real (mínimo 6 caracteres alfanuméricos). Presiona Enter para validar.
                                         </span>
                                     )}
                                 </form>
@@ -558,7 +515,6 @@ export default function BandejaValidacionYape({
                         <select
                             value={motivoRechazo}
                             onChange={(e) => setMotivoRechazo(e.target.value)}
-                            disabled={loadingRechazar}
                             className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs text-slate-900 bg-white"
                         >
                             <option value="Comprobante ilegible o no recibido">Comprobante ilegible o no recibido</option>
@@ -569,7 +525,6 @@ export default function BandejaValidacionYape({
                         <div className="flex justify-end gap-2 pt-2">
                             <button
                                 type="button"
-                                disabled={loadingRechazar}
                                 onClick={() => setMostrarRechazoModal(false)}
                                 className="h-8 px-3 rounded-[8px] border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                             >
@@ -577,11 +532,10 @@ export default function BandejaValidacionYape({
                             </button>
                             <button
                                 type="button"
-                                disabled={loadingRechazar || loadingValidar}
                                 onClick={handleConfirmarRechazo}
-                                className="h-8 px-3 rounded-[8px] bg-rose-700 hover:bg-rose-600 active:bg-rose-800 text-white text-xs font-semibold shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                                className="h-8 px-3 rounded-[8px] bg-rose-700 hover:bg-rose-600 active:bg-rose-800 text-white text-xs font-semibold shadow-2xs active:scale-[0.98] transition-all cursor-pointer"
                             >
-                                {loadingRechazar ? 'Rechazando...' : 'Confirmar rechazo'}
+                                Confirmar rechazo
                             </button>
                         </div>
                     </div>
@@ -601,7 +555,6 @@ export default function BandejaValidacionYape({
                         <div className="flex justify-between items-center text-xs font-semibold text-slate-800">
                             <span>Comprobante {pedidoSeleccionado?.codigo}</span>
                             <button
-                                type="button"
                                 onClick={() => setModalZoomFoto(null)}
                                 className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
                             >

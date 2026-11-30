@@ -25,8 +25,7 @@ export default function ModalArqueoCierre({
     isOpen,
     onClose,
     efectivoTeorico = 0,
-    onConfirmarCierre,
-    guardando = false
+    onConfirmarCierre
 }) {
     const dialogRef = useRef(null);
     useFocusTrap(dialogRef, isOpen);
@@ -38,13 +37,13 @@ export default function ModalArqueoCierre({
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && !guardando) {
+            if (e.key === 'Escape') {
                 onClose();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, onClose, guardando]);
+    }, [isOpen, onClose]);
 
     const handleCantidadChange = (valor, strQty) => {
         const qty = parseInt(strQty, 10) || 0;
@@ -70,16 +69,13 @@ export default function ModalArqueoCierre({
         return totalFisicoContado - efectivoTeorico;
     }, [totalFisicoContado, efectivoTeorico]);
 
-    const hayDescuadre = Math.round(diferencia * 100) !== 0;
-    const observacionValida = observaciones.trim().length >= 5;
-
     if (!isOpen) return null;
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (guardando) return;
-        if (hayDescuadre && !observacionValida) {
-            setErrorJustificacion('Se requiere una justificación de al menos 5 caracteres para registrar diferencias de caja.');
+        const tieneDescuadre = Math.abs(diferencia) >= 0.01;
+        if (tieneDescuadre && (!observaciones || observaciones.trim().length < 10)) {
+            setErrorJustificacion('Se requiere una justificación detallada de al menos 10 caracteres para justificar diferencias de caja');
             return;
         }
         setErrorJustificacion('');
@@ -93,7 +89,7 @@ export default function ModalArqueoCierre({
 
     return createPortal(
         <div
-            onClick={() => !guardando && onClose()}
+            onClick={onClose}
             className="fixed inset-0 z-[99999] bg-[rgba(15,23,42,0.6)] backdrop-blur-[2px] flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 overflow-hidden sm:overflow-y-auto animate-in fade-in duration-150"
             role="dialog"
             aria-modal="true"
@@ -116,15 +112,14 @@ export default function ModalArqueoCierre({
                                 Arqueo físico de caja
                             </h3>
                             <p className="text-[12px] leading-[16px] text-[#475569] font-normal truncate">
-                                Conteo desglosado de efectivo en gaveta al cierre del turno
+                                Conteo físico de efectivo en caja al cierre del turno
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        disabled={guardando}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100 transition cursor-pointer shrink-0 disabled:opacity-40"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100 transition cursor-pointer shrink-0"
                         aria-label="Cerrar modal de arqueo"
                     >
                         <img src={FIGMA_ICONS.close20} alt="" className="size-[20px]" aria-hidden="true" />
@@ -140,7 +135,7 @@ export default function ModalArqueoCierre({
                                 Saldo teórico
                             </span>
                             <span className="tabular-nums text-[18px] leading-[28px] font-bold text-[#0f172a] block mt-[2px]">
-                                S/ {Number(efectivoTeorico || 0).toFixed(2)}
+                                S/ {efectivoTeorico.toFixed(2)}
                             </span>
                             <span className="text-[12px] leading-[16px] text-[#64748b] block mt-[2px]">
                                 Base + cobros - gastos
@@ -165,7 +160,7 @@ export default function ModalArqueoCierre({
                             </span>
                             <span
                                 className={`tabular-nums text-[18px] leading-[28px] font-bold block mt-[2px] ${
-                                    !hayDescuadre
+                                    Math.abs(diferencia) < 0.01
                                         ? 'text-[#047857]'
                                         : diferencia < 0
                                         ? 'text-rose-700'
@@ -176,7 +171,7 @@ export default function ModalArqueoCierre({
                                 {Math.abs(diferencia).toFixed(2)}
                             </span>
                             <span className="text-[12px] leading-[16px] font-medium block mt-[2px]">
-                                {!hayDescuadre ? (
+                                {Math.abs(diferencia) < 0.01 ? (
                                     <span className="text-[#047857] flex items-center gap-1">
                                         <CheckCircle2 className="w-3.5 h-3.5" /> Caja cuadrada
                                     </span>
@@ -219,7 +214,6 @@ export default function ModalArqueoCierre({
                                                 placeholder="0"
                                                 value={cantidades[d.valor] || ''}
                                                 onChange={(e) => handleCantidadChange(d.valor, e.target.value)}
-                                                disabled={guardando}
                                                 className="min-h-[38px] h-[38px] w-[64px] px-[8px] py-[4px] text-center rounded-[8px] border border-[#e2e8f0] tabular-nums font-semibold text-[#0f172a] placeholder:text-[#9ca3af] focus:outline-none focus:ring-1 focus:ring-[#0369a1] focus:border-[#0369a1] transition"
                                             />
                                         </div>
@@ -257,7 +251,6 @@ export default function ModalArqueoCierre({
                                                 placeholder="0"
                                                 value={cantidades[d.valor] || ''}
                                                 onChange={(e) => handleCantidadChange(d.valor, e.target.value)}
-                                                disabled={guardando}
                                                 className="min-h-[38px] h-[38px] w-[64px] px-[8px] py-[4px] text-center rounded-[8px] border border-[#e2e8f0] tabular-nums font-semibold text-[#0f172a] placeholder:text-[#9ca3af] focus:outline-none focus:ring-1 focus:ring-[#0369a1] focus:border-[#0369a1] transition"
                                             />
                                         </div>
@@ -271,7 +264,7 @@ export default function ModalArqueoCierre({
                     </div>
 
                     {/* Justificación obligatoria en descuadre */}
-                    {hayDescuadre && (
+                    {Math.abs(diferencia) >= 0.01 && (
                         <div
                             className={`space-y-[6px] p-[12px] rounded-[8px] border text-[12px] leading-[16px] ${
                                 diferencia < 0
@@ -281,24 +274,22 @@ export default function ModalArqueoCierre({
                         >
                             <label className="block font-semibold">
                                 {diferencia < 0
-                                    ? 'Justificación obligatoria de faltante (mín. 5 caracteres):'
-                                    : 'Justificación obligatoria de sobrante (mín. 5 caracteres):'}
+                                    ? 'Justificación obligatoria de faltante:'
+                                    : 'Justificación obligatoria de sobrante:'}
                             </label>
                             <textarea
                                 rows={2}
-                                minLength={5}
-                                maxLength={255}
-                                placeholder="Indica el motivo del descuadre para la administración..."
+                                minLength={10}
+                                placeholder="Indica el motivo del descuadre para la administración (mínimo 10 caracteres)..."
                                 value={observaciones}
                                 onChange={(e) => {
                                     setObservaciones(e.target.value);
-                                    if (e.target.value.trim().length >= 5) {
+                                    if (e.target.value.trim().length >= 10) {
                                         setErrorJustificacion('');
                                     }
                                 }}
-                                disabled={guardando}
                                 className="w-full h-[54px] p-[10px] rounded-[8px] border border-[#e2e8f0] bg-white text-[#0f172a] placeholder:text-[#9ca3af] text-[12px] leading-[16px] focus:outline-none focus:ring-1 focus:ring-[#0369a1] focus:border-[#0369a1] resize-none"
-                                required
+                                required={Math.abs(diferencia) >= 0.01}
                             />
                             {errorJustificacion && (
                                 <p className="text-rose-600 font-semibold text-xs">
@@ -321,25 +312,17 @@ export default function ModalArqueoCierre({
                         <button
                             type="button"
                             onClick={onClose}
-                            disabled={guardando}
-                            className="min-h-[44px] px-[16px] py-[10px] rounded-[8px] text-[12px] leading-[16px] font-semibold text-[#334155] bg-[#f1f5f9] hover:bg-slate-200 transition cursor-pointer disabled:opacity-40"
+                            className="min-h-[44px] px-[16px] py-[10px] rounded-[8px] text-[12px] leading-[16px] font-semibold text-[#334155] bg-[#f1f5f9] hover:bg-slate-200 transition cursor-pointer"
                         >
                             Cancelar
                         </button>
 
                         <button
                             type="submit"
-                            disabled={guardando || (hayDescuadre && !observacionValida)}
-                            className="min-h-[44px] px-[20px] py-[10px] rounded-[8px] text-[12px] leading-[16px] font-semibold text-white bg-[#0f172a] hover:bg-slate-800 transition flex items-center gap-[8px] cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="min-h-[44px] px-[20px] py-[10px] rounded-[8px] text-[12px] leading-[16px] font-semibold text-white bg-[#0f172a] hover:bg-slate-800 transition flex items-center gap-[8px] cursor-pointer shrink-0"
                         >
                             <img src={FIGMA_ICONS.lockLight} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
-                            <span>
-                                {guardando
-                                    ? 'Cerrando turno...'
-                                    : hayDescuadre
-                                    ? 'Confirmar cierre con descuadre'
-                                    : 'Confirmar arqueo y cerrar turno'}
-                            </span>
+                            <span>Confirmar arqueo y cerrar turno</span>
                         </button>
                     </div>
                 </form>

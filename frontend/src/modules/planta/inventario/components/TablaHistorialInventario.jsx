@@ -9,6 +9,7 @@ const CONFIG_MOVIMIENTO = {
     CUADRE: { label: 'Cuadre', variant: 'outline', iconSrc: FIGMA_ICONS.clipboardBadge },
     MERMA: { label: 'Merma', variant: 'danger', iconSrc: FIGMA_ICONS.mermaBadge },
     RETORNO_VACIOS: { label: 'Retorno vacíos', variant: 'outline', iconSrc: FIGMA_ICONS.rotateDark },
+    ALTA_NUEVOS: { label: 'Alta de nuevos', variant: 'success', iconSrc: FIGMA_ICONS.boxesBlue },
 };
 
 export default function TablaHistorialInventario({ movimientos = [] }) {
@@ -58,7 +59,7 @@ export default function TablaHistorialInventario({ movimientos = [] }) {
                                         <td className="px-[16px] py-[12px] text-[#475569] whitespace-nowrap">
                                             {mov.fecha}
                                         </td>
-                                        <td className="px-[16px] py-[12px]">
+                                        <td className="px-[16px] py-[12px]" title={mov.tipoOriginal || config.label}>
                                             <StatusBadge variant={config.variant} iconSrc={config.iconSrc}>
                                                 {config.label}
                                             </StatusBadge>

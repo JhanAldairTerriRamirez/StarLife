@@ -170,7 +170,7 @@ export default function ModalNuevoCliente({
 
                 <div className="space-y-1">
                     <label htmlFor="cli-cupo" className="font-semibold text-slate-700 block">
-                        Cupo máximo asignado de envases en custodia (20L)
+                        Límite máximo de envases en préstamo (20L)
                     </label>
                     <input
                         id="cli-cupo"

@@ -1,35 +1,98 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { Lock, AlertTriangle } from 'lucide-react';
 import { formatearSoles } from '../../../../utils/formatters';
 import { FIGMA_ICONS } from '../../../../assets/figma';
+import { normalizarRutaDespacho } from '../utils/despachoHelpers';
 
 export default function SubpanelLiquidacionRuta({
-    ruta,
-    onConfirmarLiquidacion
+    ruta: rutaRaw,
+    guardando = false,
+    onConfirmarLiquidacion,
 }) {
-    const [efectivoRendido, setEfectivoRendido] = useState(String(ruta.efectivoRecaudado || ruta.efectivoRecaudar || 0));
-    const [vaciosRecogidos, setVaciosRecogidos] = useState(String(ruta.vaciosRecogidos || ruta.bidonesCargados || 0));
-    const [mermas, setMermas] = useState(String(ruta.mermas || 0));
+    const ruta = normalizarRutaDespacho(rutaRaw);
+    const mermasLlenosRuta = (ruta?.paradas || []).reduce(
+        (acc, p) => acc + (p.mermas || []).filter((m) => m.tipoContenido === 'Lleno').reduce((s, m) => s + Number(m.cantidadDeteriorada || 0), 0),
+        0
+    );
+    const mermasVaciosRuta = (ruta?.paradas || []).reduce(
+        (acc, p) => acc + (p.mermas || []).filter((m) => m.tipoContenido !== 'Lleno').reduce((s, m) => s + Number(m.cantidadDeteriorada || 0), 0),
+        0
+    );
+    const llenosEsperadosDefault = Math.max(
+        0,
+        Number(ruta?.bidonesCargados || 0) - Number(ruta?.bidonesEntregados || 0) - mermasLlenosRuta
+    );
+    const vaciosEsperadosDefault = Math.max(0, Number(ruta?.vaciosRecogidos || 0) - mermasVaciosRuta);
+
+    const [efectivoRendido, setEfectivoRendido] = useState(
+        Number(ruta?.efectivoRecaudado || ruta?.efectivoRecaudar || 0).toFixed(2)
+    );
+    const [llenosDevueltos, setLlenosDevueltos] = useState(String(llenosEsperadosDefault));
+    const [vaciosRecogidos, setVaciosRecogidos] = useState(String(vaciosEsperadosDefault));
+    const [mermas, setMermas] = useState('0');
+    const [motivoMermaAdic, setMotivoMermaAdic] = useState('');
     const [observacion, setObservacion] = useState('');
 
-    const isLiquidado = ruta.estado === 'LIQUIDADO';
+    if (!ruta) return null;
+
+    const esModoBackend = Boolean(ruta.esBackend);
+    const isLiquidado = ruta.estadoOficial === 'Liquidada';
+    const puedeLiquidarBackend = esModoBackend && ruta.estadoOficial === 'Completada';
+    const editable = !isLiquidado && (!esModoBackend || puedeLiquidarBackend);
     const paradas = ruta.paradas || [];
     const completadasCount = paradas.filter((p) => p.completada).length;
     const pendientesCount = paradas.filter((p) => !p.completada).length;
     const tieneParadasPendientes = paradas.length > 0 && pendientesCount > 0;
 
-    const handleLiquidacion = (e) => {
+    const handleLiquidacion = async (e) => {
         e.preventDefault();
-        if (tieneParadasPendientes) {
-            toast.error('No se puede liquidar la ruta: existen paradas pendientes de entrega.');
+        if (tieneParadasPendientes || guardando) {
+            if (tieneParadasPendientes) {
+                toast.error('No se puede liquidar la ruta: existen paradas pendientes de entrega.');
+            }
             return;
         }
-        onConfirmarLiquidacion({
+        if (esModoBackend) {
+            if (!puedeLiquidarBackend) return;
+            const efNum = parseFloat(efectivoRendido);
+            const llNum = parseInt(llenosDevueltos, 10) || 0;
+            const vacNum = parseInt(vaciosRecogidos, 10) || 0;
+            const merNum = parseInt(mermas, 10) || 0;
+            const hayDif =
+                Math.abs((Number.isNaN(efNum) ? 0 : efNum) - Number(ruta.efectivoRecaudado || 0)) >= 0.01 ||
+                llNum !== llenosEsperadosDefault ||
+                vacNum !== Math.max(0, vaciosEsperadosDefault - merNum);
+            if (hayDif && observacion.trim().length < 5) {
+                toast.error('Ingresa una observación (mín. 5 caracteres) para justificar la diferencia.');
+                return;
+            }
+            if (merNum > 0 && motivoMermaAdic.trim().length < 5) {
+                toast.error('Ingresa el motivo de la merma adicional detectada al descargar (mín. 5 caracteres).');
+                return;
+            }
+            await onConfirmarLiquidacion?.({
+                rutaId: ruta.id,
+                payload: {
+                    efectivoRendido: Number.isNaN(efNum) ? '0.00' : efNum.toFixed(2),
+                    llenosDevueltos: llNum,
+                    vaciosDevueltos: vacNum,
+                    mermasAdicionales: merNum,
+                    tipoContenidoMermaAdicional: 'Vacío',
+                    tipoFallaMerma: 'Golpe Base',
+                    motivoMerma: motivoMermaAdic.trim(),
+                    observaciones: observacion.trim(),
+                    requestId: `liq-desp-${ruta.id}-${Date.now()}`,
+                },
+            });
+            return;
+        }
+        onConfirmarLiquidacion?.({
             rutaId: ruta.id,
             efectivoRendido: parseFloat(efectivoRendido) || 0,
             vaciosRecogidos: parseInt(vaciosRecogidos, 10) || 0,
             mermas: parseInt(mermas, 10) || 0,
-            observacion: observacion.trim() || 'Liquidación conforme de chofer'
+            observacion: observacion.trim() || 'Cierre de ruta conforme',
         });
     };
 
@@ -46,11 +109,18 @@ export default function SubpanelLiquidacionRuta({
                         ({ruta.chofer} · {ruta.vehiculo})
                     </span>
                 </div>
-                <div className="text-[12px] leading-[16px] text-[#475569]">
-                    Capacidad máxima:{' '}
-                    <strong className="font-sans font-semibold tabular-nums text-[#0f172a]">
-                        {ruta.capacidadMax || 120} bidones
-                    </strong>
+                <div className="text-[12px] leading-[16px] text-[#475569] flex flex-wrap items-center gap-3">
+                    {ruta.turnoDespacho && (
+                        <span>
+                            Turno: <strong className="text-[#0f172a]">{ruta.turnoDespacho}</strong>
+                        </span>
+                    )}
+                    <span>
+                        Capacidad máxima:{' '}
+                        <strong className="font-sans font-semibold tabular-nums text-[#0f172a]">
+                            {ruta.capacidadMax || 0} bidones
+                        </strong>
+                    </span>
                 </div>
             </div>
 
@@ -60,29 +130,41 @@ export default function SubpanelLiquidacionRuta({
                 <div className="bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-[12px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                     <div className="flex items-center gap-[8px] text-[14px] leading-[20px] font-bold text-[#0f172a] uppercase tracking-[0.6px]">
                         <img src={FIGMA_ICONS.dollarGreen} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
-                        <span>Efectivo en Mano</span>
+                        <span>Efectivo y Cobranza</span>
                     </div>
 
                     <div className="space-y-[8px] text-[14px] leading-[20px]">
                         <div className="flex justify-between text-[#475569]">
-                            <span>Cobranza teórica:</span>
+                            <span>Efectivo declarado:</span>
                             <span className="font-sans font-semibold tabular-nums text-[#0f172a]">
-                                {formatearSoles(ruta.efectivoRecaudar || 0)}
+                                {formatearSoles(ruta.efectivoRecaudado || 0)}
                             </span>
                         </div>
                         <div className="flex justify-between text-[#475569]">
-                            <span>Pagos digitales Yape:</span>
+                            <span>Pagos digitales:</span>
                             <span className="font-sans font-semibold tabular-nums text-[#334155]">
                                 {formatearSoles(ruta.pagosDigitales || 0)}
                             </span>
                         </div>
+                        {esModoBackend && (
+                            <div className="flex justify-between text-[#475569]">
+                                <span>Ventas a crédito:</span>
+                                <span className="font-sans font-semibold tabular-nums text-[#334155]">
+                                    {formatearSoles(ruta.ventasCredito || 0)}
+                                </span>
+                            </div>
+                        )}
                         <div className="pt-[8px] border-t border-[#f1f5f9] flex items-center justify-between gap-2">
                             <label htmlFor={`efectivo-${ruta.id}`} className="font-semibold text-[#0f172a]">
-                                Efectivo entregado:
+                                {!editable ? 'Total rendido BD:' : 'Efectivo entregado:'}
                             </label>
-                            {isLiquidado ? (
+                            {!editable ? (
                                 <span className="font-sans font-bold tabular-nums text-[#047857] text-[14px]">
-                                    {formatearSoles(ruta.efectivoRendido || ruta.efectivoRecaudado)}
+                                    {formatearSoles(
+                                        esModoBackend
+                                            ? ruta.efectivoRendido
+                                            : ruta.efectivoRendido || ruta.efectivoRecaudado
+                                    )}
                                 </span>
                             ) : (
                                 <div className="relative w-[112px]">
@@ -124,11 +206,30 @@ export default function SubpanelLiquidacionRuta({
                                 {ruta.bidonesEntregados || 0} bidones
                             </span>
                         </div>
+                        <div className="flex items-center justify-between gap-2">
+                            <label htmlFor={`llenos-${ruta.id}`} className="font-semibold text-[#0f172a]">
+                                Llenos devueltos:
+                            </label>
+                            {!editable ? (
+                                <span className="font-sans font-bold tabular-nums text-[#0f172a] text-[14px]">
+                                    {llenosEsperadosDefault} bidones
+                                </span>
+                            ) : (
+                                <input
+                                    id={`llenos-${ruta.id}`}
+                                    type="number"
+                                    min="0"
+                                    value={llenosDevueltos}
+                                    onChange={(e) => setLlenosDevueltos(e.target.value)}
+                                    className="w-[80px] h-[36px] px-[8px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-right text-[#0f172a] focus:outline-none focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20"
+                                />
+                            )}
+                        </div>
                         <div className="pt-[8px] border-t border-[#f1f5f9] flex items-center justify-between gap-2">
                             <label htmlFor={`vacios-${ruta.id}`} className="font-semibold text-[#0f172a]">
                                 Vacíos retornados:
                             </label>
-                            {isLiquidado ? (
+                            {!editable ? (
                                 <span className="font-sans font-bold tabular-nums text-[#0f172a] text-[14px]">
                                     {ruta.vaciosRecogidos || 0} bidones
                                 </span>
@@ -137,7 +238,6 @@ export default function SubpanelLiquidacionRuta({
                                     id={`vacios-${ruta.id}`}
                                     type="number"
                                     min="0"
-                                    max={ruta.bidonesCargados || 150}
                                     value={vaciosRecogidos}
                                     onChange={(e) => setVaciosRecogidos(e.target.value)}
                                     className="w-[80px] h-[36px] px-[8px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-right text-[#0f172a] focus:outline-none focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20"
@@ -147,9 +247,9 @@ export default function SubpanelLiquidacionRuta({
                         <div className="flex items-center justify-between gap-2">
                             <label htmlFor={`mermas-${ruta.id}`} className="font-semibold text-[#be123c] flex items-center gap-[4px]">
                                 <img src={FIGMA_ICONS.alertRose} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
-                                <span>Mermas / roturas:</span>
+                                <span>{esModoBackend ? 'Mermas adic. descarga:' : 'Mermas en ruta:'}</span>
                             </label>
-                            {isLiquidado ? (
+                            {!editable ? (
                                 <span className="font-sans font-bold tabular-nums text-[#be123c] text-[14px]">
                                     {ruta.mermas || 0} bidones
                                 </span>
@@ -174,14 +274,39 @@ export default function SubpanelLiquidacionRuta({
                             <img src={FIGMA_ICONS.checkCircleBlue} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
                             <span>Conformidad y Cierre</span>
                         </div>
-                        <p className="text-[14px] leading-[20px] text-[#64748b]">
-                            {isLiquidado
-                                ? 'Ruta formalmente liquidada. Los fondos ingresaron a gaveta de caja y los envases vacíos a planta.'
-                                : 'Al liquidar, el efectivo ingresa automáticamente a caja y los envases vacíos se suman al stock disponible de lavado.'}
-                        </p>
+
+                        {esModoBackend ? (
+                            isLiquidado ? (
+                                <p className="text-[13px] leading-[19px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[8px] p-2.5">
+                                    Ruta liquidada en el sistema (`Liquidada`).
+                                </p>
+                            ) : puedeLiquidarBackend ? (
+                                <p className="text-[13px] leading-[19px] text-sky-900 bg-sky-50 border border-sky-200 rounded-[8px] p-2.5">
+                                    Ruta Completada lista para liquidar contra la Caja abierta.
+                                </p>
+                            ) : (
+                                <div className="p-[12px] rounded-[10px] bg-[#fff7e8] border border-[#f6cb73] text-[#92400e] text-[12px] leading-[18px] flex items-start gap-[8px]">
+                                    <Lock className="size-[15px] shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                                    <div>
+                                        <p className="font-bold text-amber-950">
+                                            Ruta en estado {ruta.estadoOficial}
+                                        </p>
+                                        <p className="mt-1">
+                                            Debe finalizar su recorrido en Reparto (`Completada`) antes de liquidar en Planta.
+                                        </p>
+                                    </div>
+                                </div>
+                            )
+                        ) : (
+                            <p className="text-[14px] leading-[20px] text-[#64748b]">
+                                {isLiquidado
+                                    ? 'Ruta formalmente liquidada en vista previa local.'
+                                    : 'Modo vista previa local: al liquidar se simula el ingreso local sin escribir en base de datos.'}
+                            </p>
+                        )}
                     </div>
 
-                    {!isLiquidado && (
+                    {editable && (
                         <div className="space-y-[8px] pt-[8px]">
                             {tieneParadasPendientes && (
                                 <div className="p-[12px] rounded-[10px] bg-[#fff7e8] border border-[#f6cb73] text-[#92400e] text-[14px] leading-[20px] flex items-center gap-[8px]">
@@ -190,6 +315,16 @@ export default function SubpanelLiquidacionRuta({
                                         Faltan {pendientesCount} {pendientesCount === 1 ? 'entrega' : 'entregas'}. Completa las paradas pendientes para liquidar.
                                     </span>
                                 </div>
+                            )}
+
+                            {esModoBackend && Number(mermas) > 0 && (
+                                <input
+                                    type="text"
+                                    placeholder="Motivo merma adicional (mín. 5 caracteres)..."
+                                    value={motivoMermaAdic}
+                                    onChange={(e) => setMotivoMermaAdic(e.target.value)}
+                                    className="w-full h-[36px] px-[10px] rounded-[8px] border border-rose-200 text-[13px] text-[#0f172a]"
+                                />
                             )}
 
                             <input
@@ -203,7 +338,7 @@ export default function SubpanelLiquidacionRuta({
                             <button
                                 type="button"
                                 onClick={handleLiquidacion}
-                                disabled={tieneParadasPendientes}
+                                disabled={tieneParadasPendientes || guardando}
                                 className={`w-full h-[44px] min-h-[44px] px-[14px] py-[6px] rounded-[8px] border font-medium text-[14px] leading-[20px] flex items-center justify-center gap-[8px] transition-all ${
                                     tieneParadasPendientes
                                         ? 'bg-[#f1f5f9] border-[#e2e8f0] text-[#64748b] opacity-50 cursor-not-allowed'
@@ -218,7 +353,7 @@ export default function SubpanelLiquidacionRuta({
                 </div>
             </div>
 
-            {/* Entregas de la ruta - Cuadrícula 2x3 */}
+            {/* Entregas de la ruta */}
             <div className="bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-[16px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <span className="text-[14px] leading-[20px] font-bold text-[#0f172a] uppercase tracking-[0.6px] flex items-center gap-[6px]">
@@ -226,69 +361,100 @@ export default function SubpanelLiquidacionRuta({
                         <span>Entregas de la ruta · {paradas.length} paradas</span>
                     </span>
                     <span className="text-[14px] leading-[20px] font-semibold text-[#475569]">
-                        {completadasCount} de {paradas.length} completadas
+                        {completadasCount} de {paradas.length} atendidas
                     </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-[12px]">
-                    {paradas.map((parada, idx) => (
-                        <div
-                            key={idx}
-                            className={`p-[12px] rounded-[10px] border flex items-center justify-between gap-3 min-h-[88px] ${
-                                parada.completada
-                                    ? 'bg-white border-[#e2e8f0]'
-                                    : 'bg-[#fffbeb] border-[#f6cb73]'
-                            }`}
-                        >
-                            <div className="flex items-center gap-[10px] min-w-0 flex-1">
-                                <span
-                                    className={`size-[20px] rounded-[6px] flex items-center justify-center shrink-0 border ${
-                                        parada.completada
-                                            ? 'bg-[#ecfdf5] border-[rgba(167,243,208,0.8)]'
-                                            : 'bg-[#fef3c7] border-[#f6cb73]'
+                {paradas.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-2">No hay paradas registradas en esta ruta.</p>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-[12px]">
+                        {paradas.map((parada, idx) => {
+                            const estadoEtiqueta = parada.estadoVisita || (parada.completada ? 'Entregada' : 'Pendiente');
+                            const esEntregada = estadoEtiqueta === 'Visitado y Entregado' || estadoEtiqueta === 'Entregada';
+                            const esCanceladaOFallida =
+                                parada.completada && !esEntregada;
+                            const totalMermasParada = Array.isArray(parada.mermas)
+                                ? parada.mermas.reduce((sum, m) => sum + Number(m.cantidadDeteriorada || 0), 0)
+                                : 0;
+
+                            return (
+                                <div
+                                    key={parada.id ?? idx}
+                                    className={`p-[12px] rounded-[10px] border flex items-center justify-between gap-3 min-h-[88px] ${
+                                        esEntregada
+                                            ? 'bg-white border-[#e2e8f0]'
+                                            : esCanceladaOFallida
+                                              ? 'bg-rose-50/50 border-rose-200'
+                                              : 'bg-[#fffbeb] border-[#f6cb73]'
                                     }`}
                                 >
-                                    <img
-                                        src={parada.completada ? FIGMA_ICONS.checkBadgeGreen : FIGMA_ICONS.clockBadge}
-                                        alt=""
-                                        className="size-[12px]"
-                                        aria-hidden="true"
-                                    />
-                                </span>
-                                <div className="min-w-0 flex-1 space-y-[4px]">
-                                    <div className="flex items-center gap-[6px]">
-                                        <span className="font-semibold text-[14px] leading-[20px] text-[#0f172a] shrink-0">
-                                            {parada.codigo}
+                                    <div className="flex items-center gap-[10px] min-w-0 flex-1">
+                                        <span
+                                            className={`size-[20px] rounded-[6px] flex items-center justify-center shrink-0 border ${
+                                                esEntregada
+                                                    ? 'bg-[#ecfdf5] border-[rgba(167,243,208,0.8)]'
+                                                    : esCanceladaOFallida
+                                                      ? 'bg-rose-100 border-rose-300'
+                                                      : 'bg-[#fef3c7] border-[#f6cb73]'
+                                            }`}
+                                        >
+                                            <img
+                                                src={esEntregada ? FIGMA_ICONS.checkBadgeGreen : FIGMA_ICONS.clockBadge}
+                                                alt=""
+                                                className="size-[12px]"
+                                                aria-hidden="true"
+                                            />
                                         </span>
-                                        <span className="text-[#94a3b8] text-[14px] leading-[20px]">·</span>
-                                        <span className="font-medium text-[14px] leading-[20px] text-[#1e293b] truncate">
-                                            {parada.negocio}
+                                        <div className="min-w-0 flex-1 space-y-[4px]">
+                                            <div className="flex items-center gap-[6px] flex-wrap">
+                                                <span className="font-semibold text-[14px] leading-[20px] text-[#0f172a] shrink-0">
+                                                    {parada.numeroOrdenVisita ? `#${parada.numeroOrdenVisita} · ` : ''}
+                                                    {parada.codigo}
+                                                </span>
+                                                <span className="text-[#94a3b8] text-[14px] leading-[20px]">·</span>
+                                                <span className="font-medium text-[14px] leading-[20px] text-[#1e293b] truncate">
+                                                    {parada.negocio}
+                                                </span>
+                                            </div>
+                                            <span className="text-[#64748b] text-[12px] leading-[18px] block truncate">
+                                                {parada.direccion}
+                                                {parada.horaEstimadaLlegada ? ` · Est. ${parada.horaEstimadaLlegada}` : ''}
+                                            </span>
+                                            {totalMermasParada > 0 && (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">
+                                                    <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                                                    Merma conservada: {parada.mermas.length} reg. ({totalMermasParada} bid.)
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="text-right shrink-0 flex flex-col items-end gap-[2px]">
+                                        <span className="font-sans font-semibold text-[14px] leading-[20px] text-[#0f172a] tabular-nums block">
+                                            {formatearSoles(parada.monto)}
+                                        </span>
+                                        <span className="text-[#64748b] font-sans tabular-nums text-[12px] leading-[18px] block">
+                                            {parada.cantidad} rec.
+                                            {parada.nuevosComprados > 0 ? ` + ${parada.nuevosComprados} nv.` : ''} ({parada.metodoPago})
+                                        </span>
+                                        <span
+                                            className={`font-semibold text-[12px] leading-[18px] ${
+                                                esEntregada
+                                                    ? 'text-[#047857]'
+                                                    : esCanceladaOFallida
+                                                      ? 'text-[#be123c]'
+                                                      : 'text-[#9a4d08]'
+                                            }`}
+                                        >
+                                            {estadoEtiqueta}
                                         </span>
                                     </div>
-                                    <span className="text-[#64748b] text-[12px] leading-[18px] block truncate">
-                                        {parada.direccion}
-                                    </span>
                                 </div>
-                            </div>
-
-                            <div className="text-right shrink-0 flex flex-col items-end gap-[2px]">
-                                <span className="font-sans font-semibold text-[14px] leading-[20px] text-[#0f172a] tabular-nums block">
-                                    {formatearSoles(parada.monto)}
-                                </span>
-                                <span className="text-[#64748b] font-sans tabular-nums text-[12px] leading-[18px] block">
-                                    {parada.cantidad} bidones ({parada.metodoPago})
-                                </span>
-                                <span
-                                    className={`font-semibold text-[12px] leading-[18px] ${
-                                        parada.completada ? 'text-[#047857]' : 'text-[#9a4d08]'
-                                    }`}
-                                >
-                                    {parada.completada ? 'Entregada' : 'Pendiente'}
-                                </span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     );

@@ -1,40 +1,51 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CATEGORIAS_GASTOS } from '../../../../utils/mockPedidos';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
+
+function generarRequestId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `gasto-${crypto.randomUUID()}`;
+    }
+    return `gasto-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export default function ModalGastoOperativo({
     isOpen,
     onClose,
     onGuardarGasto,
     efectivoEnGaveta,
-    guardando = false
+    guardando = false,
 }) {
     const [categoriaId, setCategoriaId] = useState('gasolina');
     const [monto, setMonto] = useState('');
     const [descripcion, setDescripcion] = useState('');
     const [comprobante, setComprobante] = useState('');
+    const requestIdRef = useRef(generarRequestId());
+
+    useEffect(() => {
+        if (isOpen) {
+            requestIdRef.current = generarRequestId();
+        }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
     const montoNum = parseFloat(monto) || 0;
-    const descLimpia = descripcion.trim();
     const esExcedido = typeof efectivoEnGaveta === 'number' && montoNum > efectivoEnGaveta;
-    const invalido = guardando || esExcedido || isNaN(montoNum) || montoNum <= 0 || descLimpia.length < 3;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (invalido) return;
+        if (isNaN(montoNum) || montoNum <= 0 || esExcedido || guardando) return;
 
-        const compLimpio = comprobante.trim();
-        const ok = await onGuardarGasto({
+        await onGuardarGasto({
             categoriaId,
             monto: montoNum.toFixed(2),
-            descripcion: descLimpia.slice(0, 160),
-            comprobante: compLimpio ? compLimpio.slice(0, 35) : 'Vale Interno'
+            descripcion: descripcion.trim() || 'Gasto operativo de planta',
+            comprobante: comprobante.trim(),
+            requestId: requestIdRef.current,
         });
 
-        if (!ok) return;
         setMonto('');
         setDescripcion('');
         setComprobante('');
@@ -44,15 +55,20 @@ export default function ModalGastoOperativo({
         <ModalDialog
             isOpen={isOpen}
             onClose={onClose}
-            title="Registrar egreso de caja chica"
+            title="Registrar gasto de caja chica"
             maxWidth="max-w-md"
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose} disabled={guardando}>
                         Cancelar
                     </Button>
-                    <Button variant="primary" type="submit" form="form-gasto-operativo" disabled={invalido}>
-                        {guardando ? 'Guardando...' : 'Guardar egreso'}
+                    <Button
+                        variant="primary"
+                        type="submit"
+                        form="form-gasto-operativo"
+                        disabled={esExcedido || montoNum <= 0 || guardando}
+                    >
+                        {guardando ? 'Guardando...' : 'Guardar gasto'}
                     </Button>
                 </>
             }
@@ -60,7 +76,7 @@ export default function ModalGastoOperativo({
             <form id="form-gasto-operativo" onSubmit={handleSubmit} className="space-y-3.5 text-xs">
                 {esExcedido && (
                     <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">
-                        Saldo insuficiente en gaveta. Saldo disponible: S/ {Number(efectivoEnGaveta).toFixed(2)}.
+                        Saldo insuficiente en caja. Saldo disponible: S/ {Number(efectivoEnGaveta).toFixed(2)}.
                     </div>
                 )}
                 <div className="space-y-1">
@@ -71,8 +87,7 @@ export default function ModalGastoOperativo({
                         id="cat-gasto"
                         value={categoriaId}
                         onChange={(e) => setCategoriaId(e.target.value)}
-                        disabled={guardando}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:opacity-60"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                     >
                         {CATEGORIAS_GASTOS.map((cat) => (
                             <option key={cat.id} value={cat.id}>
@@ -98,8 +113,7 @@ export default function ModalGastoOperativo({
                             placeholder="0.00"
                             value={monto}
                             onChange={(e) => setMonto(e.target.value)}
-                            disabled={guardando}
-                            className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:opacity-60"
+                            className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                             autoFocus
                             required
                         />
@@ -113,12 +127,12 @@ export default function ModalGastoOperativo({
                     <input
                         id="desc-gasto"
                         type="text"
-                        maxLength={160}
                         placeholder="Ej. Combustible camioneta H2B-814"
                         value={descripcion}
                         onChange={(e) => setDescripcion(e.target.value)}
-                        disabled={guardando}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:opacity-60"
+                        minLength={3}
+                        maxLength={160}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                         required
                     />
                 </div>
@@ -130,12 +144,11 @@ export default function ModalGastoOperativo({
                     <input
                         id="comp-gasto"
                         type="text"
-                        maxLength={35}
                         placeholder="Ej. B001-4921 o Vale de chofer"
                         value={comprobante}
                         onChange={(e) => setComprobante(e.target.value)}
-                        disabled={guardando}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:opacity-60"
+                        maxLength={35}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                     />
                 </div>
             </form>

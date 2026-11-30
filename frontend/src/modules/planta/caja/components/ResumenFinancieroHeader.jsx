@@ -18,9 +18,9 @@ export default function ResumenFinancieroHeader({
 
     const metrics = [
         {
-            label: 'Efectivo en Gaveta',
+            label: 'Efectivo en Caja',
             value: formatearSoles(efectivoEnGaveta || 0),
-            subtext: 'Físico disponible en gaveta',
+            subtext: 'Físico disponible en caja',
         },
         {
             label: 'Recaudación Digital',
@@ -33,14 +33,14 @@ export default function ResumenFinancieroHeader({
             subtext: 'Ventas del turno en reparto',
         },
         {
-            label: 'Egresos del Turno',
+            label: 'Gastos del Turno',
             value: formatearSoles(totalGastosTurno || 0),
             subtext: 'Gastos operativos de turno',
         }
     ];
 
     return (
-        <header className="border-b border-[#e2e8f0] pb-[16px] space-y-3">
+        <header className="border-b border-[#e2e8f0] pb-[16px]">
             {/* Fila 1: Título, Estado del Turno y Acciones */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex flex-col gap-[4px] min-w-0">
@@ -100,14 +100,8 @@ export default function ResumenFinancieroHeader({
                 </div>
             </div>
 
-            {isAbierto && turno.esDeDiaAnterior && (
-                <div role="alert" className="rounded-[8px] border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
-                    Tienes un turno abierto de una fecha anterior ({turno.fechaApertura}). Realiza el arqueo y cierre antes de abrir la jornada de hoy.
-                </div>
-            )}
-
-            {/* Fila 2: Franja KPI */}
-            <div className="pt-[12px]">
+            {/* Fila 2: Franja KPI (pt-24px igual a Figma MetricStrip:margin) */}
+            <div className="pt-[24px]">
                 <MetricStrip metrics={metrics} />
             </div>
         </header>
