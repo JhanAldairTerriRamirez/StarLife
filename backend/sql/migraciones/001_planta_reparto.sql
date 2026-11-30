@@ -179,6 +179,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_gasto_request_id
     ON public.gasto_operativo USING btree (request_id)
     WHERE (request_id IS NOT NULL);
 
+DROP INDEX IF EXISTS public.uq_caja_turno_abierta_cajero;
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_una_caja_abierta_global
     ON public.caja_turno USING btree ((1))
     WHERE (estado_caja::text = 'Abierta'::text);
