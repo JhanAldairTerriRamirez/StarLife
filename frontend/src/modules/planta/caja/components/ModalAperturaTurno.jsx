@@ -53,7 +53,7 @@ export default function ModalAperturaTurno({
 
                 <div className="space-y-1">
                     <label htmlFor="fondo-inicial" className="font-semibold text-slate-700 block">
-                        Fondo inicial en gaveta (Sencillo para cambio)
+                        Fondo inicial de caja (Sencillo de apertura)
                     </label>
                     <div className="relative">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-semibold text-sm pointer-events-none">

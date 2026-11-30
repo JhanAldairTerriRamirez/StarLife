@@ -6,7 +6,8 @@ import Button from '../../../../components/ui/Button';
 export default function ModalGastoOperativo({
     isOpen,
     onClose,
-    onGuardarGasto
+    onGuardarGasto,
+    efectivoEnGaveta
 }) {
     const [categoriaId, setCategoriaId] = useState('gasolina');
     const [monto, setMonto] = useState('');
@@ -15,10 +16,13 @@ export default function ModalGastoOperativo({
 
     if (!isOpen) return null;
 
+    const montoNum = parseFloat(monto) || 0;
+    const esExcedido = typeof efectivoEnGaveta === 'number' && montoNum > efectivoEnGaveta;
+
     const handleSubmit = (e) => {
         e.preventDefault();
-        const montoNum = parseFloat(monto);
         if (isNaN(montoNum) || montoNum <= 0) return;
+        if (esExcedido) return;
 
         onGuardarGasto({
             categoriaId,
@@ -37,20 +41,25 @@ export default function ModalGastoOperativo({
         <ModalDialog
             isOpen={isOpen}
             onClose={onClose}
-            title="Registrar egreso de caja chica"
+            title="Registrar gasto de caja chica"
             maxWidth="max-w-md"
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose}>
                         Cancelar
                     </Button>
-                    <Button variant="primary" type="submit" form="form-gasto-operativo">
-                        Guardar egreso
+                    <Button variant="primary" type="submit" form="form-gasto-operativo" disabled={esExcedido || montoNum <= 0}>
+                        Guardar gasto
                     </Button>
                 </>
             }
         >
             <form id="form-gasto-operativo" onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+                {esExcedido && (
+                    <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                        Saldo insuficiente en caja. Saldo disponible: S/ {Number(efectivoEnGaveta).toFixed(2)}.
+                    </div>
+                )}
                 <div className="space-y-1">
                     <label htmlFor="cat-gasto" className="font-semibold text-slate-700 block">
                         Categoría

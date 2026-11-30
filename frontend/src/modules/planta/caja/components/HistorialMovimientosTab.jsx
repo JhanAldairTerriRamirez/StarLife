@@ -58,16 +58,16 @@ export default function HistorialMovimientosTab({
         <div className="space-y-3">
             <div className="border border-slate-200 rounded-lg bg-white overflow-hidden">
                 <div className="p-3 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-xs font-medium">
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium border border-slate-200/80 shadow-2xs">
                         {['todos', 'digital', 'efectivo', 'egreso'].map((tipo) => (
                             <button
                                 key={tipo}
                                 type="button"
                                 onClick={() => setFiltroTipo(tipo)}
-                                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer capitalize ${
+                                className={`px-3 py-1 rounded-md transition-all cursor-pointer capitalize ${
                                     filtroTipo === tipo
-                                        ? 'bg-white text-slate-900 font-semibold shadow-2xs'
-                                        : 'text-slate-600 hover:text-slate-900'
+                                        ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200/80'
+                                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                                 }`}
                             >
                                 {tipo}
@@ -82,7 +82,7 @@ export default function HistorialMovimientosTab({
                             placeholder="Buscar movimiento..."
                             value={busqueda}
                             onChange={(e) => setBusqueda(e.target.value)}
-                            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-600"
+                            className="w-full pl-8 pr-3 py-1.5 rounded-md border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-700/20 focus:border-sky-700 shadow-2xs transition-all bg-white"
                         />
                     </div>
                 </div>
@@ -90,7 +90,7 @@ export default function HistorialMovimientosTab({
                 <div className="divide-y divide-slate-200">
                     {filtrados.length === 0 ? (
                         <div className="p-8 text-center text-xs text-slate-500">
-                            No hay movimientos registrados para este filtro.
+                            No se encontraron transacciones con este criterio. Sin movimientos registrados.
                         </div>
                     ) : (
                         filtrados.map((item) => (
@@ -99,7 +99,7 @@ export default function HistorialMovimientosTab({
                                 className="p-3 flex items-center justify-between gap-3 hover:bg-slate-50/70"
                             >
                                 <div className="min-w-0">
-                                    <h4 className="text-[13px] font-semibold text-slate-900 truncate">
+                                    <h4 className="text-sm font-semibold text-slate-900 truncate">
                                         {item.titulo}
                                     </h4>
                                     <span className="text-xs text-slate-500 block mt-0.5">

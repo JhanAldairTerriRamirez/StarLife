@@ -1,14 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import {
-    Lock,
-    Calculator,
-    CheckCircle2,
-    AlertTriangle,
-    X,
-    Banknote,
-    Coins
-} from 'lucide-react';
+import useFocusTrap from '../../../../hooks/useFocusTrap';
+import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import { FIGMA_ICONS } from '../../../../assets/figma';
 
 const DENOMINACIONES_BILLETES = [
     { label: 'S/ 200', valor: 200 },
@@ -33,11 +27,13 @@ export default function ModalArqueoCierre({
     efectivoTeorico = 0,
     onConfirmarCierre
 }) {
-    // Conteo por denominación: { 200: 0, 100: 5, ... }
+    const dialogRef = useRef(null);
+    useFocusTrap(dialogRef, isOpen);
+
     const [cantidades, setCantidades] = useState({});
     const [observaciones, setObservaciones] = useState('');
+    const [errorJustificacion, setErrorJustificacion] = useState('');
 
-    // Manejo de tecla Escape
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (e) => {
@@ -57,26 +53,18 @@ export default function ModalArqueoCierre({
         }));
     };
 
-    // Subtotales
     const totalBilletes = useMemo(() => {
-        return DENOMINACIONES_BILLETES.reduce((acc, d) => {
-            const cant = cantidades[d.valor] || 0;
-            return acc + cant * d.valor;
-        }, 0);
+        return DENOMINACIONES_BILLETES.reduce((acc, d) => acc + (cantidades[d.valor] || 0) * d.valor, 0);
     }, [cantidades]);
 
     const totalMonedas = useMemo(() => {
-        return DENOMINACIONES_MONEDAS.reduce((acc, d) => {
-            const cant = cantidades[d.valor] || 0;
-            return acc + cant * d.valor;
-        }, 0);
+        return DENOMINACIONES_MONEDAS.reduce((acc, d) => acc + (cantidades[d.valor] || 0) * d.valor, 0);
     }, [cantidades]);
 
     const totalFisicoContado = useMemo(() => {
         return totalBilletes + totalMonedas;
     }, [totalBilletes, totalMonedas]);
 
-    // Diferencia entre lo que hay físicamente vs lo que el sistema espera
     const diferencia = useMemo(() => {
         return totalFisicoContado - efectivoTeorico;
     }, [totalFisicoContado, efectivoTeorico]);
@@ -85,99 +73,106 @@ export default function ModalArqueoCierre({
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        const tieneDescuadre = Math.abs(diferencia) >= 0.01;
+        if (tieneDescuadre && (!observaciones || observaciones.trim().length < 10)) {
+            setErrorJustificacion('Se requiere una justificación detallada de al menos 10 caracteres para justificar diferencias de caja');
+            return;
+        }
+        setErrorJustificacion('');
         onConfirmarCierre({
             totalContado: totalFisicoContado,
             diferencia,
             denominaciones: cantidades,
-            observaciones
+            observaciones: observaciones.trim()
         });
     };
 
     return createPortal(
         <div
             onClick={onClose}
-            className="fixed inset-0 z-[99999] bg-slate-900/60 backdrop-blur-xs flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 overflow-hidden sm:overflow-y-auto animate-in fade-in duration-150"
+            className="fixed inset-0 z-[99999] bg-[rgba(15,23,42,0.6)] backdrop-blur-[2px] flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 overflow-hidden sm:overflow-y-auto animate-in fade-in duration-150"
             role="dialog"
             aria-modal="true"
         >
             <div
+                ref={dialogRef}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-t-lg sm:rounded-lg max-w-2xl w-full p-4 sm:p-6 border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-150"
+                className="bg-white rounded-t-[8px] sm:rounded-[8px] max-w-[672px] w-full p-[16px] sm:p-[24px] border border-[#e2e8f0] max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-150"
             >
-                {/* Drag Handle en Móvil */}
                 <div className="w-12 h-1 bg-slate-300 rounded-full mx-auto sm:hidden shrink-0 mb-3" />
 
                 {/* Header Fijo */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 shrink-0">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
-                            <Calculator className="w-5 h-5 text-slate-700" />
+                <div className="flex items-center justify-between pb-[12px] border-b border-[#e2e8f0] shrink-0">
+                    <div className="flex items-center gap-[12px] min-w-0">
+                        <div className="size-[36px] rounded-[8px] bg-[#f1f5f9] flex items-center justify-center shrink-0 border border-[#e2e8f0]">
+                            <img src={FIGMA_ICONS.calculatorHeading} alt="" className="size-[20px]" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                            <h3 className="text-base font-bold text-slate-900 truncate">
+                            <h3 className="text-[16px] leading-[24px] tracking-[-0.4px] font-bold font-heading text-[#0f172a] truncate">
                                 Arqueo físico de caja
                             </h3>
-                            <p className="text-xs text-slate-600 font-normal truncate">
-                                Conteo desglosado de efectivo en gaveta al cierre del turno
+                            <p className="text-[12px] leading-[16px] text-[#475569] font-normal truncate">
+                                Conteo físico de efectivo en caja al cierre del turno
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer shrink-0"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100 transition cursor-pointer shrink-0"
                         aria-label="Cerrar modal de arqueo"
                     >
-                        <X className="w-5 h-5" />
+                        <img src={FIGMA_ICONS.close20} alt="" className="size-[20px]" aria-hidden="true" />
                     </button>
                 </div>
 
-                {/* Contenido con Scroll Desacoplado */}
-                <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
+                {/* Contenido Scrolleable */}
+                <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto pt-[16px] space-y-[16px]">
                     {/* Resumen Comparativo Superior */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200 shrink-0">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-[12px] p-[12px] bg-[#f8fafc] rounded-[8px] border border-[#e2e8f0] shrink-0">
                         <div>
-                            <span className="text-xs font-semibold text-slate-600 block">
+                            <span className="text-[12px] leading-[16px] font-semibold text-[#475569] block">
                                 Saldo teórico
                             </span>
-                            <span className="tabular-nums text-lg font-bold text-slate-900 block mt-0.5">
+                            <span className="tabular-nums text-[18px] leading-[28px] font-bold text-[#0f172a] block mt-[2px]">
                                 S/ {efectivoTeorico.toFixed(2)}
                             </span>
-                            <span className="text-xs text-slate-500 block mt-0.5">
+                            <span className="text-[12px] leading-[16px] text-[#64748b] block mt-[2px]">
                                 Base + cobros - gastos
                             </span>
                         </div>
 
                         <div>
-                            <span className="text-xs font-semibold text-slate-600 block">
+                            <span className="text-[12px] leading-[16px] font-semibold text-[#475569] block">
                                 Total contado
                             </span>
-                            <span className="tabular-nums text-lg font-bold text-slate-900 block mt-0.5">
+                            <span className="tabular-nums text-[18px] leading-[28px] font-bold text-[#0f172a] block mt-[2px]">
                                 S/ {totalFisicoContado.toFixed(2)}
                             </span>
-                            <span className="text-xs text-slate-500 block mt-0.5">
+                            <span className="text-[12px] leading-[16px] text-[#64748b] block mt-[2px]">
                                 Suma en calculadora
                             </span>
                         </div>
 
                         <div>
-                            <span className="text-xs font-semibold text-slate-600 block">
+                            <span className="text-[12px] leading-[16px] font-semibold text-[#475569] block">
                                 Diferencia
                             </span>
                             <span
-                                className={`tabular-nums text-lg font-bold block mt-0.5 ${
+                                className={`tabular-nums text-[18px] leading-[28px] font-bold block mt-[2px] ${
                                     Math.abs(diferencia) < 0.01
-                                        ? 'text-emerald-700'
+                                        ? 'text-[#047857]'
                                         : diferencia < 0
                                         ? 'text-rose-700'
-                                        : 'text-amber-700'
+                                        : 'text-[#b45309]'
                                 }`}
                             >
-                                {diferencia >= 0 ? '+S/ ' : '-S/ '}{Math.abs(diferencia).toFixed(2)}
+                                {diferencia >= 0 ? '+S/ ' : '-S/ '}
+                                {Math.abs(diferencia).toFixed(2)}
                             </span>
-                            <span className="text-xs font-medium block mt-0.5">
+                            <span className="text-[12px] leading-[16px] font-medium block mt-[2px]">
                                 {Math.abs(diferencia) < 0.01 ? (
-                                    <span className="text-emerald-700 flex items-center gap-1">
+                                    <span className="text-[#047857] flex items-center gap-1">
                                         <CheckCircle2 className="w-3.5 h-3.5" /> Caja cuadrada
                                     </span>
                                 ) : diferencia < 0 ? (
@@ -185,44 +180,44 @@ export default function ModalArqueoCierre({
                                         <AlertTriangle className="w-3.5 h-3.5" /> Faltante de dinero
                                     </span>
                                 ) : (
-                                    <span className="text-amber-700">Sobrante registrado</span>
+                                    <span className="text-[#b45309]">Sobrante registrado</span>
                                 )}
                             </span>
                         </div>
                     </div>
 
-                    {/* Matriz de Conteo: Billetes a la izquierda, Monedas a la derecha */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {/* Columna Billetes */}
-                        <div className="space-y-2 bg-white p-3 rounded-lg border border-slate-200">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                    <Banknote className="w-4 h-4 text-slate-600" />
+                    {/* Matriz de Conteo BCRP */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+                        {/* Billetes */}
+                        <div className="space-y-[8px] bg-white p-[12px] rounded-[8px] border border-[#e2e8f0]">
+                            <div className="flex items-center justify-between pb-[8px] border-b border-[#f1f5f9]">
+                                <span className="text-[12px] leading-[16px] font-bold text-[#0f172a] flex items-center gap-[6px]">
+                                    <img src={FIGMA_ICONS.billSlate} alt="" className="size-[16px]" aria-hidden="true" />
                                     <span>Billetes</span>
                                 </span>
-                                <span className="text-xs font-bold text-slate-900 tabular-nums">
+                                <span className="text-[12px] leading-[16px] font-bold text-[#0f172a] tabular-nums">
                                     S/ {totalBilletes.toFixed(2)}
                                 </span>
                             </div>
 
-                            <div className="space-y-1.5">
+                            <div className="space-y-[6px]">
                                 {DENOMINACIONES_BILLETES.map((d) => (
-                                    <div key={d.valor} className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="tabular-nums font-semibold text-slate-700 w-16">
+                                    <div key={d.valor} className="flex items-center justify-between gap-2 text-[12px] leading-[16px]">
+                                        <span className="tabular-nums font-semibold text-[#334155] w-[64px]">
                                             {d.label}
                                         </span>
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="text-slate-400 font-bold">×</span>
+                                        <div className="flex items-center gap-[6px]">
+                                            <span className="text-[#94a3b8] font-bold">×</span>
                                             <input
                                                 type="number"
                                                 min="0"
                                                 placeholder="0"
                                                 value={cantidades[d.valor] || ''}
                                                 onChange={(e) => handleCantidadChange(d.valor, e.target.value)}
-                                                className="min-h-[38px] w-16 px-2 py-1 text-center rounded-lg border border-slate-300 tabular-nums font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-sky-600 focus:border-sky-600 transition"
+                                                className="min-h-[38px] h-[38px] w-[64px] px-[8px] py-[4px] text-center rounded-[8px] border border-[#e2e8f0] tabular-nums font-semibold text-[#0f172a] placeholder:text-[#9ca3af] focus:outline-none focus:ring-1 focus:ring-[#0369a1] focus:border-[#0369a1] transition"
                                             />
                                         </div>
-                                        <span className="tabular-nums font-semibold text-slate-800 text-right w-20">
+                                        <span className="tabular-nums font-semibold text-[#1e293b] text-right w-[80px]">
                                             = S/ {((cantidades[d.valor] || 0) * d.valor).toFixed(2)}
                                         </span>
                                     </div>
@@ -230,36 +225,36 @@ export default function ModalArqueoCierre({
                             </div>
                         </div>
 
-                        {/* Columna Monedas */}
-                        <div className="space-y-2 bg-white p-3 rounded-lg border border-slate-200">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                    <Coins className="w-4 h-4 text-slate-600" />
+                        {/* Monedas */}
+                        <div className="space-y-[8px] bg-white p-[12px] rounded-[8px] border border-[#e2e8f0]">
+                            <div className="flex items-center justify-between pb-[8px] border-b border-[#f1f5f9]">
+                                <span className="text-[12px] leading-[16px] font-bold text-[#0f172a] flex items-center gap-[6px]">
+                                    <img src={FIGMA_ICONS.coinsSlate} alt="" className="size-[16px]" aria-hidden="true" />
                                     <span>Monedas</span>
                                 </span>
-                                <span className="text-xs font-bold text-slate-900 tabular-nums">
+                                <span className="text-[12px] leading-[16px] font-bold text-[#0f172a] tabular-nums">
                                     S/ {totalMonedas.toFixed(2)}
                                 </span>
                             </div>
 
-                            <div className="space-y-1.5">
+                            <div className="space-y-[6px]">
                                 {DENOMINACIONES_MONEDAS.map((d) => (
-                                    <div key={d.valor} className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="tabular-nums font-semibold text-slate-700 w-16">
+                                    <div key={d.valor} className="flex items-center justify-between gap-2 text-[12px] leading-[16px]">
+                                        <span className="tabular-nums font-semibold text-[#334155] w-[64px]">
                                             {d.label}
                                         </span>
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="text-slate-400 font-bold">×</span>
+                                        <div className="flex items-center gap-[6px]">
+                                            <span className="text-[#94a3b8] font-bold">×</span>
                                             <input
                                                 type="number"
                                                 min="0"
                                                 placeholder="0"
                                                 value={cantidades[d.valor] || ''}
                                                 onChange={(e) => handleCantidadChange(d.valor, e.target.value)}
-                                                className="min-h-[38px] w-16 px-2 py-1 text-center rounded-lg border border-slate-300 tabular-nums font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-sky-600 focus:border-sky-600 transition"
+                                                className="min-h-[38px] h-[38px] w-[64px] px-[8px] py-[4px] text-center rounded-[8px] border border-[#e2e8f0] tabular-nums font-semibold text-[#0f172a] placeholder:text-[#9ca3af] focus:outline-none focus:ring-1 focus:ring-[#0369a1] focus:border-[#0369a1] transition"
                                             />
                                         </div>
-                                        <span className="tabular-nums font-semibold text-slate-800 text-right w-20">
+                                        <span className="tabular-nums font-semibold text-[#1e293b] text-right w-[80px]">
                                             = S/ {((cantidades[d.valor] || 0) * d.valor).toFixed(2)}
                                         </span>
                                     </div>
@@ -268,52 +263,65 @@ export default function ModalArqueoCierre({
                         </div>
                     </div>
 
-                    {/* Justificación obligatoria en caso de descuadre */}
+                    {/* Justificación obligatoria en descuadre */}
                     {Math.abs(diferencia) >= 0.01 && (
                         <div
-                            className={`space-y-1.5 p-3 rounded-lg border text-xs ${
+                            className={`space-y-[6px] p-[12px] rounded-[8px] border text-[12px] leading-[16px] ${
                                 diferencia < 0
                                     ? 'bg-rose-50 border-rose-200 text-rose-950'
-                                    : 'bg-amber-50 border-amber-200 text-amber-950'
+                                    : 'bg-[#fffbeb] border-[#fde68a] text-[#451a03]'
                             }`}
                         >
                             <label className="block font-semibold">
                                 {diferencia < 0
                                     ? 'Justificación obligatoria de faltante:'
-                                    : 'Aclaración de sobrante:'}
+                                    : 'Justificación obligatoria de sobrante:'}
                             </label>
                             <textarea
                                 rows={2}
-                                placeholder="Indica el motivo del descuadre para la administración..."
+                                minLength={10}
+                                placeholder="Indica el motivo del descuadre para la administración (mínimo 10 caracteres)..."
                                 value={observaciones}
-                                onChange={(e) => setObservaciones(e.target.value)}
-                                className="w-full p-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-1 focus:ring-sky-600 focus:border-sky-600"
-                                required={diferencia < 0}
+                                onChange={(e) => {
+                                    setObservaciones(e.target.value);
+                                    if (e.target.value.trim().length >= 10) {
+                                        setErrorJustificacion('');
+                                    }
+                                }}
+                                className="w-full h-[54px] p-[10px] rounded-[8px] border border-[#e2e8f0] bg-white text-[#0f172a] placeholder:text-[#9ca3af] text-[12px] leading-[16px] focus:outline-none focus:ring-1 focus:ring-[#0369a1] focus:border-[#0369a1] resize-none"
+                                required={Math.abs(diferencia) >= 0.01}
                             />
+                            {errorJustificacion && (
+                                <p className="text-rose-600 font-semibold text-xs">
+                                    {errorJustificacion}
+                                </p>
+                            )}
                         </div>
                     )}
 
-                    {/* Resumen de acción destructiva/irreversible */}
-                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
-                        <span className="font-semibold text-slate-800 block">Acción de cierre:</span>
-                        Se sellará el turno con un total físico contado de <span className="font-bold text-slate-900 tabular-nums">S/ {totalFisicoContado.toFixed(2)}</span>. La sesión quedará bloqueada hasta la apertura del próximo turno.
+                    {/* Acción de cierre */}
+                    <div className="p-[10px] bg-[#f8fafc] border border-[#e2e8f0] rounded-[8px] text-[12px] leading-[16px] text-[#475569]">
+                        <span className="font-semibold text-[#1e293b] block">Acción de cierre:</span>
+                        Se sellará el turno con un total físico contado de{' '}
+                        <span className="font-bold text-[#0f172a] tabular-nums">S/ {totalFisicoContado.toFixed(2)}</span>.
+                        La sesión quedará bloqueada hasta la apertura del próximo turno.
                     </div>
 
-                    {/* Botones de Acción (Fijos al final) */}
-                    <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                    {/* Botones finales */}
+                    <div className="pt-[12px] border-t border-[#e2e8f0] flex items-center justify-between gap-[12px] shrink-0">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="min-h-[44px] px-4 py-2.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+                            className="min-h-[44px] px-[16px] py-[10px] rounded-[8px] text-[12px] leading-[16px] font-semibold text-[#334155] bg-[#f1f5f9] hover:bg-slate-200 transition cursor-pointer"
                         >
                             Cancelar
                         </button>
 
                         <button
                             type="submit"
-                            className="min-h-[44px] px-5 py-2.5 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition flex items-center gap-2 cursor-pointer shrink-0"
+                            className="min-h-[44px] px-[20px] py-[10px] rounded-[8px] text-[12px] leading-[16px] font-semibold text-white bg-[#0f172a] hover:bg-slate-800 transition flex items-center gap-[8px] cursor-pointer shrink-0"
                         >
-                            <Lock className="w-4 h-4 text-slate-300 shrink-0" />
+                            <img src={FIGMA_ICONS.lockLight} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
                             <span>Confirmar arqueo y cerrar turno</span>
                         </button>
                     </div>
