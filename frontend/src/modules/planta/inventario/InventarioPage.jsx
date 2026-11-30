@@ -313,6 +313,13 @@ export default function InventarioPage() {
                     const motivoBaja = (observacion && observacion.trim().length >= 5)
                         ? observacion.trim()
                         : motivo;
+                    const reqIdSeguro =
+                        (typeof requestId === 'string' && requestId.trim().length >= 8
+                            ? requestId.trim()
+                            : null) ||
+                        (typeof crypto !== 'undefined' && crypto.randomUUID
+                            ? crypto.randomUUID()
+                            : `merma-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
                     const resp = await registrarMermaApi(token, {
                         cantidad,
                         origenMerma: tipoOrigen,
@@ -320,7 +327,7 @@ export default function InventarioPage() {
                         tipoContenido: tipoContenido || (stockOrigen === 'Llenos' ? 'Lleno' : 'Vacío'),
                         tipoFallaRotura: motivo,
                         motivoBaja,
-                        ...(requestId ? { requestId } : {}),
+                        requestId: reqIdSeguro,
                     });
                     toast.success(resp?.message || `Merma declarada: ${cantidad} envase(s) dados de baja.`);
                     await cargarInventarioBackend();
@@ -551,13 +558,16 @@ export default function InventarioPage() {
                                                 <div className="text-[11px] text-slate-500">
                                                     Stock: {m.stockOrigen || 'Sin dato previo'} · {m.tipoContenido || '—'}
                                                 </div>
+                                                <div className="text-[11px] text-slate-500">
+                                                    Resp.: {m.responsable || (m.idUsuarioResponsable ? `Usuario #${m.idUsuarioResponsable}` : '—')} · {m.idMovimiento ? `Mov #${m.idMovimiento}` : 'Sin mov.'}
+                                                </div>
                                             </td>
                                             <td className="py-2 pr-3">
                                                 <div className="font-medium text-slate-900">{m.tipoFallaRotura}</div>
                                                 <div className="text-[11px] text-slate-600">{m.motivoBaja}</div>
                                                 {m.estadoMerma === 'Anulada' && (
                                                     <div className="text-[11px] text-amber-800 mt-0.5">
-                                                        Anulada → {m.stockDestinoAnulacion}: {m.motivoAnulacion}
+                                                        Anulada → {m.stockDestinoAnulacion}: {m.motivoAnulacion} · Anulador: {m.anulador || (m.idUsuarioAnulador ? `Usuario #${m.idUsuarioAnulador}` : '—')} {m.idMovimientoAnulacion ? `(Mov #${m.idMovimientoAnulacion})` : ''}
                                                     </div>
                                                 )}
                                             </td>

@@ -85,9 +85,11 @@ export function formatearRegistroMerma(rm) {
         tipoFallaRotura: rm.tipo_falla_rotura,
         motivoBaja: rm.motivo_baja,
         idUsuarioResponsable: rm.id_usuario_responsable ?? null,
+        responsable: rm.usuario_registro_merma_id_usuario_responsableTousuario?.nombre_completo ?? null,
         idMovimiento: rm.id_movimiento ?? null,
         estadoMerma: rm.estado_merma || 'Activa',
         idUsuarioAnulador: rm.id_usuario_anulador ?? null,
+        anulador: rm.usuario_registro_merma_id_usuario_anuladorTousuario?.nombre_completo ?? null,
         stockDestinoAnulacion: rm.stock_destino_anulacion ?? null,
         idMovimientoAnulacion: rm.id_movimiento_anulacion ?? null,
         motivoAnulacion: rm.motivo_anulacion ?? null,
@@ -175,6 +177,12 @@ export class InventarioService {
                                   id_hoja_ruta: true,
                                   hoja_ruta: { select: { codigo_ruta: true, estado_ruta: true } },
                               },
+                          },
+                          usuario_registro_merma_id_usuario_responsableTousuario: {
+                              select: { nombre_completo: true },
+                          },
+                          usuario_registro_merma_id_usuario_anuladorTousuario: {
+                              select: { nombre_completo: true },
                           },
                       },
                       orderBy: [{ fecha_registro: 'desc' }, { id_merma: 'desc' }],
@@ -283,7 +291,10 @@ export class InventarioService {
         const tipoContenido = payload.tipoContenido || (stockOrigen === 'Llenos' ? 'Lleno' : 'Vacío');
         const tipoFallaRotura = payload.tipoFallaRotura;
         const motivoBaja = String(payload.motivoBaja || '').trim();
-        const requestId = payload.requestId || null;
+        const requestId = typeof payload.requestId === 'string' ? payload.requestId.trim() : '';
+        if (!requestId || requestId.length < 8) {
+            throw crearError('requestId es obligatorio para evitar mermas duplicadas', 400);
+        }
 
         return ejecutarTransaccionConReintento(this.db, async (tx) => {
             const { balance, stocks } = await leerBalanceBloqueado(

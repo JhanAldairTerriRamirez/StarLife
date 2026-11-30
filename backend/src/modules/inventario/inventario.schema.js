@@ -75,11 +75,10 @@ export const registrarMermaVacioSchema = z
             })
             .optional(),
         requestId: z
-            .string()
+            .string({ required_error: 'requestId es obligatorio para evitar mermas duplicadas' })
             .trim()
             .min(8, 'requestId inválido')
-            .max(64, 'requestId demasiado largo')
-            .optional(),
+            .max(64, 'requestId demasiado largo'),
     })
     .transform((data) => {
         const tipoContenido = data.tipoContenido || (data.stockOrigen === 'Llenos' ? 'Lleno' : 'Vacío');

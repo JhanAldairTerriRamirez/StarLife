@@ -598,6 +598,10 @@ export class CajaService {
                     }
 
                     if (mermasAdic > 0) {
+                        const mermaRequestId = datos.requestId
+                            ? `liq:${datos.requestId}`.slice(0, 64)
+                            : `liq-ruta-${idRuta}-merma`.slice(0, 64);
+
                         const movMerma = await tx.movimiento_inventario.create({
                             data: {
                                 id_inventario: balance.id_inventario,
@@ -607,6 +611,7 @@ export class CajaService {
                                 destino_ubicacion: 'Almacén Mermas',
                                 id_usuario: idUsuario,
                                 id_hoja_ruta: idRuta,
+                                request_id: `mov:${mermaRequestId}`.slice(0, 64),
                             },
                         });
                         await tx.registro_merma.create({
@@ -622,6 +627,7 @@ export class CajaService {
                                 estado_merma: 'Activa',
                                 id_usuario_responsable: idUsuario,
                                 id_movimiento: movMerma.id_movimiento,
+                                request_id: mermaRequestId,
                             },
                         });
                     }

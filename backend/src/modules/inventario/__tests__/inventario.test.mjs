@@ -559,6 +559,7 @@ test('registrarMermaVacioSchema valida tipos estrictos, las 5 fallas válidas y 
             cantidad: 2,
             tipoFallaRotura: falla,
             motivoBaja: 'Descarte tras inspección de lavado',
+            requestId: 'req-schema-falla-001',
         });
         assert.equal(parsed.tipoFallaRotura, falla);
         assert.equal(parsed.origenMerma, 'Lavado Planta'); // default
@@ -570,8 +571,19 @@ test('registrarMermaVacioSchema valida tipos estrictos, las 5 fallas válidas y 
         tipoFallaRotura: 'Golpe Base',
         motivoBaja: 'Caída accidental en almacén',
         origenMerma: 'Almacén',
+        requestId: 'req-schema-almacen-001',
     });
     assert.equal(conAlmacen.origenMerma, 'Almacén');
+
+    // 2b. requestId obligatorio en schema
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 1,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Fisura detectada sin requestId',
+        }),
+        (err) => err.name === 'ZodError'
+    );
 
     // 3. Validación estricta: rechaza booleano true (no coerciona a 1)
     assert.throws(
@@ -696,6 +708,7 @@ test('registrarMermaVacio comprueba los 5 campos guardados en registro_merma, pr
             tipoFallaRotura: 'Fisura Cuerpo',
             motivoBaja: 'Fisura severa en el cuerpo detectada durante el proceso de lavado',
             origenMerma: 'Lavado Planta',
+            requestId: 'req-merma-lavado-001',
         },
     });
 
@@ -738,6 +751,7 @@ test('registrarMermaVacio comprueba los 5 campos guardados en registro_merma, pr
                 cantidad: 35,
                 tipoFallaRotura: 'Golpe Base',
                 motivoBaja: 'Base rajada por impacto',
+                requestId: 'req-merma-insuficiente-001',
             },
         }),
         (err) => err.statusCode === 409 && /Stock insuficiente de vacíos/i.test(err.message)
@@ -760,6 +774,7 @@ test('registrarMermaVacio retorna 404 si no existe registro inicial en inventari
                 cantidad: 2,
                 tipoFallaRotura: 'Rotura Boca/Asa',
                 motivoBaja: 'Asa desprendida al mover lote',
+                requestId: 'req-merma-vacia-404',
             },
         }),
         (err) => err.statusCode === 404 && /No existe un registro maestro inicial en inventario_bidon/i.test(err.message)
@@ -797,6 +812,7 @@ test('[SIMULACIÓN] Fallo al crear movimiento descarta todos los cambios (rollba
                 cantidad: 5,
                 tipoFallaRotura: 'Desgaste Térmico/Luz',
                 motivoBaja: 'Plástico cristalizado por exposición solar prolongada',
+                requestId: 'req-merma-rollback-001',
             },
         }),
         (err) => /Simulated failure during movimiento_inventario\.create/i.test(err.message)
@@ -842,6 +858,7 @@ test('[SIMULACIÓN] Concurrencia de mermas: serialización simulada con mutex en
                 cantidad: 12,
                 tipoFallaRotura: 'Fisura Cuerpo',
                 motivoBaja: 'Lote con microfisuras detectadas en lavado',
+                requestId: 'req-merma-conc-001',
             },
         }),
         service.registrarMermaVacio({
@@ -849,6 +866,7 @@ test('[SIMULACIÓN] Concurrencia de mermas: serialización simulada con mutex en
                 cantidad: 12,
                 tipoFallaRotura: 'Golpe Base',
                 motivoBaja: 'Golpes en base por apilamiento',
+                requestId: 'req-merma-conc-002',
             },
         }),
     ]);

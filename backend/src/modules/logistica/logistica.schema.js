@@ -125,6 +125,7 @@ export const registrarResultadoParadaSchema = z
             .max(100000, 'El monto cobrado excede el máximo permitido')
             .default(0),
         confirmarEntregaDigitalPendiente: z.boolean().optional().default(false),
+        requestId: z.string().trim().min(8).max(64).optional(),
         merma: mermaRutaSchema.nullable().optional(),
     })
     .strict()

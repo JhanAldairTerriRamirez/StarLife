@@ -1266,6 +1266,11 @@ export class LogisticaService {
                 }
 
                 if (nuevaMermaPayload) {
+                    const seqMermaParada = (Array.isArray(parada.registro_merma) ? parada.registro_merma.length : 0) + 1;
+                    const mermaRequestId = payload.requestId
+                        ? `parada:${paradaId}:${payload.requestId}`.slice(0, 64)
+                        : `parada:${paradaId}:ruta:${parada.id_hoja_ruta}:v${seqMermaParada}`.slice(0, 64);
+
                     const movMerma = await tx.movimiento_inventario.create({
                         data: {
                             id_inventario: balance.id_inventario,
@@ -1275,6 +1280,7 @@ export class LogisticaService {
                             destino_ubicacion: 'Almacén Mermas',
                             id_usuario: idUsuario,
                             id_hoja_ruta: parada.id_hoja_ruta,
+                            request_id: `mov:${mermaRequestId}`.slice(0, 64),
                         },
                     });
                     await tx.registro_merma.create({
@@ -1290,6 +1296,7 @@ export class LogisticaService {
                             estado_merma: 'Activa',
                             id_usuario_responsable: idUsuario,
                             id_movimiento: movMerma.id_movimiento,
+                            request_id: mermaRequestId,
                         },
                     });
                 }

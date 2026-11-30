@@ -3,6 +3,13 @@ import { AlertOctagon } from 'lucide-react';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
 
+function generarRequestIdMerma() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        return crypto.randomUUID();
+    }
+    return `merma-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export default function ModalRegistroMerma({
     isOpen,
     onClose,
@@ -22,9 +29,7 @@ export default function ModalRegistroMerma({
             setEnviando(false);
             return;
         }
-        requestIdRef.current = typeof crypto !== 'undefined' && crypto.randomUUID
-            ? crypto.randomUUID()
-            : `merma-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        requestIdRef.current = generarRequestIdMerma();
     }, [isOpen]);
 
     if (!isOpen) return null;
@@ -42,6 +47,9 @@ export default function ModalRegistroMerma({
         e.preventDefault();
         if (enviando) return;
         const cant = parseInt(cantidad, 10) || 1;
+        if (!requestIdRef.current) {
+            requestIdRef.current = generarRequestIdMerma();
+        }
         setEnviando(true);
         try {
             await onConfirmarMerma({
