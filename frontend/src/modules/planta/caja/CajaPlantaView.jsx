@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-    Smartphone,
-    Truck,
-    Receipt,
-    History,
-    CheckCircle2,
-    X,
-    AlertCircle
-} from 'lucide-react';
+import { CheckCircle2, X, AlertCircle } from 'lucide-react';
 import { useCajaPlanta } from './hooks/useCajaPlanta';
 import ResumenFinancieroHeader from './components/ResumenFinancieroHeader';
 import BandejaValidacionYape from './components/BandejaValidacionYape';
@@ -17,12 +9,15 @@ import HistorialMovimientosTab from './components/HistorialMovimientosTab';
 import ModalAperturaTurno from './components/ModalAperturaTurno';
 import ModalGastoOperativo from './components/ModalGastoOperativo';
 import ModalArqueoCierre from './components/ModalArqueoCierre';
+import { FIGMA_ICONS } from '../../../assets/figma';
 
 export default function CajaPlantaView() {
     const {
         turno,
-        loadingCaja, errorCaja, guardandoCaja, cargarCaja,
-        pedidos,
+        loadingCaja,
+        errorCaja,
+        guardandoCaja,
+        cargarCaja,
         gastos,
         choferes,
         movimientos,
@@ -56,48 +51,113 @@ export default function CajaPlantaView() {
         loadingValidar,
         loadingRechazar,
         errorDigitales,
-        cargarDigitales,
         loadingRutas,
         errorRutas,
         cargarRutas,
-        loadingLiquidar,
+        loadingLiquidar
     } = useCajaPlanta();
 
+    const tabs = [
+        {
+            id: 'digitales',
+            label: 'Validación digital',
+            iconSrc: FIGMA_ICONS.tabDigital,
+            badge: yapePendientes.length
+        },
+        {
+            id: 'choferes',
+            label: 'Liquidación de choferes',
+            iconSrc: FIGMA_ICONS.tabChoferes,
+            badge: 0
+        },
+        {
+            id: 'gastos',
+            label: 'Caja chica',
+            iconSrc: FIGMA_ICONS.tabCajaChica,
+            badge: 0
+        },
+        {
+            id: 'historial',
+            label: 'Historial y auditoría',
+            iconSrc: FIGMA_ICONS.tabHistorial,
+            badge: 0
+        }
+    ];
+
+    const abrirModalGastoConGuard = () => {
+        if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') {
+            setModalGastoOpen(true);
+        } else {
+            setNotificacion({
+                tipo: 'alerta',
+                titulo: 'Caja sin turno',
+                mensaje: 'Es necesario abrir un turno real de caja antes de registrar un gasto.'
+            });
+        }
+    };
+
+    const abrirModalCierreConGuard = () => {
+        if (!loadingCaja && !errorCaja && !guardandoCaja && turno.estado === 'ABIERTO') {
+            setModalCierreOpen(true);
+        } else {
+            setNotificacion({
+                tipo: 'alerta',
+                titulo: 'Caja sin turno',
+                mensaje: 'Abre un turno de caja antes de realizar el arqueo.'
+            });
+        }
+    };
+
+    const abrirModalAperturaConGuard = () => {
+        if (!loadingCaja && !errorCaja) {
+            setModalAperturaOpen(true);
+        }
+    };
+
     return (
-        <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-12 animate-in fade-in duration-150">
-            <div role="note" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-950">
-                Turnos, validación digital, caja chica y liquidación de choferes consultan y registran directamente en PostgreSQL.
-            </div>
-            {loadingCaja && <p role="status" className="text-sm text-slate-600">Consultando turno y gastos de caja...</p>}
-            {errorCaja && <div role="alert" className="bg-rose-50 border border-rose-300 p-3 rounded-lg text-rose-900 text-sm">{errorCaja} <button type="button" onClick={cargarCaja} className="underline ml-3">Reintentar</button></div>}
-            {/* 1. Header ejecutivo con métricas de 3 números y estado del turno */}
+        <div className="w-full space-y-[24px] pb-[48px] animate-in fade-in duration-150">
+            {loadingCaja && (
+                <p role="status" className="text-xs font-medium text-slate-600">
+                    Consultando turno y gastos de caja...
+                </p>
+            )}
+            {errorCaja && (
+                <div role="alert" className="bg-rose-50 border border-rose-300 p-3 rounded-[8px] text-rose-900 text-xs font-medium flex items-center justify-between gap-3">
+                    <span>{errorCaja}</span>
+                    <button type="button" onClick={cargarCaja} className="font-semibold underline cursor-pointer shrink-0">
+                        Reintentar
+                    </button>
+                </div>
+            )}
+
+            {/* 1. Header ejecutivo con 4 KPI cards y estado del turno */}
             <ResumenFinancieroHeader
                 turno={turno}
                 efectivoEnGaveta={efectivoEnGaveta}
                 digitalVerificadoTotal={digitalVerificadoTotal}
                 efectivoEnRuta={efectivoEnRuta}
                 totalGastosTurno={totalGastosTurno}
-                onOpenModalGasto={() => {if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') setModalGastoOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Es necesario abrir un turno real de caja antes de registrar un gasto.'});}}
-                onOpenModalCierre={() => { if (!loadingCaja && !errorCaja && !guardandoCaja && turno.estado === 'ABIERTO') setModalCierreOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Abre un turno de caja antes de realizar el arqueo.'}); }}
-                onOpenModalApertura={() => {if (!loadingCaja && !errorCaja) setModalAperturaOpen(true);}}
+                onOpenModalGasto={abrirModalGastoConGuard}
+                onOpenModalCierre={abrirModalCierreConGuard}
+                onOpenModalApertura={abrirModalAperturaConGuard}
             />
 
-            {/* Banner de Notificaciones Operativas Flotantes */}
+            {/* Banner de Notificaciones Operativas */}
             {notificacion && (
                 <div
                     role="alert"
                     aria-live="polite"
-                    className={`p-3.5 sm:p-4 rounded-xl flex items-center justify-between shadow-2xs border transition-all ${
+                    className={`p-3 rounded-[8px] flex items-center justify-between border transition-all ${
                         notificacion.tipo === 'error'
-                            ? 'bg-rose-50 border-rose-200/90 text-rose-950'
+                            ? 'bg-rose-50 border-rose-200 text-rose-950'
                             : notificacion.tipo === 'alerta'
-                            ? 'bg-amber-50 border-amber-200/90 text-amber-950'
-                            : 'bg-emerald-50 border-emerald-200/90 text-emerald-950'
+                            ? 'bg-amber-50 border-amber-200 text-amber-950'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-950'
                     }`}
                 >
                     <div className="flex items-center gap-3 min-w-0">
                         <div
-                            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                            className={`w-8 h-8 rounded-[8px] flex items-center justify-center shrink-0 ${
                                 notificacion.tipo === 'error'
                                     ? 'bg-rose-100 text-rose-800'
                                     : notificacion.tipo === 'alerta'
@@ -106,18 +166,18 @@ export default function CajaPlantaView() {
                             }`}
                         >
                             {notificacion.tipo === 'error' ? (
-                                <X className="w-5 h-5 stroke-[2.5]" />
+                                <X className="w-4 h-4 stroke-[2.5]" />
                             ) : notificacion.tipo === 'alerta' ? (
-                                <AlertCircle className="w-5 h-5" />
+                                <AlertCircle className="w-4 h-4" />
                             ) : (
-                                <CheckCircle2 className="w-5 h-5" />
+                                <CheckCircle2 className="w-4 h-4" />
                             )}
                         </div>
                         <div className="min-w-0">
-                            <strong className="text-xs sm:text-sm font-black block truncate">
+                            <strong className="text-xs font-bold block truncate">
                                 {notificacion.titulo}
                             </strong>
-                            <p className="text-xs text-slate-700 font-medium mt-0.5 break-words">
+                            <p className="text-xs text-slate-700 font-normal mt-0.5">
                                 {notificacion.mensaje}
                             </p>
                         </div>
@@ -125,7 +185,7 @@ export default function CajaPlantaView() {
                     <button
                         type="button"
                         onClick={() => setNotificacion(null)}
-                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-xs font-bold px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 active:scale-95 transition cursor-pointer shrink-0 ml-2"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-xs font-semibold px-3 py-1.5 rounded-[6px] text-slate-700 hover:bg-black/5 transition cursor-pointer shrink-0 ml-2 border border-slate-200/60 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]"
                         aria-label="Cerrar notificación"
                     >
                         Cerrar
@@ -133,82 +193,42 @@ export default function CajaPlantaView() {
                 </div>
             )}
 
-            {/* 2. Pestañas de Trabajo con Scroll Horizontal Táctil (Segmented Control Anti-Wrap) */}
+            {/* 2. Pestañas estilo píldora Figma */}
             <div className="relative">
-                <nav
-                    className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 rounded-xl border border-slate-200/80 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory"
+                <div
+                    className="inline-flex h-[36px] items-center justify-start rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] overflow-x-auto max-w-full shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px]"
+                    role="tablist"
                     aria-label="Pestañas de operaciones de caja"
                 >
-                    {/* Tab 1: Digitales */}
-                    <button
-                        type="button"
-                        onClick={() => setTabActiva('digitales')}
-                        className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shrink-0 snap-start select-none ${
-                            tabActiva === 'digitales'
-                                ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
-                        }`}
-                    >
-                        <Smartphone className="w-4 h-4 text-purple-700 shrink-0" />
-                        <span className="whitespace-nowrap">Validación Digital (Yape / Bancos)</span>
-                        {yapePendientes.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-mono tabular-nums bg-purple-700 text-white">
-                                {yapePendientes.length}
-                            </span>
-                        )}
-                    </button>
-
-                    {/* Tab 2: Choferes */}
-                    <button
-                        type="button"
-                        onClick={() => setTabActiva('choferes')}
-                        className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shrink-0 snap-start select-none ${
-                            tabActiva === 'choferes'
-                                ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
-                        }`}
-                    >
-                        <Truck className="w-4 h-4 text-amber-700 shrink-0" />
-                        <span className="whitespace-nowrap">Liquidación de Choferes (Rutas)</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-slate-200 text-slate-700">
-                            {choferes.length} u.
-                        </span>
-                    </button>
-
-                    {/* Tab 3: Gastos */}
-                    <button
-                        type="button"
-                        onClick={() => setTabActiva('gastos')}
-                        className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shrink-0 snap-start select-none ${
-                            tabActiva === 'gastos'
-                                ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
-                        }`}
-                    >
-                        <Receipt className="w-4 h-4 text-amber-700 shrink-0" />
-                        <span className="whitespace-nowrap">Caja Chica (Gastos)</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-slate-200 text-slate-700">
-                            S/ {totalGastosTurno.toFixed(2)}
-                        </span>
-                    </button>
-
-                    {/* Tab 4: Historial */}
-                    <button
-                        type="button"
-                        onClick={() => setTabActiva('historial')}
-                        className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shrink-0 snap-start select-none ${
-                            tabActiva === 'historial'
-                                ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/70'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
-                        }`}
-                    >
-                        <History className="w-4 h-4 text-slate-700 shrink-0" />
-                        <span className="whitespace-nowrap">Historial y Auditoría</span>
-                    </button>
-                </nav>
+                    {tabs.map((t) => {
+                        const isActive = tabActiva === t.id;
+                        return (
+                            <button
+                                key={t.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={isActive}
+                                onClick={() => setTabActiva(t.id)}
+                                className={`inline-flex items-center justify-center whitespace-nowrap rounded-[999px] px-[12px] py-[4px] text-[12px] leading-[16px] transition-all duration-150 cursor-pointer select-none gap-[8px] ${
+                                    isActive
+                                        ? 'bg-white text-[#020617] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
+                                        : 'text-[#475569] hover:text-[#0f172a] hover:bg-white/60 font-medium border border-transparent'
+                                }`}
+                            >
+                                <img src={t.iconSrc} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
+                                <span>{t.label}</span>
+                                {t.badge > 0 && (
+                                    <span className="px-[6px] rounded-[6px] text-[11px] leading-[16.5px] font-semibold tabular-nums bg-[#f59e0b] text-white shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                                        {t.badge}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
-            {/* 3. Contenido Activo según Pestaña */}
+            {/* 3. Contenido Activo */}
             {tabActiva === 'digitales' && (
                 <BandejaValidacionYape
                     pedidosPendientes={yapePendientes}
@@ -239,7 +259,7 @@ export default function CajaPlantaView() {
                 <GastosCajaChicaTab
                     gastos={gastos}
                     totalGastosTurno={totalGastosTurno}
-                    onOpenModalGasto={() => {if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') setModalGastoOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Es necesario abrir un turno real de caja antes de registrar un gasto.'});}}
+                    onOpenModalGasto={abrirModalGastoConGuard}
                     onAnularGasto={anularGastoExistente}
                     guardando={guardandoCaja}
                 />
@@ -265,6 +285,7 @@ export default function CajaPlantaView() {
                 isOpen={modalGastoOpen}
                 onClose={() => setModalGastoOpen(false)}
                 onGuardarGasto={registrarNuevoGasto}
+                efectivoEnGaveta={efectivoEnGaveta}
                 guardando={guardandoCaja}
             />
 

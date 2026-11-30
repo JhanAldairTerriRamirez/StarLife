@@ -1,0 +1,2883 @@
+[
+  {
+    "file": "icons/icon-057fe.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon4",
+      "imgIcon7"
+    ],
+    "shortHashes": [
+      "057fe"
+    ],
+    "nodes": [
+      "step4774:2:477:Icon",
+      "step4805:2:477:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-05a71.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon15"
+    ],
+    "shortHashes": [
+      "05a71"
+    ],
+    "nodes": [
+      "step4724:6:213:Icon"
+    ],
+    "colors": [
+      "#047857"
+    ]
+  },
+  {
+    "file": "icons/icon-0758a.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "0758a"
+    ],
+    "nodes": [
+      "step4805:2:345:Icon",
+      "step4805:2:651:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-08c4c.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon19"
+    ],
+    "shortHashes": [
+      "08c4c"
+    ],
+    "nodes": [
+      "step4709:1:436:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-09fdb.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon22"
+    ],
+    "shortHashes": [
+      "09fdb"
+    ],
+    "nodes": [
+      "step4712:10:441:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-0b992.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon11"
+    ],
+    "shortHashes": [
+      "0b992"
+    ],
+    "nodes": [
+      "step4709:1:157:Icon",
+      "step4710:30:77613:Icon",
+      "step4711:9:157:Icon",
+      "step4712:10:157:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-0c5eb.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon4"
+    ],
+    "shortHashes": [
+      "0c5eb"
+    ],
+    "nodes": [
+      "step4721:4:56:Icon"
+    ],
+    "colors": [
+      "#1D4ED8"
+    ]
+  },
+  {
+    "file": "icons/icon-0e66e.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon4"
+    ],
+    "shortHashes": [
+      "0e66e"
+    ],
+    "nodes": [
+      "step4709:1:56:Icon",
+      "step4710:30:77523:Icon",
+      "step4711:9:56:Icon",
+      "step4712:10:56:Icon",
+      "step4719:3:56:Icon",
+      "step4720:13:56:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-0e822.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon2"
+    ],
+    "shortHashes": [
+      "0e822"
+    ],
+    "nodes": [
+      "step4771:12:543:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-10c74.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon2"
+    ],
+    "shortHashes": [
+      "10c74"
+    ],
+    "nodes": [
+      "step4772:2:39:Icon"
+    ],
+    "colors": [
+      "#1D4ED8"
+    ]
+  },
+  {
+    "file": "icons/icon-11384.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon20"
+    ],
+    "shortHashes": [
+      "11384"
+    ],
+    "nodes": [
+      "step4712:10:388:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-13caf.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon3"
+    ],
+    "shortHashes": [
+      "13caf"
+    ],
+    "nodes": [
+      "step4719:3:45:Icon",
+      "step4720:13:45:Icon"
+    ],
+    "colors": [
+      "#1D4ED8"
+    ]
+  },
+  {
+    "file": "icons/icon-15733.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon16"
+    ],
+    "shortHashes": [
+      "15733"
+    ],
+    "nodes": [
+      "step4721:4:373:Icon",
+      "step4721:4:410:Icon",
+      "step4721:4:447:Icon",
+      "step4721:4:490:Icon",
+      "step4721:4:533:Icon"
+    ],
+    "colors": [
+      "#1E293B"
+    ]
+  },
+  {
+    "file": "icons/icon-15d18.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon11"
+    ],
+    "shortHashes": [
+      "15d18"
+    ],
+    "nodes": [
+      "step4719:3:143:Icon",
+      "step4720:13:143:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-162d6.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon8"
+    ],
+    "shortHashes": [
+      "162d6"
+    ],
+    "nodes": [
+      "step4709:1:99:Icon",
+      "step4710:30:77562:Icon",
+      "step4711:9:99:Icon",
+      "step4712:10:99:Icon",
+      "step4719:3:99:Icon",
+      "step4720:13:99:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-16a50.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon"
+    ],
+    "shortHashes": [
+      "16a50"
+    ],
+    "nodes": [
+      "step4778:14:544:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-19bad.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon25"
+    ],
+    "shortHashes": [
+      "19bad"
+    ],
+    "nodes": [
+      "step4712:10:509:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-1e2b3.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon4"
+    ],
+    "shortHashes": [
+      "1e2b3"
+    ],
+    "nodes": [
+      "step4771:12:701:Icon"
+    ],
+    "colors": [
+      "#CBD5E1"
+    ]
+  },
+  {
+    "file": "icons/icon-1e6ce.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon16",
+      "imgIcon19"
+    ],
+    "shortHashes": [
+      "1e6ce"
+    ],
+    "nodes": [
+      "step4723:5:497:Icon",
+      "step4724:6:289:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-2297a.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon18",
+      "imgIcon13",
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "2297a"
+    ],
+    "nodes": [
+      "step4712:10:344:Icon",
+      "step4721:4:167:Icon",
+      "step4775:2:155:Icon",
+      "step4816:2:155:Icon"
+    ],
+    "colors": []
+  },
+  {
+    "file": "icons/icon-23776.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon24"
+    ],
+    "shortHashes": [
+      "23776"
+    ],
+    "nodes": [
+      "step4724:6:347:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-25664.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon21"
+    ],
+    "shortHashes": [
+      "25664"
+    ],
+    "nodes": [
+      "step4709:1:471:Icon"
+    ],
+    "colors": []
+  },
+  {
+    "file": "icons/icon-26c18.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon3"
+    ],
+    "shortHashes": [
+      "26c18"
+    ],
+    "nodes": [
+      "step4778:14:580:Icon"
+    ],
+    "colors": [
+      "#D97706"
+    ]
+  },
+  {
+    "file": "icons/icon-28b4c.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon3"
+    ],
+    "shortHashes": [
+      "28b4c"
+    ],
+    "nodes": [
+      "step4709:1:45:Icon",
+      "step4710:30:77514:Icon",
+      "step4711:9:45:Icon",
+      "step4712:10:45:Icon",
+      "step4721:4:45:Icon",
+      "step4723:5:45:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-2975a.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon3"
+    ],
+    "shortHashes": [
+      "2975a"
+    ],
+    "nodes": [
+      "step4771:12:610:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-2bd3e.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon16"
+    ],
+    "shortHashes": [
+      "2bd3e"
+    ],
+    "nodes": [
+      "step4709:1:322:Icon",
+      "step4710:30:77771:Icon",
+      "step4711:9:322:Icon",
+      "step4712:10:322:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-2da0d.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon",
+      "imgIcon3"
+    ],
+    "shortHashes": [
+      "2da0d"
+    ],
+    "nodes": [
+      "step4774:2:384:Icon",
+      "step4805:2:384:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-3033a.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon1",
+      "imgIcon4"
+    ],
+    "shortHashes": [
+      "3033a"
+    ],
+    "nodes": [
+      "step4774:2:400:Icon",
+      "step4805:2:400:Icon"
+    ],
+    "colors": [
+      "#047857"
+    ]
+  },
+  {
+    "file": "icons/icon-30412.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon24"
+    ],
+    "shortHashes": [
+      "30412"
+    ],
+    "nodes": [
+      "step4712:10:476:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-31106.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon12"
+    ],
+    "shortHashes": [
+      "31106"
+    ],
+    "nodes": [
+      "step4709:1:163:Icon",
+      "step4710:30:77618:Icon",
+      "step4711:9:163:Icon",
+      "step4712:10:163:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-31c4e.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon2"
+    ],
+    "shortHashes": [
+      "31c4e"
+    ],
+    "nodes": [
+      "step4709:1:39:Icon",
+      "step4710:30:77507:Icon",
+      "step4711:9:39:Icon",
+      "step4712:10:39:Icon",
+      "step4719:3:39:Icon",
+      "step4720:13:39:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-36bd5.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon8"
+    ],
+    "shortHashes": [
+      "36bd5"
+    ],
+    "nodes": [
+      "step4778:14:648:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-3b52d.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon12"
+    ],
+    "shortHashes": [
+      "3b52d"
+    ],
+    "nodes": [
+      "step4721:4:159:Icon",
+      "step4723:5:154:Icon"
+    ],
+    "colors": [
+      "#1E293B"
+    ]
+  },
+  {
+    "file": "icons/icon-401e5.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon2"
+    ],
+    "shortHashes": [
+      "401e5"
+    ],
+    "nodes": [
+      "step4805:2:372:Icon",
+      "step4805:2:677:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-40c48.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon15",
+      "imgIcon18"
+    ],
+    "shortHashes": [
+      "40c48"
+    ],
+    "nodes": [
+      "step4723:5:479:Icon",
+      "step4724:6:278:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-43ab6.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon7"
+    ],
+    "shortHashes": [
+      "43ab6"
+    ],
+    "nodes": [
+      "step4709:1:92:Icon",
+      "step4710:30:77556:Icon",
+      "step4711:9:92:Icon",
+      "step4712:10:92:Icon",
+      "step4719:3:92:Icon",
+      "step4720:13:92:Icon"
+    ],
+    "colors": []
+  },
+  {
+    "file": "icons/icon-46971.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon"
+    ],
+    "shortHashes": [
+      "46971"
+    ],
+    "nodes": [
+      "step4805:2:333:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-4c386.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon19",
+      "imgIcon22"
+    ],
+    "shortHashes": [
+      "4c386"
+    ],
+    "nodes": [
+      "step4723:5:553:Icon",
+      "step4724:6:324:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-56675.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon13"
+    ],
+    "shortHashes": [
+      "56675"
+    ],
+    "nodes": [
+      "step4719:3:163:Icon",
+      "step4720:13:163:Icon"
+    ],
+    "colors": [
+      "#1E293B"
+    ]
+  },
+  {
+    "file": "icons/icon-5803b.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon13",
+      "imgIcon15",
+      "imgIcon14",
+      "imgIcon"
+    ],
+    "shortHashes": [
+      "5803b"
+    ],
+    "nodes": [
+      "step4709:1:201:Icon",
+      "step4709:1:235:Icon",
+      "step4709:1:265:Icon",
+      "step4709:1:296:Icon",
+      "step4710:30:77650:Icon",
+      "step4710:30:77676:Icon"
+    ],
+    "colors": [
+      "#2563EB"
+    ]
+  },
+  {
+    "file": "icons/icon-581b4.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon20"
+    ],
+    "shortHashes": [
+      "581b4"
+    ],
+    "nodes": [
+      "step4709:1:448:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-5dbca.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "5dbca"
+    ],
+    "nodes": [
+      "step4709:1:30:Icon",
+      "step4710:30:77498:Icon",
+      "step4711:9:30:Icon",
+      "step4712:10:30:Icon"
+    ],
+    "colors": [
+      "#1D4ED8"
+    ]
+  },
+  {
+    "file": "icons/icon-6172b.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon8",
+      "imgIcon11"
+    ],
+    "shortHashes": [
+      "6172b"
+    ],
+    "nodes": [
+      "step4774:2:515:Icon",
+      "step4774:2:535:Icon",
+      "step4774:2:555:Icon",
+      "step4774:2:575:Icon",
+      "step4805:2:515:Icon",
+      "step4805:2:535:Icon"
+    ],
+    "colors": [
+      "#047857"
+    ]
+  },
+  {
+    "file": "icons/icon-64dc5.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon19"
+    ],
+    "shortHashes": [
+      "64dc5"
+    ],
+    "nodes": [
+      "step4719:3:371:Icon",
+      "step4720:13:371:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-66588.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon9"
+    ],
+    "shortHashes": [
+      "66588"
+    ],
+    "nodes": [
+      "step4778:14:672:Icon",
+      "step4778:14:691:Icon",
+      "step4778:14:710:Icon"
+    ],
+    "colors": [
+      "#047857"
+    ]
+  },
+  {
+    "file": "icons/icon-69353.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon17"
+    ],
+    "shortHashes": [
+      "69353"
+    ],
+    "nodes": [
+      "step4721:4:481:Icon",
+      "step4721:4:524:Icon"
+    ],
+    "colors": [
+      "#BE123C"
+    ]
+  },
+  {
+    "file": "icons/icon-6c6d2.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon15"
+    ],
+    "shortHashes": [
+      "6c6d2"
+    ],
+    "nodes": [
+      "step4709:1:313:Icon",
+      "step4710:30:77762:Icon",
+      "step4711:9:313:Icon",
+      "step4712:10:313:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-6e9ad.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "6e9ad"
+    ],
+    "nodes": [
+      "step4771:12:506:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-70aae.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon18"
+    ],
+    "shortHashes": [
+      "70aae"
+    ],
+    "nodes": [
+      "step4709:1:344:Icon",
+      "step4710:30:77795:Icon"
+    ],
+    "colors": [
+      "#94A3B8"
+    ]
+  },
+  {
+    "file": "icons/icon-74325.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon5"
+    ],
+    "shortHashes": [
+      "74325"
+    ],
+    "nodes": [
+      "step4723:5:66:Icon"
+    ],
+    "colors": [
+      "#1D4ED8"
+    ]
+  },
+  {
+    "file": "icons/icon-7ba28.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon14",
+      "imgIcon2",
+      "imgIcon5"
+    ],
+    "shortHashes": [
+      "7ba28"
+    ],
+    "nodes": [
+      "step4724:6:177:Icon",
+      "step4774:2:429:Icon",
+      "step4778:14:564:Icon",
+      "step4805:2:429:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-7c874.svg",
+    "width": "10",
+    "height": "6",
+    "viewBox": "0 0 10 6",
+    "vars": [
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "7c874"
+    ],
+    "nodes": [
+      "step4777:11:708:Icon",
+      "step4777:11:718:Icon"
+    ],
+    "colors": [
+      "#0F172A"
+    ]
+  },
+  {
+    "file": "icons/icon-7da70.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon6",
+      "imgIcon9"
+    ],
+    "shortHashes": [
+      "7da70"
+    ],
+    "nodes": [
+      "step4774:2:495:Icon",
+      "step4805:2:495:Icon"
+    ],
+    "colors": [
+      "#94A3B8"
+    ]
+  },
+  {
+    "file": "icons/icon-8285f.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon25"
+    ],
+    "shortHashes": [
+      "8285f"
+    ],
+    "nodes": [
+      "step4724:6:387:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-84990.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon5"
+    ],
+    "shortHashes": [
+      "84990"
+    ],
+    "nodes": [
+      "step4709:1:66:Icon",
+      "step4710:30:77534:Icon",
+      "step4711:9:66:Icon",
+      "step4712:10:66:Icon",
+      "step4719:3:66:Icon",
+      "step4720:13:66:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-8708d.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon18"
+    ],
+    "shortHashes": [
+      "8708d"
+    ],
+    "nodes": [
+      "step4719:3:345:Icon",
+      "step4719:3:400:Icon",
+      "step4720:13:345:Icon",
+      "step4720:13:400:Icon"
+    ],
+    "colors": [
+      "#0284C7"
+    ]
+  },
+  {
+    "file": "icons/icon-87270.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon18",
+      "imgIcon21"
+    ],
+    "shortHashes": [
+      "87270"
+    ],
+    "nodes": [
+      "step4723:5:534:Icon",
+      "step4724:6:312:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-8f060.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon23"
+    ],
+    "shortHashes": [
+      "8f060"
+    ],
+    "nodes": [
+      "step4720:13:512:Icon"
+    ],
+    "colors": []
+  },
+  {
+    "file": "icons/icon-8f8c7.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon"
+    ],
+    "shortHashes": [
+      "8f8c7"
+    ],
+    "nodes": [
+      "step4775:2:143:Icon",
+      "step4816:2:143:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-a0251.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon22",
+      "imgIcon",
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "a0251"
+    ],
+    "nodes": [
+      "step4720:13:475:Icon",
+      "step4777:11:695:Icon",
+      "step4778:14:557:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-a307c.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon12",
+      "imgIcon4"
+    ],
+    "shortHashes": [
+      "a307c"
+    ],
+    "nodes": [
+      "step4724:6:161:Icon",
+      "step4778:14:598:Icon"
+    ],
+    "colors": [
+      "#1E293B"
+    ]
+  },
+  {
+    "file": "icons/icon-a5c53.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon17",
+      "imgIcon20"
+    ],
+    "shortHashes": [
+      "a5c53"
+    ],
+    "nodes": [
+      "step4723:5:516:Icon",
+      "step4724:6:301:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-a6a38.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon7"
+    ],
+    "shortHashes": [
+      "a6a38"
+    ],
+    "nodes": [
+      "step4778:14:638:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-a9ab1.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon10"
+    ],
+    "shortHashes": [
+      "a9ab1"
+    ],
+    "nodes": [
+      "step4709:1:133:Icon",
+      "step4710:30:77592:Icon",
+      "step4711:9:133:Icon",
+      "step4712:10:133:Icon",
+      "step4719:3:133:Icon",
+      "step4720:13:133:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-aa865.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon17",
+      "imgIcon26"
+    ],
+    "shortHashes": [
+      "aa865"
+    ],
+    "nodes": [
+      "step4719:3:310:Icon",
+      "step4720:13:310:Icon",
+      "step4724:6:417:Icon",
+      "step4724:6:432:Icon",
+      "step4724:6:446:Icon",
+      "step4724:6:460:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-accae.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon14"
+    ],
+    "shortHashes": [
+      "accae"
+    ],
+    "nodes": [
+      "step4719:3:170:Icon",
+      "step4720:13:170:Icon"
+    ],
+    "colors": []
+  },
+  {
+    "file": "icons/icon-af486.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon1"
+    ],
+    "shortHashes": [
+      "af486"
+    ],
+    "nodes": [
+      "step4719:3:30:Icon",
+      "step4720:13:30:Icon",
+      "step4721:4:30:Icon",
+      "step4723:5:30:Icon",
+      "step4724:6:30:Icon",
+      "step4772:2:30:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-b0da0.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon7",
+      "imgIcon10"
+    ],
+    "shortHashes": [
+      "b0da0"
+    ],
+    "nodes": [
+      "step4774:2:504:Icon",
+      "step4805:2:504:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-b4c89.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon3",
+      "imgIcon6"
+    ],
+    "shortHashes": [
+      "b4c89"
+    ],
+    "nodes": [
+      "step4774:2:462:Icon",
+      "step4805:2:462:Icon"
+    ],
+    "colors": [
+      "#BE123C"
+    ]
+  },
+  {
+    "file": "icons/icon-b5aa6.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon20"
+    ],
+    "shortHashes": [
+      "b5aa6"
+    ],
+    "nodes": [
+      "step4719:3:426:Icon",
+      "step4720:13:426:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-b6a3a.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon5"
+    ],
+    "shortHashes": [
+      "b6a3a"
+    ],
+    "nodes": [
+      "step4778:14:612:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-bd139.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon21"
+    ],
+    "shortHashes": [
+      "bd139"
+    ],
+    "nodes": [
+      "step4712:10:405:Icon",
+      "step4712:10:423:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-bd2d2.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon17"
+    ],
+    "shortHashes": [
+      "bd2d2"
+    ],
+    "nodes": [
+      "step4709:1:329:Icon",
+      "step4710:30:77778:Icon",
+      "step4711:9:329:Icon",
+      "step4712:10:329:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-bd6d4.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon11"
+    ],
+    "shortHashes": [
+      "bd6d4"
+    ],
+    "nodes": [
+      "step4721:4:143:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-bfcfa.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon"
+    ],
+    "shortHashes": [
+      "bfcfa"
+    ],
+    "nodes": [
+      "step4771:12:488:Icon"
+    ],
+    "colors": [
+      "#334155"
+    ]
+  },
+  {
+    "file": "icons/icon-bff62.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon",
+      "imgIcon15"
+    ],
+    "shortHashes": [
+      "bff62",
+      "30ae7"
+    ],
+    "nodes": [
+      "step4709:1:21:Icon",
+      "step4710:30:77490:Icon",
+      "step4711:9:21:Icon",
+      "step4712:10:21:Icon",
+      "step4719:3:21:Icon",
+      "step4720:13:21:Icon"
+    ],
+    "colors": [
+      "#94A3B8"
+    ]
+  },
+  {
+    "file": "icons/icon-c03d7.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon6"
+    ],
+    "shortHashes": [
+      "c03d7"
+    ],
+    "nodes": [
+      "step4778:14:618:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-c81e6.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon13"
+    ],
+    "shortHashes": [
+      "c81e6"
+    ],
+    "nodes": [
+      "step4805:2:640:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-ca5a1.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon14",
+      "imgIcon17"
+    ],
+    "shortHashes": [
+      "ca5a1"
+    ],
+    "nodes": [
+      "step4723:5:460:Icon",
+      "step4724:6:266:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-caf9f.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon21"
+    ],
+    "shortHashes": [
+      "caf9f"
+    ],
+    "nodes": [
+      "step4719:3:443:Icon",
+      "step4720:13:443:Icon"
+    ],
+    "colors": [
+      "#E11D48"
+    ]
+  },
+  {
+    "file": "icons/icon-ccc85.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon5",
+      "imgIcon8"
+    ],
+    "shortHashes": [
+      "ccc85"
+    ],
+    "nodes": [
+      "step4774:2:487:Icon",
+      "step4805:2:487:Icon"
+    ],
+    "colors": [
+      "#B45309"
+    ]
+  },
+  {
+    "file": "icons/icon-ccd86.svg",
+    "width": "12",
+    "height": "12",
+    "viewBox": "0 0 12 12",
+    "vars": [
+      "imgIcon9",
+      "imgIcon12"
+    ],
+    "shortHashes": [
+      "ccd86"
+    ],
+    "nodes": [
+      "step4774:2:595:Icon",
+      "step4774:2:616:Icon",
+      "step4805:2:595:Icon",
+      "step4805:2:616:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-da604.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon14"
+    ],
+    "shortHashes": [
+      "da604"
+    ],
+    "nodes": [
+      "step4709:1:304:Icon",
+      "step4710:30:77754:Icon",
+      "step4711:9:304:Icon",
+      "step4712:10:304:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-e179c.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon9",
+      "imgIcon"
+    ],
+    "shortHashes": [
+      "e179c"
+    ],
+    "nodes": [
+      "step4709:1:123:Icon",
+      "step4710:30:77583:Icon",
+      "step4711:9:123:Icon",
+      "step4712:10:123:Icon",
+      "step4719:3:123:Icon",
+      "step4720:13:123:Icon"
+    ],
+    "colors": [
+      "#94A3B8"
+    ]
+  },
+  {
+    "file": "icons/icon-e37a3.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon19"
+    ],
+    "shortHashes": [
+      "e37a3"
+    ],
+    "nodes": [
+      "step4712:10:369:Icon",
+      "step4712:10:491:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-e497e.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon16"
+    ],
+    "shortHashes": [
+      "e497e"
+    ],
+    "nodes": [
+      "step4724:6:253:Icon"
+    ],
+    "colors": [
+      "#334155"
+    ]
+  },
+  {
+    "file": "icons/icon-e903d.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon6"
+    ],
+    "shortHashes": [
+      "e903d"
+    ],
+    "nodes": [
+      "step4724:6:71:Icon"
+    ],
+    "colors": [
+      "#1D4ED8"
+    ]
+  },
+  {
+    "file": "icons/icon-eb553.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon16"
+    ],
+    "shortHashes": [
+      "eb553"
+    ],
+    "nodes": [
+      "step4719:3:297:Icon",
+      "step4720:13:297:Icon"
+    ],
+    "colors": [
+      "#047857"
+    ]
+  },
+  {
+    "file": "icons/icon-f064e.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon12"
+    ],
+    "shortHashes": [
+      "f064e"
+    ],
+    "nodes": [
+      "step4719:3:155:Icon",
+      "step4720:13:155:Icon"
+    ],
+    "colors": [
+      "#1E293B"
+    ]
+  },
+  {
+    "file": "icons/icon-f3345.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon20",
+      "imgIcon23"
+    ],
+    "shortHashes": [
+      "f3345"
+    ],
+    "nodes": [
+      "step4723:5:569:Icon",
+      "step4724:6:333:Icon"
+    ],
+    "colors": [
+      "#475569"
+    ]
+  },
+  {
+    "file": "icons/icon-f7b18.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon11"
+    ],
+    "shortHashes": [
+      "f7b18"
+    ],
+    "nodes": [
+      "step4724:6:143:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "icons/icon-fad8d.svg",
+    "width": "16",
+    "height": "16",
+    "viewBox": "0 0 16 16",
+    "vars": [
+      "imgIcon6"
+    ],
+    "shortHashes": [
+      "fad8d"
+    ],
+    "nodes": [
+      "step4709:1:71:Icon",
+      "step4710:30:77540:Icon",
+      "step4711:9:71:Icon",
+      "step4712:10:71:Icon",
+      "step4719:3:71:Icon",
+      "step4720:13:71:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-fb2f4.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon23"
+    ],
+    "shortHashes": [
+      "fb2f4"
+    ],
+    "nodes": [
+      "step4712:10:458:Icon"
+    ],
+    "colors": [
+      "#64748B"
+    ]
+  },
+  {
+    "file": "icons/icon-fdde1.svg",
+    "width": "14",
+    "height": "14",
+    "viewBox": "0 0 14 14",
+    "vars": [
+      "imgIcon13"
+    ],
+    "shortHashes": [
+      "fdde1"
+    ],
+    "nodes": [
+      "step4724:6:168:Icon"
+    ],
+    "colors": [
+      "#94A3B8"
+    ]
+  },
+  {
+    "file": "icons/icon-ff9c1.svg",
+    "width": "20",
+    "height": "20",
+    "viewBox": "0 0 20 20",
+    "vars": [
+      "imgIcon11"
+    ],
+    "shortHashes": [
+      "ff9c1"
+    ],
+    "nodes": [
+      "step4723:5:143:Icon"
+    ],
+    "colors": [
+      "#0369A1"
+    ]
+  },
+  {
+    "file": "illustrations/active-truck.svg",
+    "width": "160.412",
+    "height": "96.0963",
+    "viewBox": "0 0 160.412 96.0963",
+    "vars": [
+      "imgActiveTruck"
+    ],
+    "shortHashes": [
+      "e6741"
+    ],
+    "nodes": [
+      "step4773:30:74105:ActiveTruck"
+    ],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/attach-voucher.svg",
+    "width": "65.6911",
+    "height": "60.6762",
+    "viewBox": "0 0 65.6911 60.6762",
+    "vars": [
+      "imgAttachVoucher"
+    ],
+    "shortHashes": [
+      "da963"
+    ],
+    "nodes": [],
+    "colors": [
+      "#B7D0FF",
+      "#DCE9FF",
+      "#4B96F6",
+      "#2885FF"
+    ]
+  },
+  {
+    "file": "illustrations/broken-bottle-092be.svg",
+    "width": "89.6308",
+    "height": "55.5641",
+    "viewBox": "0 0 89.6308 55.5641",
+    "vars": [
+      "imgBrokenBottle"
+    ],
+    "shortHashes": [
+      "092be"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/broken-bottle.svg",
+    "width": "89.6308",
+    "height": "55.5641",
+    "viewBox": "0 0 89.6308 55.5641",
+    "vars": [
+      "imgBrokenBottle"
+    ],
+    "shortHashes": [
+      "fa8b9"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/calculator-body.svg",
+    "width": "69.7615",
+    "height": "68.0125",
+    "viewBox": "0 0 69.7615 68.0125",
+    "vars": [
+      "imgCalculatorBody"
+    ],
+    "shortHashes": [
+      "8cb64"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/cash-note-5f41f.svg",
+    "width": "133.496",
+    "height": "85.0026",
+    "viewBox": "0 0 133.496 85.0026",
+    "vars": [
+      "imgCashNote"
+    ],
+    "shortHashes": [
+      "5f41f"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F6FAFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF"
+    ]
+  },
+  {
+    "file": "illustrations/cash-note-7f18f.svg",
+    "width": "133.496",
+    "height": "85.0026",
+    "viewBox": "0 0 133.496 85.0026",
+    "vars": [
+      "imgCashNote"
+    ],
+    "shortHashes": [
+      "7f18f"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F6FAFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF"
+    ]
+  },
+  {
+    "file": "illustrations/cash-note-b6e51.svg",
+    "width": "133.496",
+    "height": "85.0026",
+    "viewBox": "0 0 133.496 85.0026",
+    "vars": [
+      "imgCashNote"
+    ],
+    "shortHashes": [
+      "b6e51"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F6FAFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF"
+    ]
+  },
+  {
+    "file": "illustrations/cash-note.svg",
+    "width": "133.496",
+    "height": "85.0026",
+    "viewBox": "0 0 133.496 85.0026",
+    "vars": [
+      "imgCashNote"
+    ],
+    "shortHashes": [
+      "4b494"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F6FAFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF"
+    ]
+  },
+  {
+    "file": "illustrations/choose-receipt.svg",
+    "width": "86.1872",
+    "height": "80.0001",
+    "viewBox": "0 0 86.1872 80.0001",
+    "vars": [
+      "imgChooseReceipt"
+    ],
+    "shortHashes": [
+      "ee285"
+    ],
+    "nodes": [
+      "step4710:30:77939:ChooseReceipt"
+    ],
+    "colors": [
+      "#B7D0FF",
+      "#DCE9FF",
+      "#2885FF"
+    ]
+  },
+  {
+    "file": "illustrations/client-address-book.svg",
+    "width": "154.372",
+    "height": "97.4527",
+    "viewBox": "0 0 154.372 97.4527",
+    "vars": [
+      "imgClientAddressBook"
+    ],
+    "shortHashes": [
+      "9e41a"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/completed-route.svg",
+    "width": "117.412",
+    "height": "83.6442",
+    "viewBox": "0 0 117.412 83.6442",
+    "vars": [
+      "imgCompletedRoute"
+    ],
+    "shortHashes": [
+      "3895c"
+    ],
+    "nodes": [
+      "step4773:30:74177:CompletedRoute"
+    ],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/delivery-trolley.svg",
+    "width": "120.511",
+    "height": "114.608",
+    "viewBox": "0 0 120.511 114.608",
+    "vars": [
+      "imgDeliveryTrolley"
+    ],
+    "shortHashes": [
+      "f1041"
+    ],
+    "nodes": [
+      "step4773:30:74129:DeliveryTrolley"
+    ],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/digital-payment-18080.svg",
+    "width": "113.309",
+    "height": "114.74",
+    "viewBox": "0 0 113.309 114.74",
+    "vars": [
+      "imgDigitalPayment"
+    ],
+    "shortHashes": [
+      "18080"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F9FCFF",
+      "#C9DFFA",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/digital-payment-35b42.svg",
+    "width": "113.309",
+    "height": "114.74",
+    "viewBox": "0 0 113.309 114.74",
+    "vars": [
+      "imgDigitalPayment"
+    ],
+    "shortHashes": [
+      "35b42"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F9FCFF",
+      "#C9DFFA",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/digital-payment-93361.svg",
+    "width": "113.309",
+    "height": "114.74",
+    "viewBox": "0 0 113.309 114.74",
+    "vars": [
+      "imgDigitalPayment"
+    ],
+    "shortHashes": [
+      "93361"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F9FCFF",
+      "#C9DFFA",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/digital-payment.svg",
+    "width": "113.309",
+    "height": "114.74",
+    "viewBox": "0 0 113.309 114.74",
+    "vars": [
+      "imgDigitalPayment"
+    ],
+    "shortHashes": [
+      "ccfbc"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F9FCFF",
+      "#C9DFFA",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/dispatch-arrow.svg",
+    "width": "27.8581",
+    "height": "19.4609",
+    "viewBox": "0 0 27.8581 19.4609",
+    "vars": [
+      "imgDispatchArrow"
+    ],
+    "shortHashes": [
+      "679e3"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/doorstep-jugs.svg",
+    "width": "30.3345",
+    "height": "21.1077",
+    "viewBox": "0 0 30.3345 21.1077",
+    "vars": [
+      "imgDoorstepJugs"
+    ],
+    "shortHashes": [
+      "bb23d",
+      "8eb0d"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/emerging-receipt.svg",
+    "width": "46.1943",
+    "height": "57.0508",
+    "viewBox": "0 0 46.1943 57.0508",
+    "vars": [
+      "imgEmergingReceipt"
+    ],
+    "shortHashes": [
+      "a8b83"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/empty-jug-right.svg",
+    "width": "34.5103",
+    "height": "55.221",
+    "viewBox": "0 0 34.5103 55.221",
+    "vars": [
+      "imgEmptyJugRight",
+      "imgEmptyJugLeft"
+    ],
+    "shortHashes": [
+      "5ee05",
+      "ebe29",
+      "3d5df",
+      "532ab"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/expense-receipt-09fb1.svg",
+    "width": "125.202",
+    "height": "114.725",
+    "viewBox": "0 0 125.202 114.725",
+    "vars": [
+      "imgExpenseReceipt"
+    ],
+    "shortHashes": [
+      "09fb1"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F7FBFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/expense-receipt-614ea.svg",
+    "width": "125.202",
+    "height": "114.725",
+    "viewBox": "0 0 125.202 114.725",
+    "vars": [
+      "imgExpenseReceipt"
+    ],
+    "shortHashes": [
+      "614ea"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F7FBFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/expense-receipt-676f4.svg",
+    "width": "125.202",
+    "height": "114.725",
+    "viewBox": "0 0 125.202 114.725",
+    "vars": [
+      "imgExpenseReceipt"
+    ],
+    "shortHashes": [
+      "676f4"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F7FBFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/expense-receipt.svg",
+    "width": "125.202",
+    "height": "114.725",
+    "viewBox": "0 0 125.202 114.725",
+    "vars": [
+      "imgExpenseReceipt"
+    ],
+    "shortHashes": [
+      "0d81b"
+    ],
+    "nodes": [],
+    "colors": [
+      "#F7FBFF",
+      "#A7CBF8",
+      "#C9DFFA",
+      "#EEF6FF",
+      "#F1F7FF"
+    ]
+  },
+  {
+    "file": "illustrations/fallen-cap-10dae.svg",
+    "width": "18.8234",
+    "height": "16.9992",
+    "viewBox": "0 0 18.8234 16.9992",
+    "vars": [
+      "imgFallenCap"
+    ],
+    "shortHashes": [
+      "10dae"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/fallen-cap.svg",
+    "width": "18.8234",
+    "height": "16.9993",
+    "viewBox": "0 0 18.8234 16.9993",
+    "vars": [
+      "imgFallenCap"
+    ],
+    "shortHashes": [
+      "9a259"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/full-plant-jug-9b818.svg",
+    "width": "89.016",
+    "height": "114.66",
+    "viewBox": "0 0 89.016 114.66",
+    "vars": [
+      "imgFullPlantJug"
+    ],
+    "shortHashes": [
+      "9b818"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/full-plant-jug.svg",
+    "width": "89.016",
+    "height": "114.66",
+    "viewBox": "0 0 89.016 114.66",
+    "vars": [
+      "imgFullPlantJug"
+    ],
+    "shortHashes": [
+      "9b503"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/inactive-calendar.svg",
+    "width": "156.687",
+    "height": "114.529",
+    "viewBox": "0 0 156.687 114.529",
+    "vars": [
+      "imgInactiveCalendar"
+    ],
+    "shortHashes": [
+      "b0bbd"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/lost-water.svg",
+    "width": "31.481",
+    "height": "11.2346",
+    "viewBox": "0 0 31.481 11.2346",
+    "vars": [
+      "imgLostWater"
+    ],
+    "shortHashes": [
+      "540c8",
+      "0eff2"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/net-billing-ledger.svg",
+    "width": "187.452",
+    "height": "110.537",
+    "viewBox": "0 0 187.452 110.537",
+    "vars": [
+      "imgNetBillingLedger"
+    ],
+    "shortHashes": [
+      "d6cf9"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/operating-balance.svg",
+    "width": "155.72",
+    "height": "110.58",
+    "viewBox": "0 0 155.72 110.58",
+    "vars": [
+      "imgOperatingBalance"
+    ],
+    "shortHashes": [
+      "1e2f3"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/payments-complete.svg",
+    "width": "80",
+    "height": "74.1596",
+    "viewBox": "0 0 80 74.1596",
+    "vars": [
+      "imgPaymentsComplete"
+    ],
+    "shortHashes": [
+      "67a3d"
+    ],
+    "nodes": [
+      "step4710:30:77924:PaymentsComplete"
+    ],
+    "colors": [
+      "#B7D0FF",
+      "#DCE9FF",
+      "#2885FF"
+    ]
+  },
+  {
+    "file": "illustrations/pending-invoice.svg",
+    "width": "147.49",
+    "height": "114.475",
+    "viewBox": "0 0 147.49 114.475",
+    "vars": [
+      "imgPendingInvoice"
+    ],
+    "shortHashes": [
+      "f2a1f"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/printer-housing.svg",
+    "width": "87.5216",
+    "height": "63.2433",
+    "viewBox": "0 0 87.5216 63.2433",
+    "vars": [
+      "imgPrinterHousing"
+    ],
+    "shortHashes": [
+      "ee15b"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/printer-paper-roll.svg",
+    "width": "56.1349",
+    "height": "17.6069",
+    "viewBox": "0 0 56.1349 17.6069",
+    "vars": [
+      "imgPrinterPaperRoll"
+    ],
+    "shortHashes": [
+      "2154a"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/protected-jugs.svg",
+    "width": "144.429",
+    "height": "102.099",
+    "viewBox": "0 0 144.429 102.099",
+    "vars": [
+      "imgProtectedJugs"
+    ],
+    "shortHashes": [
+      "a0e16"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/rack-front.svg",
+    "width": "105.51",
+    "height": "30.0103",
+    "viewBox": "0 0 105.51 30.0103",
+    "vars": [
+      "imgRackFront"
+    ],
+    "shortHashes": [
+      "1c536",
+      "d6857"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/rack-rear.svg",
+    "width": "105.51",
+    "height": "33.0103",
+    "viewBox": "0 0 105.51 33.0103",
+    "vars": [
+      "imgRackRear"
+    ],
+    "shortHashes": [
+      "34f76",
+      "b8ef6"
+    ],
+    "nodes": [],
+    "colors": [
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/return-arrows.svg",
+    "width": "78.0559",
+    "height": "74.5692",
+    "viewBox": "0 0 78.0559 74.5692",
+    "vars": [
+      "imgReturnArrows"
+    ],
+    "shortHashes": [
+      "0453a"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/return-jug.svg",
+    "width": "49.2644",
+    "height": "59.5364",
+    "viewBox": "0 0 49.2644 59.5364",
+    "vars": [
+      "imgReturnJug"
+    ],
+    "shortHashes": [
+      "51201"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/route-pouch-22e0b.svg",
+    "width": "144.003",
+    "height": "114.565",
+    "viewBox": "0 0 144.003 114.565",
+    "vars": [
+      "imgRoutePouch"
+    ],
+    "shortHashes": [
+      "22e0b"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F8FBFF",
+      "#C9DFFA",
+      "#F6FAFF",
+      "#F4F9FF"
+    ]
+  },
+  {
+    "file": "illustrations/route-pouch-67cc1.svg",
+    "width": "144.003",
+    "height": "114.565",
+    "viewBox": "0 0 144.003 114.565",
+    "vars": [
+      "imgRoutePouch"
+    ],
+    "shortHashes": [
+      "67cc1"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F8FBFF",
+      "#C9DFFA",
+      "#F6FAFF",
+      "#F4F9FF"
+    ]
+  },
+  {
+    "file": "illustrations/route-pouch-a89c6.svg",
+    "width": "144.003",
+    "height": "114.565",
+    "viewBox": "0 0 144.003 114.565",
+    "vars": [
+      "imgRoutePouch"
+    ],
+    "shortHashes": [
+      "a89c6"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F8FBFF",
+      "#C9DFFA",
+      "#F6FAFF",
+      "#F4F9FF"
+    ]
+  },
+  {
+    "file": "illustrations/route-pouch.svg",
+    "width": "144.003",
+    "height": "114.565",
+    "viewBox": "0 0 144.003 114.565",
+    "vars": [
+      "imgRoutePouch"
+    ],
+    "shortHashes": [
+      "554a4"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EEF6FF",
+      "#A7CBF8",
+      "#F8FBFF",
+      "#C9DFFA",
+      "#F6FAFF",
+      "#F4F9FF"
+    ]
+  },
+  {
+    "file": "illustrations/sealed-jug-crates.svg",
+    "width": "54.0047",
+    "height": "49.8061",
+    "viewBox": "0 0 54.0047 49.8061",
+    "vars": [
+      "imgSealedJugCrates"
+    ],
+    "shortHashes": [
+      "3beb5"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/settlement-cashbox.svg",
+    "width": "160.41",
+    "height": "92.8706",
+    "viewBox": "0 0 160.41 92.8706",
+    "vars": [
+      "imgSettlementCashbox"
+    ],
+    "shortHashes": [
+      "78c04"
+    ],
+    "nodes": [
+      "step4773:30:74157:SettlementCashbox"
+    ],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/shop-structure.svg",
+    "width": "83.941",
+    "height": "63.7704",
+    "viewBox": "0 0 83.941 63.7704",
+    "vars": [
+      "imgShopStructure"
+    ],
+    "shortHashes": [
+      "20f02",
+      "04cdc"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/striped-awning-140ac.svg",
+    "width": "87.5391",
+    "height": "19.0693",
+    "viewBox": "0 0 87.5391 19.0693",
+    "vars": [
+      "imgStripedAwning"
+    ],
+    "shortHashes": [
+      "140ac"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/striped-awning.svg",
+    "width": "87.5391",
+    "height": "19.0694",
+    "viewBox": "0 0 87.5391 19.0694",
+    "vars": [
+      "imgStripedAwning"
+    ],
+    "shortHashes": [
+      "df37a"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/utility-bills.svg",
+    "width": "122.23",
+    "height": "74.5412",
+    "viewBox": "0 0 122.23 74.5412",
+    "vars": [
+      "imgUtilityBills"
+    ],
+    "shortHashes": [
+      "b7bd7"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  },
+  {
+    "file": "illustrations/warehouse.svg",
+    "width": "88.1655",
+    "height": "71.8959",
+    "viewBox": "0 0 88.1655 71.8959",
+    "vars": [
+      "imgWarehouse"
+    ],
+    "shortHashes": [
+      "30910"
+    ],
+    "nodes": [],
+    "colors": [
+      "#EFF7FF",
+      "#A7CBF8",
+      "#C9DFFA"
+    ]
+  }
+]
