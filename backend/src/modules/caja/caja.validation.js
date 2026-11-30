@@ -169,6 +169,42 @@ export function validarResolucionIncidencia(body = {}) {
     return { accionResolucion, motivoResolucion, estadoFinal };
 }
 
+export function validarCierre(body = {}) {
+    if (
+        body == null ||
+        body.montoContado === undefined ||
+        body.montoContado === null ||
+        String(body.montoContado).trim() === ''
+    ) {
+        throw Object.assign(new Error('Debes indicar el efectivo físico contado para cerrar caja.'), { statusCode: 400 });
+    }
+    const montoContadoCent = dineroEnCentimos(body.montoContado, { permitirCero: true });
+    const observaciones = String(body.observaciones ?? '').trim();
+    if (observaciones.length > 255) {
+        throw Object.assign(new Error('La observación de cierre no puede superar 255 caracteres.'), { statusCode: 400 });
+    }
+    return { montoContadoCent, observaciones };
+}
+
+export function validarCodigoOperacion(raw) {
+    const op = String(raw ?? '').trim();
+    if (!/^[A-Za-z0-9-]{6,50}$/.test(op) || ['undefined', 'null', 'nullnull'].includes(op.toLowerCase())) {
+        throw Object.assign(
+            new Error('El código de operación debe ser alfanumérico de al menos 6 caracteres.'),
+            { statusCode: 400 }
+        );
+    }
+    return op;
+}
+
+export function validarRechazoPago(body = {}) {
+    const motivo = String(body?.motivo ?? '').trim();
+    if (motivo.length < 5 || motivo.length > 200) {
+        throw Object.assign(new Error('El motivo de rechazo debe tener entre 5 y 200 caracteres.'), { statusCode: 400 });
+    }
+    return { motivo };
+}
+
 export function calcularArqueo({ montoApertura, totalEfectivoCaja, egresos, montoContado }) {
     const teorico =
         dineroEnCentimos(montoApertura, { permitirCero: true }) +

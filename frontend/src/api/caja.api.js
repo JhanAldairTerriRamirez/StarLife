@@ -41,3 +41,16 @@ export const getIncidenciasApi = (token, estado) =>
 
 export const resolverIncidenciaApi = (token, idIncidencia, data) =>
     cajaRequest(token, `/incidencias/${idIncidencia}/resolver`, { method: 'POST', body: JSON.stringify(data) });
+
+export const cerrarTurnoApi = (token, data) =>
+    cajaRequest(token, '/cerrar', { method: 'POST', body: JSON.stringify(data) });
+
+export const getPagosDigitalesApi = (token) => cajaRequest(token, '/pagos');
+
+export const validarPagoDigitalApi = (token, idPago, data) =>
+    cajaRequest(token, `/pagos/${idPago}/validar`, { method: 'POST', body: JSON.stringify(data) });
+
+export const rechazarPagoDigitalApi = (token, idPago, data) =>
+    cajaRequest(token, `/pagos/${idPago}/rechazar`, { method: 'POST', body: JSON.stringify(data) });
+
+export const getMovimientosCajaApi = (token) => cajaRequest(token, '/movimientos');

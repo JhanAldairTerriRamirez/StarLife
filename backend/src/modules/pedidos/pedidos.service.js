@@ -1,4 +1,5 @@
 import prisma from '../../config/prisma.js';
+import { cajaService } from '../caja/caja.service.js';
 
 /**
  * Servicio de Lógica de Negocio para el Módulo de Pedidos StarLife S.A.C.
@@ -646,36 +647,10 @@ class PedidosService {
 
     /**
      * Valida el pago desde el módulo de caja / planta
-     * Requiere rol ADMINISTRADOR, CAJERO o SUPERVISOR_PLANTA
+     * Requiere rol ADMINISTRADOR, CAJERO o SUPERVISOR_PLANTA, caja abierta y código único por método.
      */
-    async validarPagoPlanta(idPedido, idUsuarioValidador, { codigoOperacion }) {
-        const pedido = await prisma.pedido.findUnique({
-            where: { id_pedido: Number(idPedido) },
-            include: { pago: true }
-        });
-
-        if (!pedido || pedido.pago.length === 0) {
-            const error = new Error('Pedido o pago no encontrado');
-            error.statusCode = 404;
-            throw error;
-        }
-
-        const pago = pedido.pago[0];
-
-        const pagoValidado = await prisma.pago.update({
-            where: { id_pago: pago.id_pago },
-            data: {
-                estado_pago: 'Validado',
-                id_usuario_validador: idUsuarioValidador,
-                ...(codigoOperacion ? { codigo_operacion: codigoOperacion } : {})
-            }
-        });
-
-        return {
-            success: true,
-            message: 'Pago validado exitosamente en caja',
-            pago: pagoValidado
-        };
+    async validarPagoPlanta(idPedido, idUsuarioValidador, { codigoOperacion } = {}) {
+        return cajaService.validarPagoPedidoDesdePlanta(idPedido, idUsuarioValidador, { codigoOperacion });
     }
 }
 

@@ -3,14 +3,17 @@ import { Search } from 'lucide-react';
 import { formatearSoles } from '../../../../utils/formatters';
 
 export default function HistorialMovimientosTab({
-    pedidos,
-    gastos,
-    choferes
+    movimientosBackend = null,
+    pedidos = [],
+    gastos = [],
+    choferes = []
 }) {
     const [filtroTipo, setFiltroTipo] = useState('todos'); // 'todos' | 'digital' | 'efectivo' | 'egreso'
     const [busqueda, setBusqueda] = useState('');
 
-    const movimientos = [
+    const movimientos = Array.isArray(movimientosBackend)
+        ? movimientosBackend
+        : [
         ...pedidos
             .filter((p) => p.estadoPago === 'Cancelado' || p.codigoOperacion)
             .map((p) => ({

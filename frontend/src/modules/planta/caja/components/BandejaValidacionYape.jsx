@@ -5,10 +5,14 @@ import { formatearSoles } from '../../../../utils/formatters';
 import EmptyState from '../../../../components/ui/EmptyState';
 import { FIGMA_ICONS, FIGMA_ILLUS } from '../../../../assets/figma';
 
+const estaValidadoDigital = (p) => Boolean(p && (p.estadoPago === 'Validado' || esYapePagado(p)));
+
 export default function BandejaValidacionYape({
     pedidosPendientes,
     pedidosValidados,
     pedidoSeleccionado,
+    turnoAbierto = true,
+    guardando = false,
     onSeleccionarPedido,
     onValidarPago,
     onRechazarPago
@@ -45,7 +49,7 @@ export default function BandejaValidacionYape({
         : null;
 
     useEffect(() => {
-        if (pedidoSeleccionado && !esYapePagado(pedidoSeleccionado)) {
+        if (pedidoSeleccionado && !estaValidadoDigital(pedidoSeleccionado)) {
             setCodigoOperacionInput(pedidoSeleccionado.codigoOperacion || '');
             setErrorValidacion('');
             inputCodigoRef.current?.focus({ preventScroll: true });
@@ -82,17 +86,23 @@ export default function BandejaValidacionYape({
         if (file) guardarImagenVoucher(file);
     };
 
-    const handleConfirmar = (e) => {
+    const handleConfirmar = async (e) => {
         e?.preventDefault();
-        if (!pedidoSeleccionado) return;
+        if (!pedidoSeleccionado || !turnoAbierto || guardando) return;
         const opFinal = (codigoOperacionInputRef.current || codigoOperacionInput).trim();
-        if (!/^[A-Za-z0-9]{6,}$/.test(opFinal) || ['undefined', 'null', 'nullnull'].includes(opFinal.toLowerCase())) {
+        if (!/^[A-Za-z0-9-]{6,}$/.test(opFinal) || ['undefined', 'null', 'nullnull'].includes(opFinal.toLowerCase())) {
             setErrorValidacion('El código de operación debe ser estrictamente alfanumérico y tener al menos 6 caracteres.');
             return;
         }
         setErrorValidacion('');
-        onValidarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, opFinal);
-        setCodigoOperacionInput('');
+        try {
+            const ok = await onValidarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, opFinal);
+            if (ok !== false) {
+                setCodigoOperacionInput('');
+            }
+        } catch (err) {
+            setErrorValidacion(err?.message || 'No se pudo validar el pago.');
+        }
     };
 
     const handleConfirmarRef = useRef(handleConfirmar);
@@ -101,7 +111,7 @@ export default function BandejaValidacionYape({
     // Atajos de teclado de planta: [Ctrl+Enter] Aprobar / [Alt+R] Rechazar
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (pedidoSeleccionado && !esYapePagado(pedidoSeleccionado)) {
+            if (pedidoSeleccionado && !estaValidadoDigital(pedidoSeleccionado)) {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();
                     handleConfirmarRef.current();
@@ -115,15 +125,15 @@ export default function BandejaValidacionYape({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [pedidoSeleccionado]);
 
-    const handleConfirmarRechazo = () => {
-        if (!pedidoSeleccionado) return;
-        onRechazarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, motivoRechazo);
+    const handleConfirmarRechazo = async () => {
+        if (!pedidoSeleccionado || guardando) return;
+        await onRechazarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, motivoRechazo);
         setMostrarRechazoModal(false);
     };
 
     const opLimpio = codigoOperacionInput.trim();
     const isCodigoValido =
-        /^[A-Za-z0-9]{6,}$/.test(opLimpio) &&
+        /^[A-Za-z0-9-]{6,}$/.test(opLimpio) &&
         !['undefined', 'null', 'nullnull'].includes(opLimpio.toLowerCase());
 
     return (
@@ -196,7 +206,7 @@ export default function BandejaValidacionYape({
                             const isSelected =
                                 pedidoSeleccionado &&
                                 (pedidoSeleccionado.id === item.id || pedidoSeleccionado.codigo === item.codigo);
-                            const esPagado = esYapePagado(item);
+                            const esPagado = estaValidadoDigital(item);
 
                             return (
                                 <button
@@ -414,7 +424,7 @@ export default function BandejaValidacionYape({
 
                         {/* Pie de acciones principales */}
                         <div className="p-[12px] border-t border-[#e2e8f0] bg-[#f8fafc] space-y-[8px]">
-                            {!esYapePagado(pedidoSeleccionado) ? (
+                            {!estaValidadoDigital(pedidoSeleccionado) ? (
                                 <form onSubmit={handleConfirmar} className="space-y-[8px]">
                                     <div className="flex flex-col sm:flex-row gap-[8px]">
                                         <div className="flex-1">
@@ -437,15 +447,15 @@ export default function BandejaValidacionYape({
 
                                         <button
                                             type="submit"
-                                            disabled={!isCodigoValido}
+                                            disabled={!isCodigoValido || !turnoAbierto || guardando}
                                             className={`h-[40px] px-[16px] rounded-[8px] text-white text-[14px] leading-[20px] font-semibold transition-all duration-140 flex items-center justify-center gap-[6px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 ${
-                                                isCodigoValido
+                                                isCodigoValido && turnoAbierto && !guardando
                                                     ? 'bg-[#0369a1] hover:bg-sky-600 active:bg-sky-800 cursor-pointer'
                                                     : 'bg-[#cbd5e1] text-white cursor-not-allowed opacity-60'
                                             }`}
                                         >
                                             <img src={FIGMA_ICONS.checkLight} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
-                                            <span>[Ctrl+Enter] Validar pago</span>
+                                            <span>{!turnoAbierto ? 'Abre caja para validar' : guardando ? 'Validando...' : '[Ctrl+Enter] Validar pago'}</span>
                                         </button>
 
                                         <button

@@ -7,6 +7,9 @@ import {
     validarAnulacionGasto,
     validarLiquidacion,
     validarResolucionIncidencia,
+    validarCierre,
+    validarCodigoOperacion,
+    validarRechazoPago,
     dineroEnCentimos,
 } from '../caja.validation.js';
 import { CajaService } from '../caja.service.js';
@@ -221,4 +224,13 @@ test('Parte 3 Liquidación y Resumen: separa esperados de llenos/vacíos, evita 
     // 6 vacíos recogidos - 2 merma vacía = 4 vacíos esperados
     assert.equal(resumen.vaciosEsperados, 4);
     assert.equal(resumen.efectivoRecaudado, 80);
+});
+
+test('Parte 4 Validaciones Cierre y Yape: exige código válido, observaciones de rechazo y monto contado', () => {
+    assert.throws(() => validarCodigoOperacion('123'));
+    assert.throws(() => validarCodigoOperacion('undefined'));
+    assert.equal(validarCodigoOperacion(' YAPE-998811 '), 'YAPE-998811');
+    assert.throws(() => validarRechazoPago({ motivo: 'mal' }));
+    assert.equal(validarCierre({ montoContado: '150.00', observaciones: '' }).montoContadoCent, 15000);
+    assert.throws(() => validarCierre({}));
 });

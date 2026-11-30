@@ -4,20 +4,18 @@ import { useAuth } from '../../../../context/AuthContext';
 import {
     getTurnoActivoApi,
     abrirTurnoApi,
+    cerrarTurnoApi,
     registrarGastoApi,
     anularGastoApi,
     getRutasPendientesApi,
     liquidarRutaApi,
     getIncidenciasApi,
     resolverIncidenciaApi,
+    getPagosDigitalesApi,
+    validarPagoDigitalApi,
+    rechazarPagoDigitalApi,
+    getMovimientosCajaApi,
 } from '../../../../api/caja.api';
-import {
-    obtenerPedidos,
-    validarPagoPedido,
-    rechazarPedidoYape,
-    esYapePagado,
-    esPedidoResuelto,
-} from '../../../../utils/mockPedidos';
 
 const TURNO_CERRADO_VACIO = {
     id: null,
@@ -42,8 +40,10 @@ export function useCajaPlanta() {
     const [cargando, setCargando] = useState(false);
     const [guardando, setGuardando] = useState(false);
 
-    // 2. Rutas e Incidencias reales (Parte 3) + Pagos (Parte 4)
-    const [pedidos, setPedidos] = useState(() => obtenerPedidos());
+    // 2. Rutas, Incidencias (Parte 3), Pagos Digitales y Movimientos (Parte 4)
+    const [yapePendientes, setYapePendientes] = useState([]);
+    const [yapeValidados, setYapeValidados] = useState([]);
+    const [movimientos, setMovimientos] = useState([]);
     const [choferes, setChoferes] = useState([]);
     const [incidencias, setIncidencias] = useState([]);
 
@@ -51,7 +51,7 @@ export function useCajaPlanta() {
     const puedeResolverIncidencias = ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario);
 
     // 3. UI States
-    const [tabActiva, setTabActiva] = useState('choferes');
+    const [tabActiva, setTabActiva] = useState('digitales');
     const [busqueda, setBusqueda] = useState('');
     const [pedidoSeleccionadoId, setPedidoSeleccionadoId] = useState(null);
     const [notificacion, setNotificacion] = useState(null);
@@ -64,15 +64,20 @@ export function useCajaPlanta() {
         if (!token) return;
         setCargando(true);
         try {
-            const [dataTurno, dataRutas, dataInc] = await Promise.all([
+            const [dataTurno, dataRutas, dataInc, dataPagos, dataMovs] = await Promise.all([
                 getTurnoActivoApi(token),
                 getRutasPendientesApi(token).catch(() => ({ rutas: [] })),
                 getIncidenciasApi(token).catch(() => ({ incidencias: [] })),
+                getPagosDigitalesApi(token).catch(() => ({ pendientes: [], validados: [] })),
+                getMovimientosCajaApi(token).catch(() => ({ movimientos: [] })),
             ]);
             setTurno(dataTurno?.turno || TURNO_CERRADO_VACIO);
             setGastos(Array.isArray(dataTurno?.gastos) ? dataTurno.gastos : []);
             setChoferes(Array.isArray(dataRutas?.rutas) ? dataRutas.rutas : []);
             setIncidencias(Array.isArray(dataInc?.incidencias) ? dataInc.incidencias : []);
+            setYapePendientes(Array.isArray(dataPagos?.pendientes) ? dataPagos.pendientes : []);
+            setYapeValidados(Array.isArray(dataPagos?.validados) ? dataPagos.validados : []);
+            setMovimientos(Array.isArray(dataMovs?.movimientos) ? dataMovs.movimientos : []);
         } catch (err) {
             toast.error(err.message || 'No se pudo consultar el estado de Caja.');
         } finally {
@@ -89,14 +94,6 @@ export function useCajaPlanta() {
         const timer = setTimeout(() => setNotificacion(null), 4500);
         return () => clearTimeout(timer);
     }, [notificacion]);
-
-    // Métricas financieras basadas en BD cuando hay sesión
-    const pagosYape = useMemo(
-        () => pedidos.filter((p) => p.metodoPago === 'Yape / Transferencia' || p.metodo_pago === 'yape_transferencia'),
-        [pedidos]
-    );
-    const yapePendientes = useMemo(() => pagosYape.filter((p) => !esPedidoResuelto(p)), [pagosYape]);
-    const yapeValidados = useMemo(() => pagosYape.filter(esYapePagado), [pagosYape]);
 
     const digitalVerificadoTotal = useMemo(() => Number(turno.totalDigitalValidado || 0), [turno.totalDigitalValidado]);
 
@@ -119,10 +116,11 @@ export function useCajaPlanta() {
 
     const totalConsolidado = useMemo(() => efectivoEnGaveta + digitalVerificadoTotal, [efectivoEnGaveta, digitalVerificadoTotal]);
 
+    const todosPagosDigitales = useMemo(() => [...yapePendientes, ...yapeValidados], [yapePendientes, yapeValidados]);
     const pedidoSeleccionado = useMemo(() => {
-        if (!pedidoSeleccionadoId) return yapePendientes[0] || null;
-        return pedidos.find((p) => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId) || null;
-    }, [pedidos, pedidoSeleccionadoId, yapePendientes]);
+        if (!pedidoSeleccionadoId) return yapePendientes[0] || yapeValidados[0] || null;
+        return todosPagosDigitales.find((p) => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId) || yapePendientes[0] || null;
+    }, [todosPagosDigitales, pedidoSeleccionadoId, yapePendientes, yapeValidados]);
 
     // Acciones reales Parte 2 (Apertura, Gasto con requestId, Anulación)
     const abrirNuevoTurno = useCallback(
@@ -198,20 +196,55 @@ export function useCajaPlanta() {
         [token, cargarEstadoCaja]
     );
 
-    // Stubs temporales para Partes 3 y 4 (se conectan a BD en las siguientes partes)
-    const validarPago = useCallback((id, codigoOperacion) => {
-        try {
-            validarPagoPedido(id, codigoOperacion?.trim());
-            setPedidos(obtenerPedidos());
-        } catch (err) {
-            toast.error(err.message || 'Error validando pago.');
-        }
-    }, []);
+    const validarPago = useCallback(
+        async (idPago, codigoOperacion) => {
+            if (!token) return false;
+            setGuardando(true);
+            try {
+                await validarPagoDigitalApi(token, idPago, { codigoOperacion });
+                await cargarEstadoCaja();
+                setNotificacion({
+                    tipo: 'exito',
+                    titulo: 'Comprobante Validado',
+                    mensaje: `Pago digital validado con OP #${codigoOperacion}. Sumado a recaudación digital del turno.`,
+                });
+                toast.success(`Pago validado (OP #${codigoOperacion})`);
+                setPedidoSeleccionadoId(null);
+                return true;
+            } catch (err) {
+                toast.error(err.message || 'No se pudo validar el pago digital.');
+                throw err;
+            } finally {
+                setGuardando(false);
+            }
+        },
+        [token, cargarEstadoCaja]
+    );
 
-    const rechazarPago = useCallback((id, motivo = 'Comprobante no válido') => {
-        rechazarPedidoYape(id, motivo);
-        setPedidos(obtenerPedidos());
-    }, []);
+    const rechazarPago = useCallback(
+        async (idPago, motivo = 'Comprobante no válido') => {
+            if (!token) return false;
+            setGuardando(true);
+            try {
+                await rechazarPagoDigitalApi(token, idPago, { motivo });
+                await cargarEstadoCaja();
+                setNotificacion({
+                    tipo: 'error',
+                    titulo: 'Comprobante Rechazado',
+                    mensaje: `Pago rechazado: ${motivo}.`,
+                });
+                toast.error(`Comprobante rechazado: ${motivo}`);
+                setPedidoSeleccionadoId(null);
+                return true;
+            } catch (err) {
+                toast.error(err.message || 'No se pudo rechazar el comprobante.');
+                return false;
+            } finally {
+                setGuardando(false);
+            }
+        },
+        [token, cargarEstadoCaja]
+    );
 
     const liquidarChofer = useCallback(
         async (idHojaRuta, datosLiquidacion) => {
@@ -262,18 +295,41 @@ export function useCajaPlanta() {
         [token, cargarEstadoCaja]
     );
 
-    const cerrarTurnoConArqueo = useCallback(() => {
-        toast.info('El cierre de caja con arqueo en BD se habilitará en la Parte 4.');
-    }, []);
+    const cerrarTurnoConArqueo = useCallback(
+        async (datosArqueo) => {
+            if (!token) return;
+            setGuardando(true);
+            try {
+                const res = await cerrarTurnoApi(token, {
+                    montoContado: Number(datosArqueo.totalContado || 0).toFixed(2),
+                    observaciones: datosArqueo.observaciones || '',
+                });
+                await cargarEstadoCaja();
+                setModalCierreOpen(false);
+                setNotificacion({
+                    tipo: Math.abs(res.diferencia) < 0.01 ? 'exito' : 'alerta',
+                    titulo: `Turno Cerrado (${res.estadoCaja})`,
+                    mensaje: `Arqueo finalizado. Contado: S/ ${res.montoContado.toFixed(2)} · Diferencia: S/ ${res.diferencia.toFixed(2)}.`,
+                });
+                toast.success(`Caja cerrada (${res.estadoCaja}).`);
+            } catch (err) {
+                toast.error(err.message || 'No se pudo cerrar el turno de caja.');
+            } finally {
+                setGuardando(false);
+            }
+        },
+        [token, cargarEstadoCaja]
+    );
 
     return {
         cajeroNombre: user?.nombre_completo || user?.nombre || 'Cajero',
         puedeResolverIncidencias,
         turno,
-        pedidos,
+        pedidos: todosPagosDigitales,
         gastos,
         choferes,
         incidencias,
+        movimientos,
         cargando,
         guardando,
         tabActiva,

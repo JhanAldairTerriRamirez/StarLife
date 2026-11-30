@@ -20,6 +20,7 @@ export default function CajaPlantaView() {
         gastos,
         choferes,
         incidencias,
+        movimientos,
         guardando,
         tabActiva,
         setTabActiva,
@@ -183,6 +184,8 @@ export default function CajaPlantaView() {
                     pedidosPendientes={yapePendientes}
                     pedidosValidados={yapeValidados}
                     pedidoSeleccionado={pedidoSeleccionado}
+                    turnoAbierto={turno.estado === 'ABIERTO'}
+                    guardando={guardando}
                     onSeleccionarPedido={setPedidoSeleccionadoId}
                     onValidarPago={validarPago}
                     onRechazarPago={rechazarPago}
@@ -214,6 +217,7 @@ export default function CajaPlantaView() {
 
             {tabActiva === 'historial' && (
                 <HistorialMovimientosTab
+                    movimientosBackend={movimientos}
                     pedidos={pedidos}
                     gastos={gastos}
                     choferes={choferes}

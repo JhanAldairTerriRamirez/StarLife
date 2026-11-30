@@ -5,6 +5,10 @@ import {
     validarAnulacionGasto,
     validarLiquidacion,
     validarResolucionIncidencia,
+    validarCierre,
+    validarCodigoOperacion,
+    validarRechazoPago,
+    calcularArqueo,
     centimos,
     formatoDinero,
     descomponerDescripcion,
@@ -1044,6 +1048,406 @@ export class CajaService {
             },
             { maxWait: 10000, timeout: 25000 }
         );
+    }
+
+    /**
+     * Cierra el turno de caja abierto con arqueo real, registrando Cuadrada/Descuadrada e incidencia si hay diferencia.
+     */
+    async cerrarTurno(idUsuario, body) {
+        const datos = validarCierre(body);
+
+        return this.db.$transaction(
+            async (tx) => {
+                await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, 1701)::text AS locked`;
+
+                const turnos = await tx.$queryRaw`
+                    SELECT id_caja_turno, monto_apertura, total_efectivo_caja, estado_caja
+                    FROM caja_turno
+                    WHERE estado_caja = 'Abierta'
+                    ORDER BY fecha_apertura DESC
+                    LIMIT 1
+                    FOR UPDATE
+                `;
+                const turno = turnos?.[0] || null;
+                if (!turno) {
+                    throw errorHTTP('No hay ningún turno de caja abierto para cerrar.', 409);
+                }
+
+                const sumaGastos = await tx.gasto_operativo.aggregate({
+                    where: { id_caja_turno: turno.id_caja_turno, anulado: false },
+                    _sum: { monto_gasto: true },
+                });
+
+                const arqueo = calcularArqueo({
+                    montoApertura: turno.monto_apertura,
+                    totalEfectivoCaja: turno.total_efectivo_caja,
+                    egresos: sumaGastos._sum.monto_gasto || 0,
+                    montoContado: formatoDinero(datos.montoContadoCent),
+                });
+
+                if (arqueo.diferenciaCentimos !== 0 && datos.observaciones.length < 5) {
+                    throw errorHTTP(
+                        `Existe un descuadre de S/ ${formatoDinero(Math.abs(arqueo.diferenciaCentimos))} respecto al teórico (S/ ${formatoDinero(arqueo.teoricoCentimos)}). Ingresa observaciones obligatorias (mín. 5 caracteres).`,
+                        400
+                    );
+                }
+
+                const ahora = new Date();
+                const estadoFinal = arqueo.diferenciaCentimos === 0 ? 'Cuadrada' : 'Descuadrada';
+
+                const cerrado = await tx.caja_turno.update({
+                    where: { id_caja_turno: turno.id_caja_turno },
+                    data: {
+                        estado_caja: estadoFinal,
+                        monto_cierre_real: formatoDinero(arqueo.contadoCentimos),
+                        diferencia_cierre: formatoDinero(arqueo.diferenciaCentimos),
+                        observaciones_cierre: datos.observaciones || null,
+                        fecha_cierre: ahora,
+                    },
+                });
+
+                let incidencia = null;
+                if (arqueo.diferenciaCentimos !== 0) {
+                    incidencia = await tx.incidencia_operativa.create({
+                        data: {
+                            origen: 'Cierre Caja',
+                            id_caja_turno: turno.id_caja_turno,
+                            tipo_diferencia: 'Dinero',
+                            valor_diferencia: formatoDinero(arqueo.diferenciaCentimos),
+                            motivo: datos.observaciones,
+                            estado: 'Pendiente',
+                        },
+                    });
+                }
+
+                return {
+                    idCajaTurno: cerrado.id_caja_turno,
+                    estado: 'CERRADO',
+                    estadoCaja: cerrado.estado_caja,
+                    efectivoTeorico: arqueo.teoricoCentimos / 100,
+                    montoContado: arqueo.contadoCentimos / 100,
+                    diferencia: arqueo.diferenciaCentimos / 100,
+                    fechaCierre: fmtFecha(cerrado.fecha_cierre),
+                    incidencia: incidencia
+                        ? {
+                              idIncidencia: incidencia.id_incidencia,
+                              valorDiferencia: Number(incidencia.valor_diferencia),
+                          }
+                        : null,
+                };
+            },
+            { maxWait: 10000, timeout: 25000 }
+        );
+    }
+
+    _formatearPagoDigital(p) {
+        const ped = p.pedido || {};
+        const cli = ped.cliente || {};
+        const dir = ped.direccion_entrega || {};
+        const recargas = (ped.detalle_pedido || []).reduce((s, d) => s + Number(d.cantidad || 0), 0);
+        return {
+            id: p.id_pago,
+            idPago: p.id_pago,
+            idPedido: p.id_pedido,
+            idCajaTurno: p.id_caja_turno,
+            codigo: ped.codigo_pedido || `#${p.id_pedido}`,
+            metodoPago: p.metodo_pago,
+            estadoPago: p.estado_pago,
+            codigoOperacion: p.codigo_operacion || '',
+            voucherUrl: p.voucher_url || null,
+            total: Number(p.monto_pagado),
+            cantidad: recargas || Number(ped.intercambio_envases?.bidones_entregados_llenos || 0),
+            negocio: cli.razon_social || 'Cliente B2B',
+            encargado: cli.contacto_encargado || 'Titular',
+            telefono: cli.usuario?.telefono || '',
+            direccion: dir.direccion_texto || '',
+            turno: ped.turno_entrega || 'Mañana',
+            estadoPedido: ped.estado_pedido,
+            validador: p.usuario?.nombre_completo || null,
+            fecha: fmtFecha(p.fecha_pago),
+            fechaPago: p.fecha_pago,
+        };
+    }
+
+    /**
+     * Lista pagos digitales (Yape/Plin/Transferencias) pendientes y validados reales desde BD.
+     */
+    async obtenerPagosDigitales() {
+        const pagos = await this.db.pago.findMany({
+            where: {
+                metodo_pago: { notIn: ['Efectivo', 'Crédito'] },
+            },
+            include: {
+                usuario: { select: { nombre_completo: true } },
+                pedido: {
+                    include: {
+                        cliente: { include: { usuario: { select: { telefono: true } } } },
+                        direccion_entrega: true,
+                        detalle_pedido: true,
+                        intercambio_envases: true,
+                    },
+                },
+            },
+            orderBy: [{ fecha_pago: 'desc' }, { id_pago: 'desc' }],
+            take: 150,
+        });
+
+        const formateados = pagos.map((p) => this._formatearPagoDigital(p));
+        return {
+            pendientes: formateados.filter((p) => p.estadoPago === 'Pendiente' || p.estadoPago === 'Observado'),
+            validados: formateados.filter((p) => p.estadoPago === 'Validado'),
+            rechazados: formateados.filter((p) => p.estadoPago === 'Rechazado'),
+        };
+    }
+
+    async _validarPagoEnTx(idUsuario, pagoId, codigoOperacionInput) {
+        try {
+            return await this.db.$transaction(
+                async (tx) => {
+                    const turnos = await tx.$queryRaw`
+                        SELECT id_caja_turno, total_digital_validado, estado_caja
+                        FROM caja_turno
+                        WHERE estado_caja = 'Abierta'
+                        ORDER BY fecha_apertura DESC
+                        LIMIT 1
+                        FOR UPDATE
+                    `;
+                    const turno = turnos?.[0] || null;
+                    if (!turno) {
+                        throw errorHTTP(
+                            'No hay ningún turno de caja abierto. Abre la caja antes de validar comprobantes digitales.',
+                            409
+                        );
+                    }
+
+                    await tx.$queryRaw`
+                        SELECT id_pago FROM pago WHERE id_pago = CAST(${pagoId} AS INTEGER) FOR UPDATE
+                    `;
+
+                    const pago = await tx.pago.findUnique({
+                        where: { id_pago: pagoId },
+                        include: { pedido: true },
+                    });
+                    if (!pago) throw errorHTTP('Registro de pago no encontrado.', 404);
+                    if (pago.estado_pago === 'Validado') {
+                        throw errorHTTP('Este pago ya fue validado previamente.', 409);
+                    }
+                    if (pago.estado_pago === 'Rechazado') {
+                        throw errorHTTP('Este pago fue rechazado y no puede validarse.', 409);
+                    }
+
+                    const opFinal = validarCodigoOperacion(codigoOperacionInput ?? pago.codigo_operacion);
+
+                    const dup = await tx.$queryRaw`
+                        SELECT id_pago FROM pago
+                        WHERE estado_pago = 'Validado'
+                          AND metodo_pago = ${pago.metodo_pago}
+                          AND lower(btrim(codigo_operacion)) = lower(btrim(${opFinal}))
+                          AND id_pago <> CAST(${pagoId} AS INTEGER)
+                        LIMIT 1
+                    `;
+                    if (dup?.length > 0) {
+                        throw errorHTTP(
+                            `Código de operación duplicado: "${opFinal}" ya fue validado en otro pago vía ${pago.metodo_pago}.`,
+                            409
+                        );
+                    }
+
+                    const ahora = new Date();
+                    const actualizado = await tx.pago.update({
+                        where: { id_pago: pagoId },
+                        data: {
+                            estado_pago: 'Validado',
+                            codigo_operacion: opFinal,
+                            id_caja_turno: turno.id_caja_turno,
+                            id_usuario_validador: idUsuario,
+                            fecha_pago: ahora,
+                        },
+                    });
+
+                    // Digital NUNCA suma al efectivo: incrementa exclusivamente total_digital_validado
+                    const nuevoDigital = centimos(turno.total_digital_validado) + centimos(pago.monto_pagado);
+                    await tx.caja_turno.update({
+                        where: { id_caja_turno: turno.id_caja_turno },
+                        data: { total_digital_validado: formatoDinero(nuevoDigital) },
+                    });
+
+                    // Solo avanzar de Pendiente -> Aprobado; NUNCA retroceder pedidos En Ruta / Entregado / Cancelado
+                    if (pago.pedido?.estado_pedido === 'Pendiente') {
+                        await tx.pedido.update({
+                            where: { id_pedido: pago.id_pedido },
+                            data: { estado_pedido: 'Aprobado', fecha_actualizacion: ahora },
+                        });
+                    }
+
+                    return { pago: actualizado };
+                },
+                { maxWait: 10000, timeout: 25000 }
+            );
+        } catch (err) {
+            if (err?.code === 'P2002') {
+                throw errorHTTP('Código de operación duplicado para este método de pago.', 409);
+            }
+            throw err;
+        }
+    }
+
+    async validarPagoDigital(idUsuario, idPago, body) {
+        const pagoId = Number(idPago);
+        if (!Number.isInteger(pagoId) || pagoId <= 0) {
+            throw errorHTTP('ID de pago inválido.', 400);
+        }
+        return this._validarPagoEnTx(idUsuario, pagoId, body?.codigoOperacion);
+    }
+
+    /**
+     * Puente seguro para PATCH /api/pedidos/:id/validar-pago: requiere caja abierta, código único y no retrocede estados avanzados.
+     */
+    async validarPagoPedidoDesdePlanta(idPedido, idUsuario, { codigoOperacion } = {}) {
+        const pedidoId = Number(idPedido);
+        if (!Number.isInteger(pedidoId) || pedidoId <= 0) {
+            throw errorHTTP('ID de pedido inválido.', 400);
+        }
+        const pago = await this.db.pago.findFirst({
+            where: { id_pedido: pedidoId },
+            orderBy: { id_pago: 'asc' },
+        });
+        if (!pago) throw errorHTTP('Pedido o pago no encontrado', 404);
+        const { pago: pagoValidado } = await this._validarPagoEnTx(idUsuario, pago.id_pago, codigoOperacion);
+        return {
+            success: true,
+            message: 'Pago validado exitosamente en caja',
+            pago: pagoValidado,
+        };
+    }
+
+    async rechazarPagoDigital(idUsuario, idPago, body) {
+        const pagoId = Number(idPago);
+        if (!Number.isInteger(pagoId) || pagoId <= 0) {
+            throw errorHTTP('ID de pago inválido.', 400);
+        }
+        const { motivo } = validarRechazoPago(body);
+
+        return this.db.$transaction(
+            async (tx) => {
+                await tx.$queryRaw`
+                    SELECT id_pago FROM pago WHERE id_pago = CAST(${pagoId} AS INTEGER) FOR UPDATE
+                `;
+                const pago = await tx.pago.findUnique({
+                    where: { id_pago: pagoId },
+                    include: { pedido: true },
+                });
+                if (!pago) throw errorHTTP('Registro de pago no encontrado.', 404);
+                if (pago.estado_pago === 'Validado') {
+                    throw errorHTTP('No se puede rechazar un pago que ya fue validado.', 409);
+                }
+                if (pago.estado_pago === 'Rechazado') {
+                    throw errorHTTP('Este pago ya fue rechazado previamente.', 409);
+                }
+
+                const actualizado = await tx.pago.update({
+                    where: { id_pago: pagoId },
+                    data: {
+                        estado_pago: 'Rechazado',
+                        id_usuario_validador: idUsuario,
+                    },
+                });
+
+                const obsActual = pago.pedido?.observaciones ? `${pago.pedido.observaciones} | ` : '';
+                const obsNueva = `${obsActual}Pago rechazado: ${motivo}`.slice(0, 200);
+                await tx.pedido.update({
+                    where: { id_pedido: pago.id_pedido },
+                    data: { observaciones: obsNueva, fecha_actualizacion: new Date() },
+                });
+
+                return { pago: actualizado };
+            },
+            { maxWait: 10000, timeout: 25000 }
+        );
+    }
+
+    /**
+     * Historial de movimientos reales del turno abierto (o último turno cerrado si no hay abierto).
+     */
+    async obtenerMovimientos() {
+        let turno = await this.db.caja_turno.findFirst({
+            where: { estado_caja: 'Abierta' },
+        });
+        if (!turno) {
+            turno = await this.db.caja_turno.findFirst({
+                orderBy: [{ fecha_apertura: 'desc' }, { id_caja_turno: 'desc' }],
+            });
+        }
+        if (!turno) return { movimientos: [] };
+
+        const [gastos, pagos, liquidaciones] = await Promise.all([
+            this.db.gasto_operativo.findMany({
+                where: { id_caja_turno: turno.id_caja_turno },
+                orderBy: { fecha_registro: 'desc' },
+            }),
+            this.db.pago.findMany({
+                where: { id_caja_turno: turno.id_caja_turno, estado_pago: 'Validado', metodo_pago: { not: 'Efectivo' } },
+                include: {
+                    pedido: { select: { codigo_pedido: true } },
+                    usuario: { select: { nombre_completo: true } },
+                },
+                orderBy: { fecha_pago: 'desc' },
+            }),
+            this.db.liquidacion_ruta.findMany({
+                where: { id_caja_turno: turno.id_caja_turno },
+                include: {
+                    hoja_ruta: {
+                        include: {
+                            usuario: { select: { nombre_completo: true } },
+                            vehiculo: { select: { placa_rodaje: true } },
+                        },
+                    },
+                },
+                orderBy: { fecha_liquidacion: 'desc' },
+                take: 100,
+            }),
+        ]);
+
+        const movimientos = [
+            ...pagos.map((p) => ({
+                id: `pago-${p.id_pago}`,
+                tipo: 'digital',
+                titulo: `Cobro Digital · ${p.pedido?.codigo_pedido || `Pedido #${p.id_pedido}`}`,
+                subtitulo: `${p.metodo_pago} · OP #${p.codigo_operacion || 'S/N'} · Validado por ${p.usuario?.nombre_completo || 'Cajero'}`,
+                fecha: fmtFecha(p.fecha_pago),
+                ordenTimestamp: new Date(p.fecha_pago).getTime(),
+                monto: Number(p.monto_pagado),
+                esIngreso: true,
+            })),
+            ...liquidaciones.map((l) => ({
+                id: `ruta-${l.id_liquidacion}`,
+                tipo: 'efectivo',
+                titulo: `Liquidación Chofer · ${l.hoja_ruta?.usuario?.nombre_completo || 'Chofer'}`,
+                subtitulo: `${l.hoja_ruta?.vehiculo?.placa_rodaje || ''} · Ruta ${l.hoja_ruta?.codigo_ruta || l.id_hoja_ruta} (${l.estado_liquidacion})`,
+                fecha: fmtFecha(l.fecha_liquidacion),
+                ordenTimestamp: new Date(l.fecha_liquidacion).getTime(),
+                monto: Number(l.total_efectivo_rendido),
+                esIngreso: true,
+            })),
+            ...gastos.map((g) => {
+                const { descripcion, comprobante } = descomponerDescripcion(g.descripcion_motivo);
+                return {
+                    id: `gasto-${g.id_gasto}`,
+                    tipo: 'egreso',
+                    anulado: Boolean(g.anulado),
+                    titulo: `${g.anulado ? '[ANULADO] ' : ''}Egreso · ${descripcion}`,
+                    subtitulo: comprobante ? `Comprobante: ${comprobante}` : 'Vale Interno',
+                    fecha: fmtFecha(g.fecha_registro),
+                    ordenTimestamp: new Date(g.fecha_registro).getTime(),
+                    monto: Number(g.monto_gasto),
+                    esIngreso: false,
+                };
+            }),
+        ]
+            .sort((a, b) => b.ordenTimestamp - a.ordenTimestamp)
+            .map(({ ordenTimestamp, ...resto }) => resto);
+
+        return { movimientos };
     }
 }
 

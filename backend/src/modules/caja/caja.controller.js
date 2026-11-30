@@ -95,3 +95,60 @@ export async function resolverIncidencia(req, res, next) {
         next(e);
     }
 }
+
+export async function cerrar(req, res, next) {
+    try {
+        const data = await cajaService.cerrarTurno(req.user.id_usuario, req.body);
+        res.json({
+            success: true,
+            message: 'Turno de caja cerrado correctamente.',
+            data,
+        });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function listarPagos(req, res, next) {
+    try {
+        const data = await cajaService.obtenerPagosDigitales();
+        res.json({ success: true, data });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function validarPago(req, res, next) {
+    try {
+        const data = await cajaService.validarPagoDigital(req.user.id_usuario, req.params.idPago, req.body);
+        res.json({
+            success: true,
+            message: 'Pago digital validado e ingresado a la recaudación del turno.',
+            data,
+        });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function rechazarPago(req, res, next) {
+    try {
+        const data = await cajaService.rechazarPagoDigital(req.user.id_usuario, req.params.idPago, req.body);
+        res.json({
+            success: true,
+            message: 'Comprobante digital rechazado.',
+            data,
+        });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function movimientos(req, res, next) {
+    try {
+        const data = await cajaService.obtenerMovimientos();
+        res.json({ success: true, data });
+    } catch (e) {
+        next(e);
+    }
+}
