@@ -27,7 +27,7 @@ export default function InputField({
                 )}
                 <input
                     id={id}
-                    className={`block w-full rounded-lg border text-sm transition-colors duration-140 min-h-[36px] px-3 py-1.5 ${
+                    className={`block w-full rounded-lg border text-sm transition-colors duration-140 min-h-[44px] px-3 py-1.5 ${
                         prefix ? 'pl-8' : ''
                     } ${
                         isNumeric ? 'font-sans font-semibold tabular-nums text-right' : 'text-slate-900'

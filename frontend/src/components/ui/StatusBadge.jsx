@@ -1,41 +1,46 @@
 import React from 'react';
 
 const VARIANTES = {
-    // Estados de éxito / finalizados / pagados
-    success: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    // Estados de alerta / en proceso / en ruta
-    warning: "bg-amber-50 text-amber-700 border-amber-200",
-    // Estados de error / merma / rechazado
-    danger: "bg-rose-50 text-rose-700 border-rose-200",
-    // Estados informativos / en custodia
-    info: "bg-sky-50 text-sky-700 border-sky-200",
-    // Estados neutros / inactivos
-    neutral: "bg-slate-100 text-slate-600 border-slate-200",
+    outline: 'bg-white text-[#334155] border-[rgba(226,232,240,0.9)] hover:bg-slate-50',
+    neutral: 'bg-white text-[#334155] border-[rgba(226,232,240,0.9)] hover:bg-slate-50',
+    info: 'bg-white text-[#334155] border-[rgba(226,232,240,0.9)] hover:bg-slate-50',
+    warning: 'bg-white text-[#334155] border-[rgba(226,232,240,0.9)] hover:bg-slate-50',
+    success: 'bg-white text-[#334155] border-[rgba(226,232,240,0.9)] hover:bg-slate-50',
+    danger: 'bg-[rgba(255,241,242,0.8)] text-[#be123c] border-[rgba(254,205,211,0.9)] hover:bg-rose-100/60',
+};
+
+const ICON_COLORS = {
+    outline: 'text-slate-500',
+    neutral: 'text-slate-500',
+    info: 'text-sky-600',
+    warning: 'text-amber-600',
+    success: 'text-emerald-600',
+    danger: 'text-rose-600',
 };
 
 /**
- * StatusBadge: Chip compacto de estado operativo (22px de alto).
- * Cumple WCAG AA y la regla de máximo 3 acentos en pantalla.
- * 
- * Props:
- * - variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral'
- * - children: Texto del estado
- * - icon: Componente Lucide React opcional
- * - className: Clases adicionales opcionales
+ * StatusBadge: Badge oficial estilo StarLife / Figma.
+ * Geometría rectangular precisa (rounded-[6px]), altura h-[24px], borde fino y soporte para iconSrc SVG de Figma o icono Lucide.
  */
-export default function StatusBadge({ 
-    variant = 'neutral', 
-    children, 
+export default function StatusBadge({
+    variant = 'outline',
+    children,
     icon: Icon = null,
-    className = ""
+    iconSrc = null,
+    className = ''
 }) {
-    const estilo = VARIANTES[variant] || VARIANTES.neutral;
+    const estilo = VARIANTES[variant] || VARIANTES.outline;
+    const defaultIconColor = ICON_COLORS[variant] || 'text-slate-500';
 
     return (
-        <span 
-            className={`inline-flex items-center gap-1.5 h-[22px] px-2 py-0.5 text-xs font-semibold rounded-md border ${estilo} whitespace-nowrap leading-none select-none ${className}`}
+        <span
+            className={`inline-flex items-center gap-[6px] h-[24px] px-[10px] py-[2px] text-[12px] leading-[12px] font-medium rounded-[6px] border ${estilo} whitespace-nowrap select-none shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] transition-colors ${className}`}
         >
-            {Icon && <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+            {iconSrc ? (
+                <img src={iconSrc} alt="" className="size-[12px] shrink-0" aria-hidden="true" />
+            ) : Icon ? (
+                <Icon className={`w-3 h-3 shrink-0 ${defaultIconColor}`} aria-hidden="true" />
+            ) : null}
             <span>{children}</span>
         </span>
     );

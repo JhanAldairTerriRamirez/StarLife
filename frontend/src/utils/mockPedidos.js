@@ -7,7 +7,7 @@ const PEDIDOS_INICIALES = [
         fecha: 'hoy 10:55',
         cantidad: 5,
         envasesComprados: 0,
-        total: 40.00,
+        total: 60.00,
         metodo_pago: 'yape_transferencia', // 'yape_transferencia' | 'efectivo'
         metodoPago: 'Yape / Transferencia',
         estadoPago: 'Pendiente',
@@ -27,7 +27,7 @@ const PEDIDOS_INICIALES = [
         fecha: '19 sep 2026, 15:15',
         cantidad: 8,
         envasesComprados: 0,
-        total: 64.00,
+        total: 96.00,
         metodo_pago: 'yape_transferencia',
         metodoPago: 'Yape / Transferencia',
         estadoPago: 'Cancelado',
@@ -48,7 +48,7 @@ const PEDIDOS_INICIALES = [
         fecha: '22 sep 2026, 10:45',
         cantidad: 15,
         envasesComprados: 0,
-        total: 120.00,
+        total: 180.00,
         metodo_pago: 'efectivo',
         metodoPago: 'Efectivo contra entrega',
         estadoPago: 'Cancelado',
@@ -68,7 +68,7 @@ const PEDIDOS_INICIALES = [
         fecha: '19 sep 2026, 09:15',
         cantidad: 8,
         envasesComprados: 2,
-        total: 114.00,
+        total: 146.00,
         metodo_pago: 'yape_transferencia',
         metodoPago: 'Yape / Transferencia',
         estadoPago: 'Cancelado',
@@ -89,7 +89,7 @@ const PEDIDOS_INICIALES = [
         fecha: '12 sep 2026, 11:30',
         cantidad: 20,
         envasesComprados: 0,
-        total: 160.00,
+        total: 240.00,
         metodo_pago: 'efectivo',
         metodoPago: 'Efectivo contra entrega',
         estadoPago: 'Cancelado',
@@ -164,6 +164,10 @@ export function guardarNuevoPedido(nuevoPedido) {
 }
 
 export function validarPagoPedido(idOPedido, codigoOperacion) {
+    if (!codigoOperacion || typeof codigoOperacion !== 'string' || !/^[A-Za-z0-9]{6,}$/.test(codigoOperacion.trim()) || ['undefined', 'null', 'nullnull'].includes(codigoOperacion.trim().toLowerCase())) {
+        throw new Error('Código de operación inválido (mínimo 6 caracteres alfanuméricos)');
+    }
+    const opLimpio = codigoOperacion.trim();
     const pedidosActuales = obtenerPedidos();
     const horaActual = new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
     
@@ -172,7 +176,7 @@ export function validarPagoPedido(idOPedido, codigoOperacion) {
             return {
                 ...p,
                 estadoPago: 'Cancelado',
-                codigoOperacion: codigoOperacion ? codigoOperacion.trim() : `OP-${Math.floor(100000 + Math.random() * 900000)}`,
+                codigoOperacion: opLimpio,
                 fechaValidacionPago: `Hoy, ${horaActual}`,
                 estado: 'En Ruta de Reparto' // Al ser cancelado, el camión sale a repartir
             };

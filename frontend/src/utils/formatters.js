@@ -23,7 +23,7 @@ export const formatearSoles = (monto) => {
 };
 
 /**
- * Formatea cantidades enteras de bidones o inventario (ej. 1,250 un.).
+ * Formatea cantidades enteras de bidones o inventario (ej. 1,250).
  * Separador de miles por coma, sin decimales.
  * @param {number|string} cantidad
  * @returns {string}
@@ -33,6 +33,83 @@ export const formatearConteo = (cantidad) => {
     return new Intl.NumberFormat('es-PE', {
         maximumFractionDigits: 0,
     }).format(numero);
+};
+
+/**
+ * Formatea cantidades completas de bidones para tarjetas, textos y modales.
+ * Cumple la regla de UI: Nunca abrevia a "un." y utiliza la palabra completa "bidones" o "bidón".
+ * @param {number|string} cantidad
+ * @param {boolean} conTexto - Si es true, añade "bidón" o "bidones".
+ * @returns {string}
+ */
+export const formatearBidones = (cantidad, conTexto = true) => {
+    const conteo = formatearConteo(cantidad);
+    if (!conTexto) return conteo;
+    const n = Math.abs(typeof cantidad === 'number' ? cantidad : parseInt(cantidad, 10) || 0);
+    return `${conteo} ${n === 1 ? 'bidón' : 'bidones'}`;
+};
+
+/**
+ * Formatea el impacto de un movimiento de inventario en los balances
+ * según la convención contable patrimonial de StarLife:
+ * - LLENADO: "Vacíos −50 → Llenos +50"
+ * - DESPACHO: "Llenos −40 → Custodia +40"
+ * - RETORNO_VACIOS: "Custodia −38 → Vacíos +38"
+ * - MERMA: "Vacíos −1 → Mermas +1" (o "Custodia −1 → Mermas +1" si es en ruta)
+ * - CUADRE: "Conteo verificado: 450 ✓"
+ * @param {object} mov - Objeto de movimiento
+ * @returns {{ texto: string, origen?: string, destino?: string, cantidad: string, isCuadre?: boolean }}
+ */
+export const formatearEfectoMovimiento = (mov) => {
+    if (!mov) return { texto: '—', cantidad: '0' };
+    const cant = Math.abs(typeof mov.cantidad === 'number' ? mov.cantidad : parseInt(mov.cantidad, 10) || 0);
+    const cantFormateada = formatearConteo(cant);
+
+    switch (mov.tipo) {
+        case 'LLENADO':
+            return {
+                texto: `Vacíos −${cantFormateada} → Llenos +${cantFormateada}`,
+                origen: 'Vacíos',
+                destino: 'Llenos',
+                cantidad: cantFormateada
+            };
+        case 'DESPACHO':
+            return {
+                texto: `Llenos −${cantFormateada} → Custodia +${cantFormateada}`,
+                origen: 'Llenos',
+                destino: 'Custodia',
+                cantidad: cantFormateada
+            };
+        case 'RETORNO_VACIOS':
+            return {
+                texto: `Custodia −${cantFormateada} → Vacíos +${cantFormateada}`,
+                origen: 'Custodia',
+                destino: 'Vacíos',
+                cantidad: cantFormateada
+            };
+        case 'MERMA': {
+            const isRuta = mov.tipoOrigen === 'Ruta Reparto' || mov.tipoOrigen === 'ruta' || 
+                           (mov.detalle && mov.detalle.toLowerCase().includes('ruta'));
+            const origen = isRuta ? 'Custodia' : 'Vacíos';
+            return {
+                texto: `${origen} −${cantFormateada} → Mermas +${cantFormateada}`,
+                origen,
+                destino: 'Mermas',
+                cantidad: cantFormateada
+            };
+        }
+        case 'CUADRE':
+            return {
+                texto: `Conteo verificado: ${cantFormateada} ✓`,
+                isCuadre: true,
+                cantidad: cantFormateada
+            };
+        default:
+            return {
+                texto: cantFormateada,
+                cantidad: cantFormateada
+            };
+    }
 };
 
 /**

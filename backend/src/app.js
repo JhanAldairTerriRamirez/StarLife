@@ -3,6 +3,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './modules/auth/auth.routes.js';
 import pedidosRoutes from './modules/pedidos/pedidos.routes.js';
+import logisticaRoutes from './modules/logistica/logistica.routes.js';
+import inventarioRoutes from './modules/inventario/inventario.routes.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -55,6 +57,12 @@ app.use('/api/auth', authRoutes);
 // Rutas de Gestión de Pedidos y Portal B2B
 app.use('/api/pedidos', pedidosRoutes);
 
+// Rutas de Logística y Hoja de Ruta Móvil
+app.use('/api/logistica', logisticaRoutes);
+
+// Rutas de Control de Inventario de Bidones
+app.use('/api/inventario', inventarioRoutes);
+
 // Manejo de rutas inexistentes (404)
 app.use((req, res) => {
     res.status(404).json({
@@ -94,6 +102,7 @@ if (process.env.NODE_ENV !== 'test') {
         console.log(`🚀 Servidor escuchando en: http://localhost:${PORT}`);
         console.log(`📡 Rutas Auth:           http://localhost:${PORT}/api/auth`);
         console.log(`📦 Rutas Pedidos:        http://localhost:${PORT}/api/pedidos`);
+        console.log(`🚚 Rutas Logística:      http://localhost:${PORT}/api/logistica`);
         console.log(`🩺 Healthcheck:          http://localhost:${PORT}/api/health`);
         console.log(`==================================================\n`);
     });

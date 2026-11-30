@@ -9,7 +9,8 @@ import FormularioPedidoPage from './modules/cliente/FormularioPedidoPage';
 import HistorialPedidosPage from './modules/cliente/HistorialPedidosPage';
 import LayoutPlanta from './modules/planta/LayoutPlanta';
 import LayoutRepartidor from './modules/repartidor/LayoutRepartidor';
-import RepartidorRutaPage from './modules/repartidor/RepartidorRutaPage';
+import RutaActivaPage from './modules/repartidor/pages/RutaActivaPage';
+import RendicionTurnoPage from './modules/repartidor/pages/RendicionTurnoPage';
 import SkeletonSeccionPlanta from './modules/planta/components/SkeletonSeccionPlanta';
 
 // Carga directa para el flujo crítico de Caja
@@ -20,11 +21,12 @@ const DespachoPage = lazy(() => import('./modules/planta/despacho/DespachoPage')
 const InventarioPage = lazy(() => import('./modules/planta/inventario/InventarioPage'));
 const ClientesPage = lazy(() => import('./modules/planta/clientes/ClientesPage'));
 const ReportesPage = lazy(() => import('./modules/planta/reportes/ReportesPage'));
-const ConfiguracionPage = lazy(() => import('./modules/planta/configuracion/ConfiguracionPage'));
+import ConfiguracionPage from './modules/planta/configuracion/ConfiguracionPage';
+const CatalogoKpiShowcase = lazy(() => import('./modules/planta/catalogo-kpi/CatalogoKpiShowcase'));
 
 export default function App() {
     return (
-        <BrowserRouter>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <AuthProvider>
                 <Routes>
                     {/* Rutas Públicas */}
@@ -39,9 +41,9 @@ export default function App() {
                         <Route path="historial" element={<HistorialPedidosPage />} />
                     </Route>
 
-                    {/* Módulo Planta / Operaciones (6 Secciones Canónicas) */}
+                    {/* Módulo Planta / Operaciones (acceso directo habilitado temporalmente para inspección frontend) */}
                     <Route path="/planta" element={<LayoutPlanta />}>
-                        {/* Redirección Canónica */}
+                        {/* Redirección Canónica por defecto */}
                         <Route index element={<Navigate to="/planta/caja" replace />} />
 
                         {/* 1. Caja y Finanzas */}
@@ -98,11 +100,23 @@ export default function App() {
                                 </Suspense>
                             }
                         />
+
+                        {/* Catálogo de Modelos de Fondo para KPIs */}
+                        <Route
+                            path="catalogo-kpi"
+                            element={
+                                <Suspense fallback={<SkeletonSeccionPlanta seccion="reportes" />}>
+                                    <CatalogoKpiShowcase />
+                                </Suspense>
+                            }
+                        />
                     </Route>
 
-                    {/* Módulo Repartidor / Hoja de Ruta Móvil */}
+                    {/* Módulo Repartidor / Hoja de Ruta Móvil (acceso directo habilitado temporalmente para inspección frontend) */}
                     <Route path="/reparto" element={<LayoutRepartidor />}>
-                        <Route index element={<RepartidorRutaPage />} />
+                        <Route index element={<RutaActivaPage />} />
+                        <Route path="rendicion" element={<RendicionTurnoPage />} />
+                        <Route path="*" element={<Navigate to="/reparto" replace />} />
                     </Route>
                 </Routes>
             </AuthProvider>
