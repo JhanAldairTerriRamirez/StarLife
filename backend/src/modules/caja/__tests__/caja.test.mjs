@@ -234,3 +234,52 @@ test('Parte 4 Validaciones Cierre y Yape: exige código válido, observaciones d
     assert.equal(validarCierre({ montoContado: '150.00', observaciones: '' }).montoContadoCent, 15000);
     assert.throws(() => validarCierre({}));
 });
+
+test('Parte 5 Integración Cliente/Caja: incluye bonificaciones en liquidación y bloquea rechazo sobre pedidos cancelados', async () => {
+    const svc = new CajaService({
+        $transaction: async (fn) =>
+            fn({
+                $queryRaw: async () => [],
+                pago: {
+                    findUnique: async () => ({
+                        id_pago: 90,
+                        id_pedido: 10,
+                        estado_pago: 'Pendiente',
+                        pedido: { estado_pedido: 'Cancelado' },
+                    }),
+                },
+            }),
+    });
+
+    const resumenBonif = svc._resumirHojaRutaParaLiquidacion({
+        id_hoja_ruta: 77,
+        codigo_ruta: 'HR-BONIF-01',
+        fecha_despacho: new Date('2026-11-30T05:00:00Z'),
+        turno_despacho: 'Mañana',
+        estado_ruta: 'Completada',
+        bidones_cargados_salida: 15,
+        parada_ruta: [
+            {
+                id_parada: 1,
+                estado_visita: 'Visitado y Entregado',
+                cobranza_realizada: '40.00',
+                registro_merma: [],
+                pedido: {
+                    detalle_pedido: [{ cantidad: 10, producto: { codigo_producto: 'BID-20L-PUR', es_retornable: true } }],
+                    intercambio_envases: {
+                        bidones_entregados_llenos: 11,
+                        bonificacion_recargas_entregadas: 1,
+                        bidones_recibidos_vacios: 10,
+                    },
+                },
+            },
+        ],
+    });
+    assert.equal(resumenBonif.llenosEntregados, 11);
+    assert.equal(resumenBonif.llenosDevueltosEsperados, 4);
+
+    await assert.rejects(
+        () => svc.rechazarPagoDigital(1, 90, { motivo: 'Comprobante ilegible' }),
+        (err) => err?.statusCode === 409 && /Cancelado/i.test(err.message)
+    );
+});

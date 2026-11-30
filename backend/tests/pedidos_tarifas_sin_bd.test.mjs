@@ -354,6 +354,37 @@ describe('Paso 1 Pedidos - Límite de 2 pendientes y cancelación segura (sin BD
         );
     });
 
+    it('validarPagoPlanta acredita al turno global abierto aunque lo haya abierto otro usuario y rechaza OP duplicada', async (t) => {
+        const pedidoMock = {
+            id_pedido: 56,
+            codigo_pedido: '#SL-1056',
+            estado_pedido: 'Pendiente',
+            observaciones: '',
+            pago: [{ id_pago: 13, metodo_pago: 'Yape', estado_pago: 'Pendiente', codigo_operacion: 'OP-DUP-1', monto_pagado: 40 }],
+        };
+        let queryWhere = null;
+        stubProp(t, prisma, 'pedido', {
+            findFirst: async () => pedidoMock,
+        });
+        stubProp(t, prisma, 'caja_turno', {
+            findFirst: async ({ where }) => {
+                queryWhere = where;
+                return { id_caja_turno: 7, turno: 'Mañana', id_usuario_cajero: 99, estado_caja: 'Abierta' };
+            },
+        });
+        stubProp(t, prisma, '$transaction', async (fn) => fn({
+            pago: {
+                findFirst: async () => ({ id_pago: 1 }),
+            },
+        }));
+
+        await assert.rejects(
+            () => pedidosService.validarPagoPlanta(56, 3, {}),
+            (err) => err?.statusCode === 409 && /duplicado/i.test(err.message)
+        );
+        assert.deepEqual(queryWhere, { estado_caja: 'Abierta' });
+    });
+
     it('validarImagenComprobante acepta WebP/JPEG/PNG válidos y rechaza firmas falsas o > 750 KB', () => {
         const webpFake = Buffer.concat([Buffer.from('RIFF\x20\x00\x00\x00WEBP'), Buffer.alloc(16)]);
         assert.equal(validarImagenComprobante(webpFake, 'image/webp').ext, 'webp');

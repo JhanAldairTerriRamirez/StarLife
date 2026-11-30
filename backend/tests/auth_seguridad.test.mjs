@@ -252,7 +252,9 @@ describe('Fase 5 Seguridad Auth - Configuración fail-fast y HTTP en producción
             '/api/pedidos/activo',
             '/api/caja/turno-activo',
             '/api/reportes/resumen',
-            '/api/inventario/estado'
+            '/api/inventario/estado',
+            '/api/logistica/mi-ruta',
+            '/api/logistica/despacho/contexto'
         ];
 
         for (const ruta of endpointsProtegidos) {
@@ -718,6 +720,16 @@ describe('Fase 5 Seguridad Auth - Validaciones Zod, Anti-enumeración, Google OA
                 headers: { Authorization: `Bearer ${bodyReg.data.token}` }
             });
             assert.equal(resCajaForbidden.status, 403);
+
+            const resDespachoForbidden = await fetch(`${baseUrl}/logistica/despacho/contexto`, {
+                headers: { Authorization: `Bearer ${bodyReg.data.token}` }
+            });
+            assert.equal(resDespachoForbidden.status, 403);
+
+            const resMiRutaForbidden = await fetch(`${baseUrl}/logistica/mi-ruta`, {
+                headers: { Authorization: `Bearer ${bodyReg.data.token}` }
+            });
+            assert.equal(resMiRutaForbidden.status, 403);
 
             // 4. GET /api/auth/me con token manipulado -> 401
             const resMeTampered = await fetch(`${baseUrl}/auth/me`, {

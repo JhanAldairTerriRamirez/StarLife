@@ -1357,25 +1357,24 @@ class PedidosService {
             throw error;
         }
 
-        // El turno nunca puede atribuirse arbitrariamente a otro cajero.
-        // Si no hay turno propio, se valida sin asociarlo y se informa la advertencia.
+        // Alineado con uq_una_caja_abierta_global (Caja Única de Planta):
+        // cualquier operador autorizado (CAJERO, SUPERVISOR_PLANTA, ADMINISTRADOR) acredita al turno global abierto.
         let turnoActivo = null;
         if (idCajaTurno) {
             turnoActivo = await prisma.caja_turno.findFirst({
                 where: {
                     id_caja_turno: Number(idCajaTurno),
-                    id_usuario_cajero: idUsuarioValidador,
                     estado_caja: 'Abierta'
                 }
             });
             if (!turnoActivo) {
-                const error = new Error('El turno indicado no está abierto o no pertenece al usuario autenticado');
+                const error = new Error('El turno indicado no se encuentra abierto en caja');
                 error.statusCode = 403;
                 throw error;
             }
         } else {
             turnoActivo = await prisma.caja_turno.findFirst({
-                where: { id_usuario_cajero: idUsuarioValidador, estado_caja: 'Abierta' },
+                where: { estado_caja: 'Abierta' },
                 orderBy: { fecha_apertura: 'desc' }
             });
         }
@@ -1391,6 +1390,23 @@ class PedidosService {
 
         // Transacción atómica en Prisma
         const resultadoTx = await prisma.$transaction(async (tx) => {
+            if (typeof tx.pago?.findFirst === 'function') {
+                const duplicado = await tx.pago.findFirst({
+                    where: {
+                        estado_pago: 'Validado',
+                        metodo_pago: pagoPrincipal.metodo_pago,
+                        id_pago: { not: pagoPrincipal.id_pago },
+                        codigo_operacion: { equals: opFinal, mode: 'insensitive' }
+                    },
+                    select: { id_pago: true }
+                });
+                if (duplicado) {
+                    const error = new Error(`Código de operación duplicado: "${opFinal}" ya fue validado en otro pago vía ${pagoPrincipal.metodo_pago}.`);
+                    error.statusCode = 409;
+                    throw error;
+                }
+            }
+
             // 1. Actualizar el pago a Validado con el validador, OP y turno
             // Escritura condicional: evita duplicar el abono en caja si dos cajeros confirman a la vez.
             const aplicado = await tx.pago.updateMany({

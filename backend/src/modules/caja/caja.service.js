@@ -305,6 +305,11 @@ export class CajaService {
             }
             if (recargas === 0 && ped.intercambio_envases) {
                 recargas = Number(ped.intercambio_envases.bidones_entregados_llenos || 0);
+            } else {
+                const bonif = Number(ped.intercambio_envases?.bonificacion_recargas_entregadas || 0);
+                if (recargas > 0 && bonif > 0) {
+                    recargas += bonif;
+                }
             }
             llenosEntregados += recargas;
             vaciosRecibidosRuta += Number(ped.intercambio_envases?.bidones_recibidos_vacios || 0);
@@ -1360,7 +1365,13 @@ export class CajaService {
                     throw errorHTTP('No se puede rechazar un pago que ya fue validado.', 409);
                 }
                 if (pago.estado_pago === 'Rechazado') {
-                    throw errorHTTP('Este pago ya fue rechazado previamente.', 409);
+                    throw errorHTTP('Este pago fue rechazado previamente.', 409);
+                }
+                if (['Cancelado', 'Entregado', 'En Ruta'].includes(pago.pedido?.estado_pedido)) {
+                    throw errorHTTP(
+                        `No se puede rechazar el comprobante porque el pedido ya se encuentra "${pago.pedido.estado_pedido}".`,
+                        409
+                    );
                 }
 
                 const actualizado = await tx.pago.update({
