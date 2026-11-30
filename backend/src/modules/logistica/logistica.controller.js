@@ -1,6 +1,7 @@
 import logisticaService from './logistica.service.js';
 import {
     crearHojaRutaDespachoSchema,
+    emptyStrictSchema,
     miRutaQuerySchema,
     registrarResultadoParadaSchema,
 } from './logistica.schema.js';
@@ -19,18 +20,21 @@ function handleZodError(error, res) {
 class LogisticaController {
     async getDespachoContexto(req, res, next) {
         try {
+            emptyStrictSchema.parse(req.query || {});
             const data = await logisticaService.obtenerContextoDespacho();
             return res.status(200).json({
                 success: true,
                 data,
             });
         } catch (error) {
+            if (error.name === 'ZodError') return handleZodError(error, res);
             next(error);
         }
     }
 
     async crearRutaDespacho(req, res, next) {
         try {
+            emptyStrictSchema.parse(req.query || {});
             const parsed = crearHojaRutaDespachoSchema.parse(req.body);
             const ruta = await logisticaService.crearHojaRutaDespacho({ payload: parsed });
             return res.status(201).json({
@@ -46,7 +50,7 @@ class LogisticaController {
 
     async getMiRuta(req, res, next) {
         try {
-            const parsed = miRutaQuerySchema.parse(req.query);
+            const parsed = miRutaQuerySchema.parse(req.query || {});
             const data = await logisticaService.obtenerMisRutas({
                 idUsuario: req.user.id_usuario,
                 rolUsuario: req.user.rol?.nombre_rol,
@@ -66,6 +70,8 @@ class LogisticaController {
 
     async iniciarRuta(req, res, next) {
         try {
+            emptyStrictSchema.parse(req.query || {});
+            emptyStrictSchema.parse(req.body ?? {});
             const ruta = await logisticaService.iniciarRuta({
                 idHojaRuta: req.params.idHojaRuta,
                 idUsuario: req.user.id_usuario,
@@ -78,12 +84,14 @@ class LogisticaController {
                 data: ruta,
             });
         } catch (error) {
+            if (error.name === 'ZodError') return handleZodError(error, res);
             next(error);
         }
     }
 
     async registrarResultadoParada(req, res, next) {
         try {
+            emptyStrictSchema.parse(req.query || {});
             const parsed = registrarResultadoParadaSchema.parse(req.body);
             const ruta = await logisticaService.registrarResultadoParada({
                 idParada: req.params.idParada,
@@ -105,6 +113,8 @@ class LogisticaController {
 
     async completarRuta(req, res, next) {
         try {
+            emptyStrictSchema.parse(req.query || {});
+            emptyStrictSchema.parse(req.body ?? {});
             const ruta = await logisticaService.completarRuta({
                 idHojaRuta: req.params.idHojaRuta,
                 idUsuario: req.user.id_usuario,
@@ -117,6 +127,7 @@ class LogisticaController {
                 data: ruta,
             });
         } catch (error) {
+            if (error.name === 'ZodError') return handleZodError(error, res);
             next(error);
         }
     }

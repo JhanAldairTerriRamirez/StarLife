@@ -1896,3 +1896,92 @@ test('Parte 3 Logística: iniciarRuta descuenta llenos -> en_ruta, entrega con e
     assert.equal(b.total_parque_empresa, 99);
     assert.equal(committed.incidencia_operativa.length, 0);
 });
+
+test('Validación estricta de logística rechaza campos desconocidos con HTTP 400', async () => {
+    const { default: logisticaController } = await import('../logistica.controller.js');
+
+    assert.throws(() =>
+        registrarResultadoParadaSchema.parse({
+            estadoVisita: 'Visitado y Entregado',
+            bidonesRecibidosVacios: 6,
+            cobranzaRealizada: 48,
+        })
+    );
+    assert.throws(() =>
+        registrarResultadoParadaSchema.parse({
+            estadoVisita: 'Visitado y Entregado',
+            vaciosRecibidos: 5,
+            cobranzaRealizada: 48,
+            merma: {
+                cantidadDeteriorada: 1,
+                tipoFallaRotura: 'Golpe Base',
+                motivoBaja: 'Roto al bajar',
+                campoExtra: true,
+            },
+        })
+    );
+    assert.throws(() =>
+        crearHojaRutaDespachoSchema.parse({
+            idVehiculo: 1,
+            idUsuarioChofer: 4,
+            fechaDespacho: '2026-11-30',
+            turnoDespacho: 'Mañana',
+            bidonesCargadosSalida: 6,
+            paradas: [{ idPedido: 1, extraParada: 1 }],
+        })
+    );
+    assert.throws(() =>
+        crearHojaRutaDespachoSchema.parse({
+            idVehiculo: 1,
+            idUsuarioChofer: 4,
+            fechaDespacho: '2026-11-30',
+            turnoDespacho: 'Mañana',
+            bidonesCargadosSalida: 6,
+            paradas: [{ idPedido: 1 }],
+            campoDesconocido: 'abc',
+        })
+    );
+    assert.throws(() => miRutaQuerySchema.parse({ fecha: '2026-11-30', extra: '1' }));
+
+    const mockRes = () => {
+        const out = { statusCode: null, body: null };
+        return {
+            status(code) { out.statusCode = code; return this; },
+            json(payload) { out.body = payload; return out; },
+            out,
+        };
+    };
+
+    const r1 = mockRes();
+    await logisticaController.registrarResultadoParada(
+        { params: { idParada: '1' }, query: {}, body: { estadoVisita: 'Visitado y Entregado', bidonesRecibidosVacios: 6 }, user: { id_usuario: 4, rol: { nombre_rol: 'CHOFER' } } },
+        r1,
+        (e) => { throw e; }
+    );
+    assert.equal(r1.out.statusCode, 400);
+    assert.equal(r1.out.body.success, false);
+
+    const r2 = mockRes();
+    await logisticaController.iniciarRuta(
+        { params: { idHojaRuta: '1' }, query: {}, body: { bidonesRecibidosVacios: 1 }, user: { id_usuario: 4, rol: { nombre_rol: 'CHOFER' } } },
+        r2,
+        (e) => { throw e; }
+    );
+    assert.equal(r2.out.statusCode, 400);
+
+    const r3 = mockRes();
+    await logisticaController.completarRuta(
+        { params: { idHojaRuta: '1' }, query: { extra: 'x' }, body: {}, user: { id_usuario: 4, rol: { nombre_rol: 'CHOFER' } } },
+        r3,
+        (e) => { throw e; }
+    );
+    assert.equal(r3.out.statusCode, 400);
+
+    const r4 = mockRes();
+    await logisticaController.getDespachoContexto(
+        { query: { filtroExtra: 'x' } },
+        r4,
+        (e) => { throw e; }
+    );
+    assert.equal(r4.out.statusCode, 400);
+});

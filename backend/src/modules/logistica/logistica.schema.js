@@ -29,7 +29,9 @@ const paradaDespachoItemSchema = z.object({
         .optional()
         .nullable()
         .or(z.literal('')),
-});
+}).strict();
+
+export const emptyStrictSchema = z.object({}).strict();
 
 export const crearHojaRutaDespachoSchema = z
     .object({
@@ -61,6 +63,7 @@ export const crearHojaRutaDespachoSchema = z
             .min(1, 'Debe asignar al menos un pedido a la hoja de ruta')
             .max(100, 'La hoja de ruta excede el máximo de paradas permitidas'),
     })
+    .strict()
     .superRefine((data, ctx) => {
         const vistos = new Set();
         data.paradas.forEach((parada, idx) => {
@@ -81,7 +84,7 @@ export const miRutaQuerySchema = z.object({
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato YYYY-MM-DD')
         .optional(),
     choferId: z.coerce.number().int().positive().optional(),
-});
+}).strict();
 
 const mermaRutaSchema = z.object({
     cantidadDeteriorada: z.coerce
@@ -103,7 +106,7 @@ const mermaRutaSchema = z.object({
         .trim()
         .min(3, 'Describa el motivo de la merma (mínimo 3 caracteres)')
         .max(150, 'El motivo de baja no puede superar 150 caracteres'),
-});
+}).strict();
 
 export const registrarResultadoParadaSchema = z
     .object({
@@ -124,6 +127,7 @@ export const registrarResultadoParadaSchema = z
         confirmarEntregaDigitalPendiente: z.boolean().optional().default(false),
         merma: mermaRutaSchema.nullable().optional(),
     })
+    .strict()
     .superRefine((data, ctx) => {
         if (data.estadoVisita !== 'Visitado y Entregado') {
             if (data.cobranzaRealizada > 0) {
