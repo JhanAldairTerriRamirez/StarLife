@@ -14,6 +14,8 @@ Implementar fielmente en el código del proyecto las 5 secciones operativas + 1 
 - Salida del Agente 05 (Aprobación formal): `docs/05-auditoria-diseno.md`
 - Skills de lectura obligatoria:
   - `.agents/skills/starlife-domain/SKILL.md` (Lógica de pedidos, turnos y envases)
+  - `.agents/skills/shadcn/SKILL.md` (Instalación vía CLI de componentes, composición FieldGroup/Field, tokens semánticos y reglas de accesibilidad)
+  - `.agents/skills/migrate-radix-to-base/SKILL.md` (Transformaciones y migraciones entre primitivas de Radix UI y Base UI)
   - `.agents/skills/tailwind-design-system/SKILL.md` (Tokens y clases estándar)
   - `.agents/skills/emil-design-eng/SKILL.md` (Micro-interacciones y feedback)
   - `.agents/skills/vercel-react-best-practices/SKILL.md` (Buenas prácticas React)

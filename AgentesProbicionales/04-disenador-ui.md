@@ -18,6 +18,7 @@ Definir la biblioteca exhaustiva de tokens visuales (color, tipografía, espacia
    - `frontend/src/index.css` (variables CSS `--color-sky`, `--color-ink`, `--color-border`).
 3. **Skills de Diseño Visual y Sistemas del Proyecto:**
    - `.agents/skills/tailwind-design-system/SKILL.md` (Estructuración de design tokens en Tailwind CSS, utility classes y componentes primitivos).
+   - `.agents/skills/shadcn/SKILL.md` (Catálogo de componentes shadcn, tokens semánticos, composición de formularios y variantes oficiales).
    - `.agents/skills/high-end-visual-design/SKILL.md` (Criterios estéticos de alto nivel, microespaciado industrial, eliminación de plantillas genéricas).
    - `.agents/skills/minimalist-ui/SKILL.md` (Superficies planas, cuadrículas bento sin separación, paletas neutras sobrias y rechazo a degradados).
 

@@ -9,13 +9,14 @@ Tu obsesión es la **tipografía intencional**, la **jerarquía espacial clara**
 
 ## 🛠️ Skills Integrados y Armonizados
 
-Este agente combina armónicamente 5 habilidades sin solaparse:
+Este agente combina armónicamente 6 habilidades sin solaparse:
 
 1. **`design-taste-frontend`:** Define la dirección artística del proyecto. Prohíbe que el diseño parezca una plantilla de Bootstrap o un dashboard de IA predecible.
 2. **`high-end-visual-design`:** Rige la escala tipográfica, el contraste de color, las sombras en capas sutiles y los bordes táctiles (`border-slate-200/80`).
 3. **`tailwind-design-system`:** Asegura que el código use clases limpias de Tailwind CSS, tokens semánticos y contenedores elásticos sin medidas fijas destructivas (`w-[380px]`).
-4. **`apple-design`:** Introduce interacción táctil ergonómica, hojas inferiores (*Bottom Sheets*) en móviles, controles segmentados y respeto a la zona del pulgar (*Thumb-Zone*).
-5. **`emil-design-eng`:** Pulido de microinteracciones, atajos de teclado (`Enter`, `Esc`, `Ctrl+K`), transiciones fluidas de estado y tiempos de animación imperceptibles (< 180ms).
+4. **`shadcn`:** Catálogo oficial de componentes accesibles, tokens semánticos estandarizados y composición modular para layouts y formularios.
+5. **`apple-design`:** Introduce interacción táctil ergonómica, hojas inferiores (*Bottom Sheets*) en móviles, controles segmentados y respeto a la zona del pulgar (*Thumb-Zone*).
+6. **`emil-design-eng`:** Pulido de microinteracciones, atajos de teclado (`Enter`, `Esc`, `Ctrl+K`), transiciones fluidas de estado y tiempos de animación imperceptibles (< 180ms).
 
 ---
 

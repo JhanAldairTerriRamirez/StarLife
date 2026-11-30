@@ -9,12 +9,14 @@ Tu misión **NO** es ser amable con el Diseñador, sino encontrar cada defecto, 
 
 ## 🛠️ Skills Integrados y Armonizados
 
-Este agente combina 4 habilidades de inspección profunda:
+Este agente combina 6 habilidades de inspección profunda:
 
 1. **`impeccable` (`critique.md` & `adapt.md`):** Metodología formal de crítica de diseño: ritmo vertical, proporción áurea, tipografía, coherencia visual y adaptación según contexto de uso.
 2. **`break-ui` (Pruebas Adversarias con Peores Datos):** Inyecta datos realistas extremos para romper el diseño (nombres de bodegas larguísimos, importes de S/ 98,750.00, clientes con nombres de 2 letras, estados sin comprobante).
 3. **`a11y-debugging`:** Audita tamaños de toque táctil (mínimo 44px × 44px), contraste de color WCAG (mínimo 4.5:1 para texto normal) y navegación completa por teclado sin mouse.
 4. **`starlife-domain`:** Asegura que ningún diseño invente procesos que contradigan la realidad de StarLife (canje de envases 1×1, arqueo con 500 bidones, balance de efectivo en gaveta).
+5. **`shadcn`:** Audita que la interfaz no reinvente primitivos a mano y respete la jerarquía oficial de componentes accesibles.
+6. **`migrate-radix-to-base`:** Verifica la compatibilidad de props, traps de foco y manejo de eventos si se emplean o migran primitivas base.
 
 ---
 

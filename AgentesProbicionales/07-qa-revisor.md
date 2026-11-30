@@ -13,7 +13,7 @@ Verificar la implementación final entregada por el Agente 06. Ejecutar pruebas 
 - Salida del Agente 04: `docs/04-ui-tokens-y-componentes.md`
 - Salida del Agente 05: `docs/05-auditoria-diseno.md`
 - Salida del Agente 06: `docs/06-notas-implementacion.md` + Código fuente generado
-- Skills de verificación: `.agents/skills/break-ui/` y `.agents/skills/a11y-debugging/`
+- Skills de verificación: `.agents/skills/break-ui/`, `.agents/skills/a11y-debugging/`, `.agents/skills/shadcn/` (validación de accesibilidad nativa y trap focus) y `.agents/skills/migrate-radix-to-base/` (integridad de eventos y props).
 
 ## 4. Salida esperada
 - Archivo de salida: `docs/07-qa.md`

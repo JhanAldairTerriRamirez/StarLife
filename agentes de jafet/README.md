@@ -17,8 +17,8 @@ Garantizar que cada pantalla de StarLife:
 
 | Agente | Nombre | Rol Principal | Skills Asignados |
 | :--- | :--- | :--- | :--- |
-| **Agente 1** | **Diseñador Adaptativo (UI/UX)** | Arquitectura visual, layout responsivo por dispositivo, tipografía editorial y diseño de componentes. | `design-taste-frontend`, `high-end-visual-design`, `tailwind-design-system`, `apple-design`, `emil-design-eng` |
-| **Agente 2** | **Auditor Crítico (Anti-Slop)** | Destrucción controlada del diseño, detección de IA slop, prueba con datos extremos (break-ui), auditoría de ergonomía y accesibilidad. | `impeccable`, `break-ui`, `a11y-debugging`, `starlife-domain` |
+| **Agente 1** | **Diseñador Adaptativo (UI/UX)** | Arquitectura visual, layout responsivo por dispositivo, tipografía editorial y diseño de componentes. | `design-taste-frontend`, `high-end-visual-design`, `tailwind-design-system`, `apple-design`, `emil-design-eng`, `shadcn` |
+| **Agente 2** | **Auditor Crítico (Anti-Slop)** | Destrucción controlada del diseño, detección de IA slop, prueba con datos extremos (break-ui), auditoría de ergonomía y accesibilidad. | `impeccable`, `break-ui`, `a11y-debugging`, `starlife-domain`, `shadcn`, `migrate-radix-to-base` |
 
 ---
 

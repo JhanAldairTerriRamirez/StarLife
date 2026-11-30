@@ -19,6 +19,7 @@ Evaluar exhaustiva y objetivamente los documentos `docs/01-requisitos.md`, `docs
    - `backend/prisma/schema.prisma` y `DICCIONARIO_DE_DATOS_STARLIFE.txt` (Consistencia de entidades y modelos de datos).
 3. **Skills de Auditoría y Verificación del Proyecto:**
    - `.agents/skills/break-ui/SKILL.md` (Pruebas de estrés de interfaz, casos límite de datos extremos, textos largos y desbordes).
+   - `.agents/skills/shadcn/SKILL.md` (Auditoría de reglas de composición shadcn: no anidar tarjetas, usar Alert/Empty y evitar contenedores manuales).
    - `.agents/skills/a11y-debugging/SKILL.md` (Auditoría técnica de estándares WCAG AA: contraste ≥ 4.5:1, foco por teclado y áreas táctiles).
    - `.agents/skills/high-end-visual-design/SKILL.md` (Criterios estéticos de alto nivel, detección de "slop" y plantillas genéricas).
    - `.agents/skills/design-taste-frontend/SKILL.md` (Evaluación de sobriedad funcional y jerarquía centrada en la tarea).
