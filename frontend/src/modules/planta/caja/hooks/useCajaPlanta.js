@@ -38,6 +38,7 @@ export function useCajaPlanta() {
     const [turno, setTurno] = useState(TURNO_CERRADO_VACIO);
     const [gastos, setGastos] = useState([]);
     const [cargando, setCargando] = useState(false);
+    const [cargandoInicial, setCargandoInicial] = useState(() => Boolean(token));
     const [guardando, setGuardando] = useState(false);
 
     // 2. Rutas, Incidencias (Parte 3), Pagos Digitales y Movimientos (Parte 4)
@@ -84,6 +85,7 @@ export function useCajaPlanta() {
             toast.error(err.message || 'No se pudo consultar el estado de Caja.');
         } finally {
             setCargando(false);
+            setCargandoInicial(false);
         }
     }, [token]);
 
@@ -136,17 +138,18 @@ export function useCajaPlanta() {
             if (!token) return;
             setGuardando(true);
             try {
-                const turnoCreado = await abrirTurnoApi(token, datosApertura);
+                const res = await abrirTurnoApi(token, datosApertura);
+                const turnoCreado = res?.turno ?? res;
                 setTurno(turnoCreado);
                 setGastos([]);
                 setModalAperturaOpen(false);
                 notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
-                    titulo: '¡Turno de Caja Abierto!',
-                    mensaje: `Caja (${turnoCreado.turno}) aperturada con S/ ${Number(turnoCreado.montoApertura).toFixed(2)}.`,
+                    titulo: 'Caja abierta',
+                    mensaje: 'Ya se abrió la caja correctamente.',
                 });
-                toast.success(`Turno abierto con S/ ${Number(turnoCreado.montoApertura).toFixed(2)}.`);
+                toast.success('Caja abierta correctamente.');
             } catch (err) {
                 toast.error(err.message || 'No se pudo abrir el turno de caja.');
                 await cargarEstadoCaja();
@@ -154,7 +157,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const registrarNuevoGasto = useCallback(
@@ -346,6 +349,7 @@ export function useCajaPlanta() {
         incidencias,
         movimientos,
         cargando,
+        cargandoInicial,
         guardando,
         tabActiva,
         setTabActiva,

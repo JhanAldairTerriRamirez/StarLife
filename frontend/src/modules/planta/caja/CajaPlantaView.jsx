@@ -9,6 +9,7 @@ import HistorialMovimientosTab from './components/HistorialMovimientosTab';
 import ModalAperturaTurno from './components/ModalAperturaTurno';
 import ModalGastoOperativo from './components/ModalGastoOperativo';
 import ModalArqueoCierre from './components/ModalArqueoCierre';
+import CajaSkeleton from './components/CajaSkeleton';
 import { FIGMA_ICONS } from '../../../assets/figma';
 
 export default function CajaPlantaView() {
@@ -21,6 +22,7 @@ export default function CajaPlantaView() {
         choferes,
         incidencias,
         movimientos,
+        cargandoInicial,
         guardando,
         tabActiva,
         setTabActiva,
@@ -49,6 +51,10 @@ export default function CajaPlantaView() {
         anularGasto,
         cerrarTurnoConArqueo
     } = useCajaPlanta();
+
+    if (cargandoInicial) {
+        return <CajaSkeleton />;
+    }
 
     const rutasPorLiquidarCount = choferes.filter((c) => c.puedeLiquidar).length;
     const tabs = [

@@ -471,6 +471,36 @@
     }
   }
 
+  @keyframes starlifeSkeletonShimmer {
+    0% {
+      transform: translate3d(-100%, 0, 0);
+    }
+    100% {
+      transform: translate3d(100%, 0, 0);
+    }
+  }
+
+  .starlife-skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: #e2e8f0;
+  }
+
+  .starlife-skeleton-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translate3d(-100%, 0, 0);
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.72) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    animation: starlifeSkeletonShimmer 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    will-change: transform;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .starlife-step-forward,
     .starlife-step-backward {
@@ -479,6 +509,10 @@
     .starlife-option-card:hover,
     .starlife-option-card:active {
       transform: none;
+    }
+    .starlife-skeleton-shimmer::after {
+      animation: none;
+      display: none;
     }
   }
 }
