@@ -14,6 +14,7 @@ import {
 import { apiLimiter } from './middlewares/rateLimiter.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import pedidosRoutes from './modules/pedidos/pedidos.routes.js';
+import logisticaRoutes from './modules/logistica/logistica.routes.js';
 import cajaRoutes from './modules/caja/caja.routes.js';
 import reportesRoutes from './modules/reportes/reportes.routes.js';
 import inventarioRoutes from './modules/inventario/inventario.routes.js';
@@ -172,7 +173,7 @@ const noStore = (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
 };
-app.use(['/api/auth', '/api/pedidos', '/api/caja', '/api/reportes', '/api/inventario'], noStore);
+app.use(['/api/auth', '/api/pedidos', '/api/caja', '/api/reportes', '/api/inventario', '/api/logistica'], noStore);
 
 // Limitador general para las rutas bajo /api
 app.use('/api', apiLimiter);
@@ -201,6 +202,7 @@ app.use('/api/auth', authRoutes);
 
 // Rutas de Gestión de Pedidos y Portal B2B
 app.use('/api/pedidos', pedidosRoutes);
+app.use('/api/logistica', logisticaRoutes);
 app.use('/api/caja', cajaRoutes);
 app.use('/api/reportes', reportesRoutes);
 app.use('/api/inventario', inventarioRoutes);
@@ -250,6 +252,7 @@ if (esArchivoPrincipal && process.env.NODE_ENV !== 'test') {
         console.log(`🚀 Servidor escuchando en: http://localhost:${PORT}`);
         console.log(`📡 Rutas Auth:           http://localhost:${PORT}/api/auth`);
         console.log(`📦 Rutas Pedidos:        http://localhost:${PORT}/api/pedidos`);
+        console.log(`🚚 Rutas Logística:      http://localhost:${PORT}/api/logistica`);
         console.log(`🩺 Healthcheck:          http://localhost:${PORT}/api/health`);
         console.log(`==================================================\n`);
     });
