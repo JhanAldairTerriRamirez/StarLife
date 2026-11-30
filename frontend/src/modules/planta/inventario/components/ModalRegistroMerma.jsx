@@ -81,10 +81,8 @@ export default function ModalRegistroMerma({
                         onChange={(e) => setTipoOrigen(e.target.value)}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                     >
-                        <option value="Lavado Planta">Lavado Planta (descuenta de stock de vacíos)</option>
-                        <option value="Llenado Producción">Llenado Producción (descuenta de stock de vacíos)</option>
-                        <option value="Ruta Reparto">Ruta Reparto (en reparto / retorno chofer)</option>
-                        <option value="Almacén">Almacén (descuenta de stock de vacíos)</option>
+                        <option value="Lavado Planta">Lavado Planta (descuenta de vacíos)</option>
+                        <option value="Almacén">Almacén (descuenta de vacíos)</option>
                     </select>
                 </div>
 

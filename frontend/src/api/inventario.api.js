@@ -43,3 +43,14 @@ export function registrarLlenadoRapidoApi(token, payload) {
         body: payload,
     });
 }
+
+/**
+ * Registra la declaración de merma de vacíos en Planta (Vacíos -> Mermas) en inventario_bidon.
+ */
+export function registrarMermaApi(token, payload) {
+    return requestInventario('/merma', {
+        method: 'POST',
+        token,
+        body: payload,
+    });
+}

@@ -9,7 +9,7 @@ import TablaHistorialInventario from './components/TablaHistorialInventario';
 import Button from '../../../components/ui/Button';
 import { FIGMA_ICONS } from '../../../assets/figma';
 import { useAuth } from '../../../context/AuthContext';
-import { getEstadoInventarioApi, registrarLlenadoRapidoApi } from '../../../api/inventario.api';
+import { getEstadoInventarioApi, registrarLlenadoRapidoApi, registrarMermaApi } from '../../../api/inventario.api';
 import { normalizarMovimientoInventario } from './utils/inventarioHelpers';
 
 const STORAGE_INVENTARIO_KEY = 'starlife_inventario_stock';
@@ -254,36 +254,56 @@ export default function InventarioPage() {
         }
     }, [token]);
 
-    // Acción: Declarar Merma (solo vista previa local mientras se confirman reglas)
-    const handleConfirmarMerma = useCallback(({ cantidad, tipoOrigen, motivo, observacion }) => {
-        if (token) return;
-        setStockLocal((prev) => {
-            let nuevoVacios = prev.vacios;
-            let nuevoCustodia = prev.custodia;
-            if (tipoOrigen === 'Ruta Reparto' || tipoOrigen === 'ruta') {
-                nuevoCustodia = Math.max(0, prev.custodia - cantidad);
-            } else {
-                nuevoVacios = Math.max(0, prev.vacios - cantidad);
+    // Acción: Declarar Merma en Planta
+    const handleConfirmarMerma = useCallback(
+        async ({ cantidad, tipoOrigen, motivo, observacion }) => {
+            if (tieneRolInventario) {
+                if (operacionActivaRef.current) return;
+                operacionActivaRef.current = true;
+                try {
+                    const motivoBaja = (observacion && observacion.trim().length >= 5)
+                        ? observacion.trim()
+                        : motivo;
+                    const resp = await registrarMermaApi(token, {
+                        cantidad,
+                        origenMerma: tipoOrigen,
+                        tipoFallaRotura: motivo,
+                        motivoBaja,
+                    });
+                    toast.success(resp?.message || `Merma declarada: ${cantidad} envase(s) dados de baja.`);
+                    await cargarInventarioBackend();
+                } catch (err) {
+                    toast.error(err?.message || 'Error al registrar la merma en planta');
+                } finally {
+                    operacionActivaRef.current = false;
+                }
+                return;
             }
-            return {
-                ...prev,
-                vacios: nuevoVacios,
-                custodia: nuevoCustodia,
-                mermas: prev.mermas + cantidad
-            };
-        });
 
-        const nuevoMov = {
-            id: `mov-${Date.now()}`,
-            fecha: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-            tipo: 'MERMA',
-            detalle: `Merma de ${cantidad} envase(s): ${motivo} (${observacion})`,
-            responsable: 'Control de Calidad',
-            cantidad
-        };
-        setMovimientosLocal((prev) => [nuevoMov, ...prev]);
-        toast.error(`Vista previa: Merma declarada (${cantidad} envase(s)).`);
-    }, [token]);
+            if (token) return;
+
+            setStockLocal((prev) => {
+                const nuevoVacios = Math.max(0, prev.vacios - cantidad);
+                return {
+                    ...prev,
+                    vacios: nuevoVacios,
+                    mermas: prev.mermas + cantidad
+                };
+            });
+
+            const nuevoMov = {
+                id: `mov-${Date.now()}`,
+                fecha: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+                tipo: 'MERMA',
+                detalle: `Merma de ${cantidad} envase(s): ${motivo} (${observacion})`,
+                responsable: 'Control de Calidad',
+                cantidad
+            };
+            setMovimientosLocal((prev) => [nuevoMov, ...prev]);
+            toast.error(`Vista previa: Merma declarada (${cantidad} envase(s)).`);
+        },
+        [tieneRolInventario, token, cargarInventarioBackend]
+    );
 
     const sinBalanceInicial = tieneRolInventario && !cargandoBackend && !errorBackend && stockBackend === null;
 
