@@ -1,35 +1,49 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CATEGORIAS_GASTOS } from '../../../../utils/mockPedidos';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
+
+function generarRequestId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `gasto-${crypto.randomUUID()}`;
+    }
+    return `gasto-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export default function ModalGastoOperativo({
     isOpen,
     onClose,
     onGuardarGasto,
-    efectivoEnGaveta
+    efectivoEnGaveta,
+    guardando = false,
 }) {
     const [categoriaId, setCategoriaId] = useState('gasolina');
     const [monto, setMonto] = useState('');
     const [descripcion, setDescripcion] = useState('');
     const [comprobante, setComprobante] = useState('');
+    const requestIdRef = useRef(generarRequestId());
+
+    useEffect(() => {
+        if (isOpen) {
+            requestIdRef.current = generarRequestId();
+        }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
     const montoNum = parseFloat(monto) || 0;
     const esExcedido = typeof efectivoEnGaveta === 'number' && montoNum > efectivoEnGaveta;
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        if (isNaN(montoNum) || montoNum <= 0) return;
-        if (esExcedido) return;
+        if (isNaN(montoNum) || montoNum <= 0 || esExcedido || guardando) return;
 
-        onGuardarGasto({
+        await onGuardarGasto({
             categoriaId,
-            monto: montoNum,
+            monto: montoNum.toFixed(2),
             descripcion: descripcion.trim() || 'Gasto operativo de planta',
-            comprobante: comprobante.trim() || 'Vale Interno',
-            fecha: new Date().toLocaleDateString('es-PE')
+            comprobante: comprobante.trim(),
+            requestId: requestIdRef.current,
         });
 
         setMonto('');
@@ -45,11 +59,16 @@ export default function ModalGastoOperativo({
             maxWidth="max-w-md"
             footer={
                 <>
-                    <Button variant="secondary" onClick={onClose}>
+                    <Button variant="secondary" onClick={onClose} disabled={guardando}>
                         Cancelar
                     </Button>
-                    <Button variant="primary" type="submit" form="form-gasto-operativo" disabled={esExcedido || montoNum <= 0}>
-                        Guardar gasto
+                    <Button
+                        variant="primary"
+                        type="submit"
+                        form="form-gasto-operativo"
+                        disabled={esExcedido || montoNum <= 0 || guardando}
+                    >
+                        {guardando ? 'Guardando...' : 'Guardar gasto'}
                     </Button>
                 </>
             }
@@ -111,6 +130,8 @@ export default function ModalGastoOperativo({
                         placeholder="Ej. Combustible camioneta H2B-814"
                         value={descripcion}
                         onChange={(e) => setDescripcion(e.target.value)}
+                        minLength={3}
+                        maxLength={160}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                         required
                     />
@@ -126,6 +147,7 @@ export default function ModalGastoOperativo({
                         placeholder="Ej. B001-4921 o Vale de chofer"
                         value={comprobante}
                         onChange={(e) => setComprobante(e.target.value)}
+                        maxLength={35}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                     />
                 </div>

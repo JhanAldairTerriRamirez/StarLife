@@ -13,10 +13,12 @@ import { FIGMA_ICONS } from '../../../assets/figma';
 
 export default function CajaPlantaView() {
     const {
+        cajeroNombre,
         turno,
         pedidos,
         gastos,
         choferes,
+        guardando,
         tabActiva,
         setTabActiva,
         notificacion,
@@ -40,6 +42,7 @@ export default function CajaPlantaView() {
         rechazarPago,
         liquidarChofer,
         registrarNuevoGasto,
+        anularGasto,
         cerrarTurnoConArqueo
     } = useCajaPlanta();
 
@@ -193,7 +196,10 @@ export default function CajaPlantaView() {
                 <GastosCajaChicaTab
                     gastos={gastos}
                     totalGastosTurno={totalGastosTurno}
+                    turnoAbierto={turno.estado === 'ABIERTO'}
                     onOpenModalGasto={() => setModalGastoOpen(true)}
+                    onAnularGasto={anularGasto}
+                    guardando={guardando}
                 />
             )}
 
@@ -210,6 +216,8 @@ export default function CajaPlantaView() {
                 isOpen={modalAperturaOpen}
                 onClose={() => setModalAperturaOpen(false)}
                 onConfirmarApertura={abrirNuevoTurno}
+                cajeroNombre={cajeroNombre}
+                guardando={guardando}
             />
 
             <ModalGastoOperativo
@@ -217,6 +225,7 @@ export default function CajaPlantaView() {
                 onClose={() => setModalGastoOpen(false)}
                 onGuardarGasto={registrarNuevoGasto}
                 efectivoEnGaveta={efectivoEnGaveta}
+                guardando={guardando}
             />
 
             <ModalArqueoCierre

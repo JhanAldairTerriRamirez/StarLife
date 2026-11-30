@@ -1,22 +1,32 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
 
 export default function ModalAperturaTurno({
     isOpen,
     onClose,
-    onConfirmarApertura
+    onConfirmarApertura,
+    cajeroNombre = '',
+    guardando = false,
 }) {
+    const turnoDefault = new Date().getHours() < 13 ? 'Mañana' : 'Tarde';
+    const [turno, setTurno] = useState(turnoDefault);
     const [montoApertura, setMontoApertura] = useState('150.00');
-    const [nombreCajero, setNombreCajero] = useState('Marcos Benites (Cajero Principal)');
+
+    useEffect(() => {
+        if (isOpen) {
+            setTurno(new Date().getHours() < 13 ? 'Mañana' : 'Tarde');
+            setMontoApertura('150.00');
+        }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         const montoNum = parseFloat(montoApertura);
-        if (isNaN(montoNum) || montoNum < 0) return;
-        onConfirmarApertura(montoNum, nombreCajero);
+        if (isNaN(montoNum) || montoNum < 0 || guardando) return;
+        await onConfirmarApertura({ turno, montoApertura: montoNum.toFixed(2) });
     };
 
     return (
@@ -27,28 +37,38 @@ export default function ModalAperturaTurno({
             maxWidth="max-w-md"
             footer={
                 <>
-                    <Button variant="secondary" onClick={onClose}>
+                    <Button variant="secondary" onClick={onClose} disabled={guardando}>
                         Cancelar
                     </Button>
-                    <Button variant="primary" type="submit" form="form-apertura-turno">
-                        Abrir turno
+                    <Button variant="primary" type="submit" form="form-apertura-turno" disabled={guardando}>
+                        {guardando ? 'Abriendo...' : 'Abrir turno'}
                     </Button>
                 </>
             }
         >
             <form id="form-apertura-turno" onSubmit={handleSubmit} className="space-y-3.5 text-xs">
                 <div className="space-y-1">
-                    <label htmlFor="nombre-cajero" className="font-semibold text-slate-700 block">
+                    <label className="font-semibold text-slate-700 block">
                         Cajero responsable
                     </label>
-                    <input
-                        id="nombre-cajero"
-                        type="text"
-                        value={nombreCajero}
-                        onChange={(e) => setNombreCajero(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
-                        required
-                    />
+                    <div className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center text-xs font-medium text-slate-800">
+                        {cajeroNombre || 'Cajero autenticado'}
+                    </div>
+                </div>
+
+                <div className="space-y-1">
+                    <label htmlFor="turno-apertura" className="font-semibold text-slate-700 block">
+                        Turno operativo
+                    </label>
+                    <select
+                        id="turno-apertura"
+                        value={turno}
+                        onChange={(e) => setTurno(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                    >
+                        <option value="Mañana">Mañana</option>
+                        <option value="Tarde">Tarde</option>
+                    </select>
                 </div>
 
                 <div className="space-y-1">
