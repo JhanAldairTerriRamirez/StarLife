@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
+import { validarDocumentoIdentidad, validarRucSunat } from '../../../../utils/validacionesSunat';
 
 export default function ModalNuevoCliente({
     isOpen,
@@ -21,8 +22,9 @@ export default function ModalNuevoCliente({
     const handleSubmit = (e) => {
         e.preventDefault();
         const rucLimpio = ruc.trim();
-        if (rucLimpio.length !== 11 && rucLimpio.length !== 8) {
-            setError('El número de documento debe tener 11 dígitos (RUC) u 8 dígitos (DNI).');
+        const validacionDoc = validarDocumentoIdentidad(rucLimpio);
+        if (!validacionDoc.valido) {
+            setError(validacionDoc.error || 'Número de documento inválido.');
             return;
         }
 
@@ -78,7 +80,7 @@ export default function ModalNuevoCliente({
                             setRuc(e.target.value.replace(/\D/g, ''));
                             setError(null);
                         }}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                        className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                         required
                         autoFocus
                     />
@@ -94,7 +96,7 @@ export default function ModalNuevoCliente({
                         placeholder="Ej. Bodega Santa Rosa E.I.R.L."
                         value={razonSocial}
                         onChange={(e) => setRazonSocial(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                        className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                         required
                     />
                 </div>
@@ -110,7 +112,7 @@ export default function ModalNuevoCliente({
                             placeholder="Ej. Rosa García"
                             value={encargado}
                             onChange={(e) => setEncargado(e.target.value)}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                            className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                             required
                         />
                     </div>
@@ -126,7 +128,7 @@ export default function ModalNuevoCliente({
                             placeholder="Ej. 942 909 367"
                             value={telefono}
                             onChange={(e) => setTelefono(e.target.value.replace(/\D/g, ''))}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                            className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                             required
                         />
                     </div>
@@ -143,7 +145,7 @@ export default function ModalNuevoCliente({
                             placeholder="Ej. Av. José Pardo 1240"
                             value={direccion}
                             onChange={(e) => setDireccion(e.target.value)}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                            className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                             required
                         />
                     </div>
@@ -156,7 +158,7 @@ export default function ModalNuevoCliente({
                             id="cli-distrito"
                             value={distrito}
                             onChange={(e) => setDistrito(e.target.value)}
-                            className="w-full h-9 px-2 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                            className="w-full min-h-[44px] px-2 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                         >
                             <option value="Chimbote">Chimbote</option>
                             <option value="Nuevo Chimbote">Nvo Chimbote</option>
@@ -168,7 +170,7 @@ export default function ModalNuevoCliente({
 
                 <div className="space-y-1">
                     <label htmlFor="cli-cupo" className="font-semibold text-slate-700 block">
-                        Cupo máximo asignado de envases en custodia (20L)
+                        Límite máximo de envases en préstamo (20L)
                     </label>
                     <input
                         id="cli-cupo"
@@ -177,7 +179,7 @@ export default function ModalNuevoCliente({
                         max="200"
                         value={cupoMaximo}
                         onChange={(e) => setCupoMaximo(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                        className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                         required
                     />
                     <p className="text-slate-500 text-xs">

@@ -1,14 +1,6 @@
 import React from 'react';
-import { 
-    DollarSign, 
-    TrendingUp, 
-    Percent, 
-    RefreshCw, 
-    Package, 
-    Receipt 
-} from 'lucide-react';
 import MetricStrip from '../../../../components/ui/MetricStrip';
-import { formatearSoles, formatearConteo } from '../../../../utils/formatters';
+import { formatearSoles, formatearBidones } from '../../../../utils/formatters';
 
 export default function ReportesMetricsStrip({
     facturacionTotal = 0,
@@ -20,40 +12,34 @@ export default function ReportesMetricsStrip({
 }) {
     const metrics = [
         {
-            label: "Facturación Neta",
+            label: 'Facturación Neta',
             value: formatearSoles(facturacionTotal),
-            subtext: "Ingresos cobrados período",
-            icon: DollarSign
+            subtext: 'Ingresos del período',
         },
         {
-            label: "Egresos de Planta",
+            label: 'Egresos de Planta',
             value: formatearSoles(gastosTotal),
-            subtext: "Costos operativos registrados",
-            icon: Receipt
+            subtext: 'Costos operativos',
         },
         {
-            label: "Margen Operativo",
+            label: 'Margen Operativo',
             value: `${margenOperativo.toFixed(1)}%`,
-            subtext: "Rendimiento comercial",
-            icon: Percent
+            subtext: 'Rendimiento comercial',
         },
         {
-            label: "Tasa Retorno Envases",
+            label: 'Retorno Envases',
             value: `${tasaRetorno}%`,
-            subtext: "Recuperación en mercado",
-            icon: RefreshCw
+            subtext: 'Recuperación mercado',
         },
         {
-            label: "Volumen Despachado",
-            value: `${formatearConteo(totalBidones)} un.`,
-            subtext: "Bidones 20L distribuidos",
-            icon: Package
+            label: 'Despacho Total',
+            value: formatearBidones(totalBidones),
+            subtext: 'Bidones 20L entregados',
         },
         {
-            label: "Ticket Promedio",
+            label: 'Ticket Promedio',
             value: formatearSoles(ticketPromedio),
-            subtext: "Por pedido B2B entregado",
-            icon: TrendingUp
+            subtext: 'Por pedido entregado',
         }
     ];
 

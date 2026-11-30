@@ -1,12 +1,13 @@
 import React from 'react';
-import { Droplets, RefreshCw, Store, AlertOctagon, ShieldCheck } from 'lucide-react';
 import MetricStrip from '../../../../components/ui/MetricStrip';
-import { formatearConteo } from '../../../../utils/formatters';
+import StatusBadge from '../../../../components/ui/StatusBadge';
+import { formatearBidones } from '../../../../utils/formatters';
+import { FIGMA_ICONS } from '../../../../assets/figma';
 
-export default function BalanceMetricStrip({ 
-    stockLlenos = 0, 
-    stockVacios = 0, 
-    stockCustodia = 0, 
+export default function BalanceMetricStrip({
+    stockLlenos = 0,
+    stockVacios = 0,
+    stockCustodia = 0,
     stockMermas = 0,
     totalParque = 3000
 }) {
@@ -15,61 +16,66 @@ export default function BalanceMetricStrip({
 
     const metrics = [
         {
-            label: "1. Llenos en Planta",
-            value: `${formatearConteo(stockLlenos)} un.`,
-            subtext: "Listos para despacho",
-            icon: Droplets
+            label: '1. Llenos en Planta',
+            value: formatearBidones(stockLlenos),
+            subtext: 'Listos para despacho',
         },
         {
-            label: "2. Vacíos en Patio",
-            value: `${formatearConteo(stockVacios)} un.`,
-            subtext: "Disponibles para lavado",
-            icon: RefreshCw
+            label: '2. Vacíos en Planta',
+            value: formatearBidones(stockVacios),
+            subtext: 'Listos para lavado',
         },
         {
-            label: "3. En Custodia Clientes",
-            value: `${formatearConteo(stockCustodia)} un.`,
-            subtext: "Préstamo activo en bodegas",
-            icon: Store
+            label: '3. Envases en Clientes',
+            value: formatearBidones(stockCustodia),
+            subtext: 'Bidones prestados en bodegas',
         },
         {
-            label: "4. Mermas Acumuladas",
-            value: `${formatearConteo(stockMermas)} un.`,
-            subtext: "Envases dañados / baja",
-            icon: AlertOctagon
+            label: '4. Envases de Baja / Rotos',
+            value: formatearBidones(stockMermas),
+            subtext: 'Envases dañados / rotos',
         }
     ];
 
     return (
-        <div className="space-y-2">
+        <div className="space-y-[8px]">
             <MetricStrip metrics={metrics} />
 
             {/* Barra de Ecuación de Conservación Patrimonial */}
-            <div className="flex items-center justify-between px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-xs shadow-2xs">
-                <div className="flex items-center gap-2">
-                    <ShieldCheck className={`w-4 h-4 ${isCuadrado ? 'text-emerald-700' : 'text-amber-700'}`} />
-                    <span className="font-semibold text-slate-700">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-[14px] py-[8px] bg-white border border-[#dce5ef] rounded-[10px] text-[12px] leading-[16px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                <div className="flex items-center gap-[8px] flex-wrap">
+                    <img
+                        src={FIGMA_ICONS.shieldGreen}
+                        alt=""
+                        className="size-[16px] shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span className="font-semibold text-[#334155]">
                         Ecuación de Conservación:
                     </span>
-                    <span className="font-sans tabular-nums text-slate-600 hidden sm:inline">
+                    <span className="font-sans tabular-nums text-[#475569] hidden sm:inline">
                         Llenos ({stockLlenos}) + Vacíos ({stockVacios}) + Custodia ({stockCustodia}) + Mermas ({stockMermas}) =
                     </span>
-                    <strong className="font-sans font-bold tabular-nums text-slate-900">
-                        {formatearConteo(totalCalculado)} un.
+                    <strong className="font-sans font-bold tabular-nums text-[#0f172a]">
+                        {formatearBidones(totalCalculado)}
                     </strong>
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <span className="text-slate-500 font-medium hidden md:inline">
-                        Parque calibrado: <strong className="tabular-nums font-semibold text-slate-800">{formatearConteo(totalParque)} un.</strong>
+                <div className="flex items-center gap-[8px]">
+                    <span className="text-[#64748b] font-medium hidden md:inline">
+                        Parque calibrado:{' '}
+                        <strong className="tabular-nums font-semibold text-[#1e293b]">
+                            {formatearBidones(totalParque)}
+                        </strong>
                     </span>
-                    <span className={`px-2 py-0.5 rounded-md font-semibold text-xs border ${
-                        isCuadrado 
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                    }`}>
-                        {isCuadrado ? 'Parque Íntegro 100%' : `Discrepancia: ${totalCalculado - totalParque > 0 ? '+' : ''}${totalCalculado - totalParque}`}
-                    </span>
+                    <StatusBadge
+                        variant={isCuadrado ? 'outline' : 'danger'}
+                        iconSrc={isCuadrado ? FIGMA_ICONS.checkStatus : FIGMA_ICONS.mermaBadge}
+                    >
+                        {isCuadrado
+                            ? 'Parque íntegro 100%'
+                            : `Discrepancia: ${totalCalculado - totalParque > 0 ? '+' : ''}${totalCalculado - totalParque}`}
+                    </StatusBadge>
                 </div>
             </div>
         </div>

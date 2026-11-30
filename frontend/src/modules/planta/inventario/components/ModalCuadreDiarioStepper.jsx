@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
-import { CheckCircle2, AlertTriangle, ArrowRight, ArrowLeft } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
-import { formatearConteo } from '../../../../utils/formatters';
+import { FIGMA_ICONS } from '../../../../assets/figma';
 
 export default function ModalCuadreDiarioStepper({
     isOpen,
@@ -13,15 +13,10 @@ export default function ModalCuadreDiarioStepper({
 }) {
     const [paso, setPaso] = useState(1);
 
-    // Paso 1: Conteo en Planta
     const [plantaLlenos, setPlantaLlenos] = useState(String(stockTeoricoLlenos));
     const [plantaVacios, setPlantaVacios] = useState(String(stockTeoricoVacios));
-
-    // Paso 2: Conteo en Vehículos
     const [vehiculosLlenos, setVehiculosLlenos] = useState('0');
     const [vehiculosVacios, setVehiculosVacios] = useState('0');
-
-    // Paso 3: Justificación
     const [justificacion, setJustificacion] = useState('');
     const [errorJustificacion, setErrorJustificacion] = useState(null);
 
@@ -56,7 +51,8 @@ export default function ModalCuadreDiarioStepper({
             isOpen={isOpen}
             onClose={onClose}
             title={`Protocolo de Conteo Físico y Cuadre Diario (Paso ${paso} de 3)`}
-            maxWidth="max-w-lg"
+            maxWidth="max-w-[512px]"
+            roundedClass="sm:rounded-[8px] rounded-t-[8px]"
             footer={
                 <>
                     {paso > 1 ? (
@@ -71,7 +67,10 @@ export default function ModalCuadreDiarioStepper({
 
                     {paso < 3 ? (
                         <Button variant="primary" onClick={() => setPaso((p) => p + 1)}>
-                            Siguiente paso <ArrowRight className="w-4 h-4 ml-1 inline" />
+                            <span className="inline-flex items-center gap-[8px]">
+                                <span>Siguiente paso</span>
+                                <img src={FIGMA_ICONS.arrowRightWhite} alt="" className="size-[16px]" aria-hidden="true" />
+                            </span>
                         </Button>
                     ) : (
                         <Button variant="primary" onClick={handleFinalizar} icon={CheckCircle2}>
@@ -81,22 +80,22 @@ export default function ModalCuadreDiarioStepper({
                 </>
             }
         >
-            <div className="space-y-4 text-xs">
-                {/* Indicador visual de los 3 pasos */}
-                <div className="grid grid-cols-3 gap-2 pb-2 border-b border-slate-200">
+            <div className="space-y-[16px] text-[12px] leading-[16px]">
+                {/* Indicador de los 3 pasos */}
+                <div className="grid grid-cols-3 gap-[8px] pb-[8px] border-b border-[#e2e8f0]">
                     {[
-                        { num: 1, label: "1. En Planta" },
-                        { num: 2, label: "2. En Vehículos" },
-                        { num: 3, label: "3. Conciliación" }
+                        { num: 1, label: '1. En Planta' },
+                        { num: 2, label: '2. En Vehículos' },
+                        { num: 3, label: '3. Conciliación' }
                     ].map((step) => (
-                        <div 
+                        <div
                             key={step.num}
-                            className={`text-center py-1.5 rounded-md font-semibold ${
-                                paso === step.num 
-                                    ? 'bg-sky-700 text-white shadow-2xs' 
-                                    : paso > step.num 
-                                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
-                                    : 'bg-slate-100 text-slate-500'
+                            className={`text-center py-[6px] rounded-[6px] font-semibold text-[12px] leading-[16px] ${
+                                paso === step.num
+                                    ? 'bg-[#0369a1] text-white shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]'
+                                    : paso > step.num
+                                    ? 'bg-[#ecfdf5] text-[#047857] border border-[#a7f3d0]'
+                                    : 'bg-[#f1f5f9] text-[#64748b]'
                             }`}
                         >
                             {step.label}
@@ -104,16 +103,16 @@ export default function ModalCuadreDiarioStepper({
                     ))}
                 </div>
 
-                {/* Paso 1: Conteo en Planta */}
+                {/* Paso 1 */}
                 {paso === 1 && (
-                    <div className="space-y-3 animate-in fade-in duration-140">
-                        <p className="text-slate-600">
-                            Ingresa el conteo físico verificado en el piso de producción y patio de lavado:
+                    <div className="space-y-[12px] animate-in fade-in duration-140">
+                        <p className="text-[#475569] text-[12px] leading-[16px]">
+                            Ingresa el conteo físico verificado en el área de envasado y lavado de planta:
                         </p>
 
-                        <div className="space-y-1">
-                            <label htmlFor="planta-llenos" className="font-semibold text-slate-700 block">
-                                Bidones Llenos 20L en piso (Teórico: {stockTeoricoLlenos} un.)
+                        <div className="space-y-[4px]">
+                            <label htmlFor="planta-llenos" className="font-semibold text-[#334155] block">
+                                Bidones Llenos 20L en piso (Teórico: {stockTeoricoLlenos} bidones)
                             </label>
                             <input
                                 id="planta-llenos"
@@ -121,15 +120,15 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={plantaLlenos}
                                 onChange={(e) => setPlantaLlenos(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
                                 required
                                 autoFocus
                             />
                         </div>
 
-                        <div className="space-y-1">
-                            <label htmlFor="planta-vacios" className="font-semibold text-slate-700 block">
-                                Bidones Vacíos 20L en patio (Teórico: {stockTeoricoVacios} un.)
+                        <div className="space-y-[4px]">
+                            <label htmlFor="planta-vacios" className="font-semibold text-[#334155] block">
+                                Bidones Vacíos 20L en planta (Teórico: {stockTeoricoVacios} bidones)
                             </label>
                             <input
                                 id="planta-vacios"
@@ -137,22 +136,22 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={plantaVacios}
                                 onChange={(e) => setPlantaVacios(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
                                 required
                             />
                         </div>
                     </div>
                 )}
 
-                {/* Paso 2: Conteo en Vehículos */}
+                {/* Paso 2 */}
                 {paso === 2 && (
-                    <div className="space-y-3 animate-in fade-in duration-140">
-                        <p className="text-slate-600">
+                    <div className="space-y-[12px] animate-in fade-in duration-140">
+                        <p className="text-[#475569]">
                             Si quedaron bidones cargados en camionetas o furgones al pernoctar, ingrésalos aquí:
                         </p>
 
-                        <div className="space-y-1">
-                            <label htmlFor="vehiculos-llenos" className="font-semibold text-slate-700 block">
+                        <div className="space-y-[4px]">
+                            <label htmlFor="vehiculos-llenos" className="font-semibold text-[#334155] block">
                                 Bidones Llenos 20L a bordo de unidades
                             </label>
                             <input
@@ -161,14 +160,14 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={vehiculosLlenos}
                                 onChange={(e) => setVehiculosLlenos(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
                                 required
                                 autoFocus
                             />
                         </div>
 
-                        <div className="space-y-1">
-                            <label htmlFor="vehiculos-vacios" className="font-semibold text-slate-700 block">
+                        <div className="space-y-[4px]">
+                            <label htmlFor="vehiculos-vacios" className="font-semibold text-[#334155] block">
                                 Bidones Vacíos 20L a bordo de unidades
                             </label>
                             <input
@@ -177,18 +176,18 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={vehiculosVacios}
                                 onChange={(e) => setVehiculosVacios(e.target.value)}
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
                                 required
                             />
                         </div>
                     </div>
                 )}
 
-                {/* Paso 3: Conciliación Matemática y Justificación */}
+                {/* Paso 3 */}
                 {paso === 3 && (
-                    <div className="space-y-3 animate-in fade-in duration-140">
-                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-                            <span className="font-bold text-slate-900 block">
+                    <div className="space-y-[12px] animate-in fade-in duration-140">
+                        <div className="p-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-[8px] space-y-2">
+                            <span className="font-bold text-[#0f172a] block">
                                 Resumen de Conciliación Física vs Teórica
                             </span>
 
@@ -196,31 +195,31 @@ export default function ModalCuadreDiarioStepper({
                                 <div>
                                     <span className="text-slate-500 block">Llenos (Físico vs Teórico):</span>
                                     <span className="font-sans font-semibold tabular-nums text-slate-900 block text-sm">
-                                        {totalFisicoLlenos} vs {stockTeoricoLlenos} un.
+                                        {totalFisicoLlenos} vs {stockTeoricoLlenos} bidones
                                     </span>
                                     <span className={`font-semibold tabular-nums ${
                                         deltaLlenos === 0 ? 'text-emerald-700' : 'text-rose-700'
                                     }`}>
-                                        Δ {deltaLlenos >= 0 ? `+${deltaLlenos}` : deltaLlenos} un.
+                                        Δ {deltaLlenos >= 0 ? `+${deltaLlenos}` : deltaLlenos} bidones
                                     </span>
                                 </div>
 
                                 <div>
                                     <span className="text-slate-500 block">Vacíos (Físico vs Teórico):</span>
                                     <span className="font-sans font-semibold tabular-nums text-slate-900 block text-sm">
-                                        {totalFisicoVacios} vs {stockTeoricoVacios} un.
+                                        {totalFisicoVacios} vs {stockTeoricoVacios} bidones
                                     </span>
                                     <span className={`font-semibold tabular-nums ${
                                         deltaVacios === 0 ? 'text-emerald-700' : 'text-rose-700'
                                     }`}>
-                                        Δ {deltaVacios >= 0 ? `+${deltaVacios}` : deltaVacios} un.
+                                        Δ {deltaVacios >= 0 ? `+${deltaVacios}` : deltaVacios} bidones
                                     </span>
                                 </div>
                             </div>
                         </div>
 
                         {hayDescuadre ? (
-                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-2">
+                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] space-y-2">
                                 <div className="flex items-center gap-2 text-amber-800 font-bold">
                                     <AlertTriangle className="w-4 h-4 shrink-0" />
                                     <span>Se detectó diferencia entre el conteo y el sistema</span>
@@ -238,7 +237,7 @@ export default function ModalCuadreDiarioStepper({
                                             setJustificacion(e.target.value);
                                             setErrorJustificacion(null);
                                         }}
-                                        className="w-full p-2 rounded-lg border border-amber-300 text-xs text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                        className="w-full p-2 rounded-[8px] border border-amber-300 text-xs text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                                         required
                                     />
                                     {errorJustificacion && (
@@ -247,7 +246,7 @@ export default function ModalCuadreDiarioStepper({
                                 </div>
                             </div>
                         ) : (
-                            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 text-emerald-800">
+                            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[8px] flex items-center gap-2 text-emerald-800">
                                 <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
                                 <div>
                                     <strong className="block">¡Inventario Cuadrado al 100%!</strong>

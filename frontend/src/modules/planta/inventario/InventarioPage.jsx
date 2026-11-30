@@ -1,19 +1,16 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { 
-    Boxes, 
-    Droplets, 
-    ClipboardCheck, 
-    AlertOctagon, 
-    Plus,
-    RotateCcw
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
+import { RefreshCw, AlertTriangle, Eye, Lock } from 'lucide-react';
 import BalanceMetricStrip from './components/BalanceMetricStrip';
 import ModalLlenadoRapido from './components/ModalLlenadoRapido';
 import ModalCuadreDiarioStepper from './components/ModalCuadreDiarioStepper';
 import ModalRegistroMerma from './components/ModalRegistroMerma';
 import TablaHistorialInventario from './components/TablaHistorialInventario';
 import Button from '../../../components/ui/Button';
+import { FIGMA_ICONS } from '../../../assets/figma';
+import { useAuth } from '../../../context/AuthContext';
+import { getEstadoInventarioApi, registrarLlenadoRapidoApi } from '../../../api/inventario.api';
+import { normalizarMovimientoInventario } from './utils/inventarioHelpers';
 
 const STORAGE_INVENTARIO_KEY = 'starlife_inventario_stock';
 const STORAGE_MOVIMIENTOS_KEY = 'starlife_inventario_movimientos';
@@ -27,66 +24,113 @@ const STOCK_DEFAULT = {
 };
 
 const MOVIMIENTOS_INICIALES = [
-    { id: 'mov-1', fecha: 'Hoy 11:30', tipo: 'LLENADO', detalle: 'Llenado rápido tanda mañana (Lote #41)', responsable: 'Juan Paredes', cantidad: 50, signo: '+' },
-    { id: 'mov-2', fecha: 'Hoy 09:15', tipo: 'DESPACHO', detalle: 'Carga a Camioneta H2B-814 (Ruta Centro)', responsable: 'Carlos Mendoza', cantidad: 40, signo: '-' },
-    { id: 'mov-3', fecha: 'Hoy 08:00', tipo: 'LLENADO', detalle: 'Llenado rápido apertura de jornada', responsable: 'Juan Paredes', cantidad: 80, signo: '+' },
-    { id: 'mov-4', fecha: 'Ayer 17:45', tipo: 'CUADRE', detalle: 'Cuadre físico de cierre sin discrepancia', responsable: 'Supervisor Planta', cantidad: 450, signo: '=' },
-    { id: 'mov-5', fecha: 'Ayer 15:20', tipo: 'MERMA', detalle: 'Fisura en base detectada en lavadora', responsable: 'Operador Lavado', cantidad: 1, signo: '-' }
+    { id: 'mov-1', fecha: 'Hoy 11:30', tipo: 'LLENADO', detalle: 'Llenado turno mañana (Lote #41)', responsable: 'Juan Paredes', cantidad: 50 },
+    { id: 'mov-2', fecha: 'Hoy 09:15', tipo: 'DESPACHO', detalle: 'Carga a Camioneta H2B-814 (Ruta Centro)', responsable: 'Carlos Mendoza', cantidad: 40 },
+    { id: 'mov-3', fecha: 'Hoy 08:00', tipo: 'LLENADO', detalle: 'Llenado rápido apertura de jornada', responsable: 'Juan Paredes', cantidad: 80 },
+    { id: 'mov-4', fecha: 'Ayer 17:45', tipo: 'CUADRE', detalle: 'Cuadre físico de cierre sin discrepancia', responsable: 'Supervisor Planta', cantidad: 450 },
+    { id: 'mov-5', fecha: 'Ayer 15:20', tipo: 'MERMA', detalle: 'Fisura en base detectada en lavadora', responsable: 'Operador Lavado', cantidad: 1 }
 ];
 
-export default function InventarioPage() {
-    const [stock, setStock] = useState(() => {
-        try {
-            const data = localStorage.getItem(STORAGE_INVENTARIO_KEY);
-            return data ? JSON.parse(data) : STOCK_DEFAULT;
-        } catch {
-            return STOCK_DEFAULT;
-        }
-    });
+function leerStockLocalPreview() {
+    try {
+        const data = localStorage.getItem(STORAGE_INVENTARIO_KEY);
+        return data ? JSON.parse(data) : STOCK_DEFAULT;
+    } catch {
+        return STOCK_DEFAULT;
+    }
+}
 
-    const [movimientos, setMovimientos] = useState(() => {
-        try {
-            const data = localStorage.getItem(STORAGE_MOVIMIENTOS_KEY);
-            return data ? JSON.parse(data) : MOVIMIENTOS_INICIALES;
-        } catch {
-            return MOVIMIENTOS_INICIALES;
-        }
-    });
+function leerMovimientosLocalPreview() {
+    try {
+        const data = localStorage.getItem(STORAGE_MOVIMIENTOS_KEY);
+        return data ? JSON.parse(data) : MOVIMIENTOS_INICIALES;
+    } catch {
+        return MOVIMIENTOS_INICIALES;
+    }
+}
+
+export default function InventarioPage() {
+    const { token, user, loading: authLoading } = useAuth();
+    const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
+    const tieneRolInventario = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario));
+    const sesionSinPermiso = Boolean(token && !tieneRolInventario);
+
+    // Estado vista previa local (sin sesión)
+    const [stockLocal, setStockLocal] = useState(leerStockLocalPreview);
+    const [movimientosLocal, setMovimientosLocal] = useState(leerMovimientosLocalPreview);
+
+    // Estado real backend
+    const [stockBackend, setStockBackend] = useState(null);
+    const [movimientosBackend, setMovimientosBackend] = useState([]);
+    const [cargandoBackend, setCargandoBackend] = useState(false);
+    const [errorBackend, setErrorBackend] = useState(null);
+    const [guardandoLlenado, setGuardandoLlenado] = useState(false);
+    const operacionActivaRef = useRef(false);
 
     // Modales
     const [modalLlenadoOpen, setModalLlenadoOpen] = useState(false);
     const [modalCuadreOpen, setModalCuadreOpen] = useState(false);
     const [modalMermaOpen, setModalMermaOpen] = useState(false);
 
-    // Persistencia
-    useEffect(() => {
+    const cargarInventarioBackend = useCallback(async () => {
+        if (!token || !tieneRolInventario) return;
+        setCargandoBackend(true);
+        setErrorBackend(null);
         try {
-            localStorage.setItem(STORAGE_INVENTARIO_KEY, JSON.stringify(stock));
-            localStorage.setItem(STORAGE_MOVIMIENTOS_KEY, JSON.stringify(movimientos));
-        } catch (e) {
-            console.error('Error guardando inventario:', e);
+            const resp = await getEstadoInventarioApi(token);
+            const data = resp?.data || {};
+            setStockBackend(data.stock || null);
+            const movs = Array.isArray(data.movimientos)
+                ? data.movimientos.map(normalizarMovimientoInventario).filter(Boolean)
+                : [];
+            setMovimientosBackend(movs);
+        } catch (err) {
+            setErrorBackend(err?.message || 'No se pudo cargar el inventario desde el servidor.');
+        } finally {
+            setCargandoBackend(false);
         }
-    }, [stock, movimientos]);
+    }, [token, tieneRolInventario]);
 
-    // Sincronización reactiva con Despacho
     useEffect(() => {
+        if (authLoading || !tieneRolInventario) return;
+        cargarInventarioBackend();
+    }, [authLoading, tieneRolInventario, cargarInventarioBackend]);
+
+    // Persistencia localStorage SOLO en vista previa local (sin sesión autenticada)
+    useEffect(() => {
+        if (authLoading || token) return;
+        try {
+            localStorage.setItem(STORAGE_INVENTARIO_KEY, JSON.stringify(stockLocal));
+            localStorage.setItem(STORAGE_MOVIMIENTOS_KEY, JSON.stringify(movimientosLocal));
+        } catch (e) {
+            console.error('Error guardando inventario preview:', e);
+        }
+    }, [stockLocal, movimientosLocal, authLoading, token]);
+
+    // Sincronización local SOLO cuando no hay sesión conectada
+    useEffect(() => {
+        if (token) return undefined;
+
         const handleDespacho = (e) => {
             const cant = e.detail?.bidonesDespachados || 0;
             if (cant > 0) {
-                setStock((prev) => ({
-                    ...prev,
-                    llenos: Math.max(0, prev.llenos - cant)
-                }));
+                setStockLocal((prev) => {
+                    const despachadosReales = Math.min(cant, prev.llenos);
+                    return {
+                        ...prev,
+                        llenos: prev.llenos - despachadosReales,
+                        custodia: prev.custodia + despachadosReales
+                    };
+                });
                 const nuevoMov = {
                     id: `mov-${Date.now()}`,
                     fecha: 'Hoy (En ruta)',
                     tipo: 'DESPACHO',
                     detalle: `Despacho de ${cant} bidones llenos a ruta`,
                     responsable: 'Supervisor Despacho',
-                    cantidad: cant,
-                    signo: '-'
+                    cantidad: cant
                 };
-                setMovimientos((prev) => [nuevoMov, ...prev]);
+                setMovimientosLocal((prev) => [nuevoMov, ...prev]);
             }
         };
 
@@ -94,7 +138,7 @@ export default function InventarioPage() {
             const vacios = e.detail?.vaciosRetornados || 0;
             const mermas = e.detail?.mermas || 0;
             if (vacios > 0 || mermas > 0) {
-                setStock((prev) => ({
+                setStockLocal((prev) => ({
                     ...prev,
                     vacios: prev.vacios + vacios,
                     mermas: prev.mermas + mermas,
@@ -105,11 +149,10 @@ export default function InventarioPage() {
                     fecha: 'Hoy (Retorno)',
                     tipo: 'RETORNO_VACIOS',
                     detalle: `Retorno de ${vacios} envases vacíos de chofer liquidado`,
-                    responsable: 'Patio de Lavado',
-                    cantidad: vacios,
-                    signo: '+'
+                    responsable: 'Área de Lavado',
+                    cantidad: vacios
                 };
-                setMovimientos((prev) => [nuevoMov, ...prev]);
+                setMovimientosLocal((prev) => [nuevoMov, ...prev]);
             }
         };
 
@@ -119,32 +162,76 @@ export default function InventarioPage() {
             window.removeEventListener('starlife_inventario_despacho', handleDespacho);
             window.removeEventListener('starlife_inventario_retorno', handleRetorno);
         };
-    }, []);
+    }, [token]);
+
+    const stockMostrado = useMemo(() => {
+        if (tieneRolInventario) {
+            return (
+                stockBackend || {
+                    llenos: 0,
+                    vacios: 0,
+                    custodia: 0,
+                    mermas: 0,
+                    totalParque: 0,
+                }
+            );
+        }
+        if (token) {
+            return { llenos: 0, vacios: 0, custodia: 0, mermas: 0, totalParque: 0 };
+        }
+        return stockLocal;
+    }, [tieneRolInventario, token, stockBackend, stockLocal]);
+
+    const movimientosMostrados = useMemo(() => {
+        if (tieneRolInventario) return movimientosBackend;
+        if (token) return [];
+        return movimientosLocal;
+    }, [tieneRolInventario, token, movimientosBackend, movimientosLocal]);
 
     // Acción: Llenado Rápido (vacíos -> llenos)
-    const handleConfirmarLlenado = useCallback(({ cantidad, responsable }) => {
-        setStock((prev) => ({
-            ...prev,
-            vacios: Math.max(0, prev.vacios - cantidad),
-            llenos: prev.llenos + cantidad
-        }));
+    const handleConfirmarLlenado = useCallback(
+        async ({ cantidad, responsable }) => {
+            if (tieneRolInventario) {
+                if (operacionActivaRef.current) return;
+                operacionActivaRef.current = true;
+                setGuardandoLlenado(true);
+                try {
+                    const resp = await registrarLlenadoRapidoApi(token, { cantidad });
+                    toast.success(resp?.message || `Llenado rápido registrado: +${cantidad} bidones listos.`);
+                    await cargarInventarioBackend();
+                } finally {
+                    operacionActivaRef.current = false;
+                    setGuardandoLlenado(false);
+                }
+                return;
+            }
 
-        const nuevoMov = {
-            id: `mov-${Date.now()}`,
-            fecha: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-            tipo: 'LLENADO',
-            detalle: `Llenado rápido de ${cantidad} bidones 20L`,
-            responsable,
-            cantidad,
-            signo: '+'
-        };
-        setMovimientos((prev) => [nuevoMov, ...prev]);
-        toast.success(`Llenado rápido registrado: +${cantidad} bidones listos.`);
-    }, []);
+            if (token) return;
 
-    // Acción: Conteo Físico Cuadre Diario
+            setStockLocal((prev) => ({
+                ...prev,
+                vacios: Math.max(0, prev.vacios - cantidad),
+                llenos: prev.llenos + cantidad
+            }));
+
+            const nuevoMov = {
+                id: `mov-${Date.now()}`,
+                fecha: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+                tipo: 'LLENADO',
+                detalle: `Llenado rápido de ${cantidad} bidones 20L`,
+                responsable,
+                cantidad
+            };
+            setMovimientosLocal((prev) => [nuevoMov, ...prev]);
+            toast.success(`Vista previa: Llenado rápido registrado (+${cantidad} bidones).`);
+        },
+        [tieneRolInventario, token, cargarInventarioBackend]
+    );
+
+    // Acción: Conteo Físico Cuadre Diario (solo vista previa local mientras se confirman reglas)
     const handleConfirmarCuadre = useCallback(({ totalFisicoLlenos, totalFisicoVacios, deltaLlenos, deltaVacios, justificacion }) => {
-        setStock((prev) => ({
+        if (token) return;
+        setStockLocal((prev) => ({
             ...prev,
             llenos: totalFisicoLlenos,
             vacios: totalFisicoVacios
@@ -156,25 +243,32 @@ export default function InventarioPage() {
             tipo: 'CUADRE',
             detalle: `Cuadre físico diario (${justificacion})`,
             responsable: 'Supervisor Planta',
-            cantidad: totalFisicoLlenos + totalFisicoVacios,
-            signo: '='
+            cantidad: totalFisicoLlenos + totalFisicoVacios
         };
-        setMovimientos((prev) => [nuevoMov, ...prev]);
+        setMovimientosLocal((prev) => [nuevoMov, ...prev]);
 
         if (deltaLlenos === 0 && deltaVacios === 0) {
-            toast.success('Cuadre diario finalizado: inventario cuadrado al 100%.');
+            toast.success('Vista previa: Cuadre diario finalizado al 100%.');
         } else {
-            toast.warning(`Cuadre diario registrado con ajuste: Δ llenos (${deltaLlenos}), Δ vacíos (${deltaVacios}).`);
+            toast.warning(`Vista previa: Cuadre con ajuste Δ llenos (${deltaLlenos}), Δ vacíos (${deltaVacios}).`);
         }
-    }, []);
+    }, [token]);
 
-    // Acción: Declarar Merma
+    // Acción: Declarar Merma (solo vista previa local mientras se confirman reglas)
     const handleConfirmarMerma = useCallback(({ cantidad, tipoOrigen, motivo, observacion }) => {
-        setStock((prev) => {
-            const nuevoVacios = tipoOrigen === 'planta' ? Math.max(0, prev.vacios - cantidad) : prev.vacios;
+        if (token) return;
+        setStockLocal((prev) => {
+            let nuevoVacios = prev.vacios;
+            let nuevoCustodia = prev.custodia;
+            if (tipoOrigen === 'Ruta Reparto' || tipoOrigen === 'ruta') {
+                nuevoCustodia = Math.max(0, prev.custodia - cantidad);
+            } else {
+                nuevoVacios = Math.max(0, prev.vacios - cantidad);
+            }
             return {
                 ...prev,
                 vacios: nuevoVacios,
+                custodia: nuevoCustodia,
                 mermas: prev.mermas + cantidad
             };
         });
@@ -185,33 +279,46 @@ export default function InventarioPage() {
             tipo: 'MERMA',
             detalle: `Merma de ${cantidad} envase(s): ${motivo} (${observacion})`,
             responsable: 'Control de Calidad',
-            cantidad,
-            signo: '-'
+            cantidad
         };
-        setMovimientos((prev) => [nuevoMov, ...prev]);
-        toast.error(`Merma declarada: ${cantidad} envase(s) dado(s) de baja.`);
-    }, []);
+        setMovimientosLocal((prev) => [nuevoMov, ...prev]);
+        toast.error(`Vista previa: Merma declarada (${cantidad} envase(s)).`);
+    }, [token]);
+
+    const sinBalanceInicial = tieneRolInventario && !cargandoBackend && !errorBackend && stockBackend === null;
 
     return (
-        <div className="max-w-7xl mx-auto space-y-5 animate-in fade-in duration-150 pb-12">
+        <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">
             {/* Cabecera de la Sección y Botones de Acción */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-slate-200">
-                <div>
-                    <h1 className="text-lg font-bold text-slate-900 tracking-tight font-heading flex items-center gap-2">
-                        <Boxes className="w-5 h-5 text-sky-700" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-[4px] border-b border-[#e2e8f0]">
+                <div className="flex flex-col gap-[4px] min-w-0">
+                    <h1 className="font-heading font-bold text-[22px] sm:text-[26px] leading-[34px] tracking-[-0.45px] text-[#0f172a] flex items-center gap-[10px]">
+                        <img src={FIGMA_ICONS.inventarioHeading} alt="" className="size-[20px] shrink-0" aria-hidden="true" />
                         <span>Control de Inventario y Parque de Bidones</span>
                     </h1>
-                    <p className="text-xs text-slate-500 font-normal">
-                        Monitoreo continuo de los 4 balances de envases de 20L, llenado rápido y cuadre diario.
+                    <p className="text-[12px] leading-[16px] text-[#64748b] font-normal">
+                        Monitoreo continuo de los 4 balances de envases de 20L y llenado rápido de planta.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-[8px] shrink-0">
+                    {tieneRolInventario && (
+                        <Button
+                            variant="secondary"
+                            onClick={cargarInventarioBackend}
+                            disabled={cargandoBackend}
+                        >
+                            <RefreshCw className={`size-3.5 mr-1.5 inline ${cargandoBackend ? 'animate-spin' : ''}`} aria-hidden="true" />
+                            <span>Actualizar</span>
+                        </Button>
+                    )}
+
                     <Button
                         variant="secondary"
                         onClick={() => setModalMermaOpen(true)}
-                        icon={AlertOctagon}
-                        className="text-xs text-rose-700 hover:text-rose-800 hover:bg-rose-50"
+                        iconSrc={FIGMA_ICONS.alertDark}
+                        disabled={Boolean(token)}
+                        title={token ? 'Pendiente de confirmar reglas de mermas y parque patrimonial' : 'Registrar merma en vista previa'}
                     >
                         Declarar merma
                     </Button>
@@ -219,8 +326,9 @@ export default function InventarioPage() {
                     <Button
                         variant="secondary"
                         onClick={() => setModalCuadreOpen(true)}
-                        icon={ClipboardCheck}
-                        className="text-xs"
+                        iconSrc={FIGMA_ICONS.clipboardDark}
+                        disabled={Boolean(token)}
+                        title={token ? 'Pendiente de confirmar reglas de cuadre diario sobre chk_tipo_movimiento' : 'Iniciar cuadre en vista previa'}
                     >
                         Cuadre diario
                     </Button>
@@ -228,39 +336,105 @@ export default function InventarioPage() {
                     <Button
                         variant="primary"
                         onClick={() => setModalLlenadoOpen(true)}
-                        icon={Droplets}
-                        className="text-xs"
+                        iconSrc={FIGMA_ICONS.dropletsWhite}
+                        disabled={sesionSinPermiso || sinBalanceInicial || guardandoLlenado}
                     >
                         Llenado rápido
                     </Button>
                 </div>
             </div>
 
+            {!token && !authLoading && (
+                <div
+                    role="status"
+                    className="bg-amber-50 border border-amber-200 rounded-[12px] p-3 text-xs text-amber-950 flex items-start gap-2"
+                >
+                    <Eye className="size-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                    <span>
+                        <strong>Modo Vista Previa Local:</strong> Operas sobre almacenamiento local de demostración porque no hay sesión de Planta conectada. No se escriben datos en el servidor.
+                    </span>
+                </div>
+            )}
+
+            {sesionSinPermiso && (
+                <div
+                    role="alert"
+                    className="bg-rose-50 border border-rose-200 rounded-[12px] p-3 text-xs text-rose-900 flex items-start gap-2"
+                >
+                    <AlertTriangle className="size-4 shrink-0 mt-0.5 text-rose-700" aria-hidden="true" />
+                    <span>
+                        Tu sesión actual (rol <strong>{rolUsuario || 'invitado'}</strong>) no tiene permisos para consultar ni operar Inventario en Planta. Se requiere rol <strong>ADMINISTRADOR</strong> o <strong>SUPERVISOR_PLANTA</strong>.
+                    </span>
+                </div>
+            )}
+
+            {tieneRolInventario && (
+                <div
+                    role="status"
+                    className="bg-sky-50/80 border border-sky-200 rounded-[12px] p-3 text-xs text-sky-950 flex items-start gap-2"
+                >
+                    <Lock className="size-4 shrink-0 mt-0.5 text-[#0369a1]" aria-hidden="true" />
+                    <span>
+                        <strong>Lectura real y Llenado Rápido conectados a BD (`inventario_bidon`).</strong> Las acciones de <em>Declarar merma</em> y <em>Cuadre diario</em> permanecen deshabilitadas en modo conectado hasta confirmar las reglas de stock en ruta, envases nuevos y ajuste patrimonial.
+                    </span>
+                </div>
+            )}
+
+            {sinBalanceInicial && (
+                <div
+                    role="alert"
+                    className="bg-amber-50 border border-amber-200 rounded-[12px] p-3 text-xs text-amber-950 flex items-start gap-2"
+                >
+                    <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                    <span>
+                        No existe ningún registro maestro en <code>inventario_bidon</code>. Ejecuta el seed inicial en el entorno correspondiente antes de operar llenados.
+                    </span>
+                </div>
+            )}
+
+            {errorBackend && (
+                <div
+                    role="alert"
+                    className="bg-rose-50 border border-rose-200 rounded-[12px] p-3 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-2"
+                >
+                    <div className="flex items-start gap-2">
+                        <AlertTriangle className="size-4 shrink-0 mt-0.5 text-rose-700" aria-hidden="true" />
+                        <span>{errorBackend}</span>
+                    </div>
+                    <Button variant="secondary" onClick={cargarInventarioBackend}>
+                        Reintentar
+                    </Button>
+                </div>
+            )}
+
             {/* Franja de 4 Balances de Inventario */}
             <BalanceMetricStrip
-                stockLlenos={stock.llenos}
-                stockVacios={stock.vacios}
-                stockCustodia={stock.custodia}
-                stockMermas={stock.mermas}
-                totalParque={stock.totalParque}
+                stockLlenos={stockMostrado.llenos}
+                stockVacios={stockMostrado.vacios}
+                stockCustodia={stockMostrado.custodia}
+                stockMermas={stockMostrado.mermas}
+                totalParque={stockMostrado.totalParque}
             />
 
             {/* Tabla Historial de Movimientos */}
-            <TablaHistorialInventario movimientos={movimientos} />
+            <TablaHistorialInventario movimientos={movimientosMostrados} />
 
             {/* Modales Desacoplados */}
             <ModalLlenadoRapido
                 isOpen={modalLlenadoOpen}
                 onClose={() => setModalLlenadoOpen(false)}
-                stockVaciosDisponibles={stock.vacios}
+                stockVaciosDisponibles={stockMostrado.vacios}
                 onConfirmarLlenado={handleConfirmarLlenado}
+                modoBackend={tieneRolInventario}
+                operadorNombre={user?.nombre_completo || rolUsuario || 'Operador Planta'}
+                guardando={guardandoLlenado}
             />
 
             <ModalCuadreDiarioStepper
                 isOpen={modalCuadreOpen}
                 onClose={() => setModalCuadreOpen(false)}
-                stockTeoricoLlenos={stock.llenos}
-                stockTeoricoVacios={stock.vacios}
+                stockTeoricoLlenos={stockMostrado.llenos}
+                stockTeoricoVacios={stockMostrado.vacios}
                 onConfirmarCuadre={handleConfirmarCuadre}
             />
 

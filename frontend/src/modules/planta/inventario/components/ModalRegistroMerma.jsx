@@ -9,8 +9,8 @@ export default function ModalRegistroMerma({
     onConfirmarMerma
 }) {
     const [cantidad, setCantidad] = useState('1');
-    const [tipoOrigen, setTipoOrigen] = useState('planta'); // 'planta' (descuenta vacíos) | 'ruta'
-    const [motivo, setMotivo] = useState('Fisura o rotura por impacto');
+    const [tipoOrigen, setTipoOrigen] = useState('Lavado Planta'); // Alineado con chk_origen_merma de PostgreSQL
+    const [motivo, setMotivo] = useState('Fisura Cuerpo'); // Alineado con chk_falla_rotura de PostgreSQL
     const [observacion, setObservacion] = useState('');
 
     if (!isOpen) return null;
@@ -65,7 +65,7 @@ export default function ModalRegistroMerma({
                         max="20"
                         value={cantidad}
                         onChange={(e) => setCantidad(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-rose-700 focus:ring-2 focus:ring-rose-700 focus:outline-none"
                         required
                         autoFocus
                     />
@@ -81,9 +81,10 @@ export default function ModalRegistroMerma({
                         onChange={(e) => setTipoOrigen(e.target.value)}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                     >
-                        <option value="planta">En planta / lavado (descuenta de stock de vacíos)</option>
-                        <option value="ruta">En reparto vehicular / retorno de chofer</option>
-                        <option value="cliente">Dañado en local de cliente</option>
+                        <option value="Lavado Planta">Lavado Planta (descuenta de stock de vacíos)</option>
+                        <option value="Llenado Producción">Llenado Producción (descuenta de stock de vacíos)</option>
+                        <option value="Ruta Reparto">Ruta Reparto (en reparto / retorno chofer)</option>
+                        <option value="Almacén">Almacén (descuenta de stock de vacíos)</option>
                     </select>
                 </div>
 
@@ -97,10 +98,11 @@ export default function ModalRegistroMerma({
                         onChange={(e) => setMotivo(e.target.value)}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
                     >
-                        <option value="Fisura o rotura por impacto">Fisura o rotura por impacto</option>
-                        <option value="Pinchadura o fuga por base desgastada">Pinchadura o fuga en base</option>
-                        <option value="Contaminación química o hidrocarburos">Contaminación química (no apto)</option>
-                        <option value="Decoloración UV / Vencimiento vida útil">Decoloración extrema por UV (opaco)</option>
+                        <option value="Fisura Cuerpo">Fisura Cuerpo</option>
+                        <option value="Golpe Base">Golpe Base</option>
+                        <option value="Rotura Boca/Asa">Rotura Boca/Asa</option>
+                        <option value="Contaminación Química/Olor">Contaminación Química/Olor</option>
+                        <option value="Desgaste Térmico/Luz">Desgaste Térmico/Luz</option>
                     </select>
                 </div>
 

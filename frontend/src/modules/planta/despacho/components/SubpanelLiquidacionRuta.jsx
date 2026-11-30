@@ -1,90 +1,122 @@
 import React, { useState } from 'react';
-import { 
-    DollarSign, 
-    Boxes, 
-    AlertOctagon, 
-    CheckCircle2, 
-    Clock, 
-    MapPin, 
-    FileText,
-    Check
-} from 'lucide-react';
+import { toast } from 'sonner';
+import { Lock, AlertTriangle } from 'lucide-react';
 import { formatearSoles } from '../../../../utils/formatters';
-import Button from '../../../../components/ui/Button';
+import { FIGMA_ICONS } from '../../../../assets/figma';
+import { normalizarRutaDespacho } from '../utils/despachoHelpers';
 
 export default function SubpanelLiquidacionRuta({
-    ruta,
-    onConfirmarLiquidacion
+    ruta: rutaRaw,
+    onConfirmarLiquidacion,
 }) {
-    const [efectivoRendido, setEfectivoRendido] = useState(String(ruta.efectivoRecaudado || ruta.efectivoRecaudar || 0));
-    const [vaciosRecogidos, setVaciosRecogidos] = useState(String(ruta.vaciosRecogidos || ruta.bidonesCargados || 0));
-    const [mermas, setMermas] = useState(String(ruta.mermas || 0));
+    const ruta = normalizarRutaDespacho(rutaRaw);
+    const [efectivoRendido, setEfectivoRendido] = useState(
+        String(ruta?.efectivoRecaudado || ruta?.efectivoRecaudar || 0)
+    );
+    const [vaciosRecogidos, setVaciosRecogidos] = useState(
+        String(ruta?.vaciosRecogidos || ruta?.bidonesCargados || 0)
+    );
+    const [mermas, setMermas] = useState(String(ruta?.mermas || 0));
     const [observacion, setObservacion] = useState('');
 
-    const isLiquidado = ruta.estado === 'LIQUIDADO';
+    if (!ruta) return null;
+
+    const esModoBackend = Boolean(ruta.esBackend);
+    const isLiquidado = ruta.estadoOficial === 'Liquidada';
+    const paradas = ruta.paradas || [];
+    const completadasCount = paradas.filter((p) => p.completada).length;
+    const pendientesCount = paradas.filter((p) => !p.completada).length;
+    const tieneParadasPendientes = paradas.length > 0 && pendientesCount > 0;
 
     const handleLiquidacion = (e) => {
         e.preventDefault();
-        onConfirmarLiquidacion({
+        if (esModoBackend) return;
+        if (tieneParadasPendientes) {
+            toast.error('No se puede liquidar la ruta: existen paradas pendientes de entrega.');
+            return;
+        }
+        onConfirmarLiquidacion?.({
             rutaId: ruta.id,
             efectivoRendido: parseFloat(efectivoRendido) || 0,
             vaciosRecogidos: parseInt(vaciosRecogidos, 10) || 0,
             mermas: parseInt(mermas, 10) || 0,
-            observacion: observacion.trim() || 'Liquidación conforme de chofer'
+            observacion: observacion.trim() || 'Cierre de ruta conforme',
         });
     };
 
     return (
-        <div className="bg-slate-50 border-t border-b border-slate-200 p-4 sm:p-6 space-y-5 animate-in fade-in duration-140">
+        <div className="bg-[#f8fafc] border-b border-[#e2e8f0] p-[16px] sm:p-[24px] space-y-[24px] animate-in fade-in duration-140">
             {/* Header del Subpanel */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-sky-700" />
-                    <span className="text-sm font-bold text-slate-900 font-heading">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-[12px] border-b border-[#e2e8f0]">
+                <div className="flex flex-wrap items-center gap-[8px]">
+                    <img src={FIGMA_ICONS.fileTextBlue} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
+                    <span className="text-[16px] leading-[24px] font-bold text-[#0f172a] font-heading">
                         Rendición Integral de Cuentas · {ruta.codigo}
                     </span>
-                    <span className="text-xs text-slate-500 font-medium">
+                    <span className="text-[12px] leading-[16px] text-[#64748b] font-medium">
                         ({ruta.chofer} · {ruta.vehiculo})
                     </span>
                 </div>
-                <div className="text-xs text-slate-600">
-                    Capacidad máxima: <strong className="font-sans font-semibold tabular-nums text-slate-900">{ruta.capacidadMax || 120} bidones</strong>
+                <div className="text-[12px] leading-[16px] text-[#475569] flex flex-wrap items-center gap-3">
+                    {ruta.turnoDespacho && (
+                        <span>
+                            Turno: <strong className="text-[#0f172a]">{ruta.turnoDespacho}</strong>
+                        </span>
+                    )}
+                    <span>
+                        Capacidad máxima:{' '}
+                        <strong className="font-sans font-semibold tabular-nums text-[#0f172a]">
+                            {ruta.capacidadMax || 0} bidones
+                        </strong>
+                    </span>
                 </div>
             </div>
 
             {/* 3 Columnas de Rendición */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Columna A: Efectivo Recaudado */}
-                <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 shadow-2xs">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
-                        <DollarSign className="w-4 h-4 text-emerald-700" />
-                        <span>Efectivo en Mano</span>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-[16px]">
+                {/* Columna A: Efectivo en Mano */}
+                <div className="bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-[12px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                    <div className="flex items-center gap-[8px] text-[14px] leading-[20px] font-bold text-[#0f172a] uppercase tracking-[0.6px]">
+                        <img src={FIGMA_ICONS.dollarGreen} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
+                        <span>Efectivo y Cobranza</span>
                     </div>
 
-                    <div className="space-y-2 text-xs">
-                        <div className="flex justify-between text-slate-600">
-                            <span>Cobranza teórica:</span>
-                            <span className="font-sans font-semibold tabular-nums text-slate-900">
-                                {formatearSoles(ruta.efectivoRecaudar || 0)}
+                    <div className="space-y-[8px] text-[14px] leading-[20px]">
+                        <div className="flex justify-between text-[#475569]">
+                            <span>Efectivo declarado:</span>
+                            <span className="font-sans font-semibold tabular-nums text-[#0f172a]">
+                                {formatearSoles(ruta.efectivoRecaudado || 0)}
                             </span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
-                            <span>Pagos digitales Yape:</span>
-                            <span className="font-sans font-semibold tabular-nums text-slate-700">
+                        <div className="flex justify-between text-[#475569]">
+                            <span>Pagos digitales:</span>
+                            <span className="font-sans font-semibold tabular-nums text-[#334155]">
                                 {formatearSoles(ruta.pagosDigitales || 0)}
                             </span>
                         </div>
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <label htmlFor={`efectivo-${ruta.id}`} className="font-semibold text-slate-900">
-                                Efectivo entregado:
+                        {esModoBackend && (
+                            <div className="flex justify-between text-[#475569]">
+                                <span>Ventas a crédito:</span>
+                                <span className="font-sans font-semibold tabular-nums text-[#334155]">
+                                    {formatearSoles(ruta.ventasCredito || 0)}
+                                </span>
+                            </div>
+                        )}
+                        <div className="pt-[8px] border-t border-[#f1f5f9] flex items-center justify-between gap-2">
+                            <label htmlFor={`efectivo-${ruta.id}`} className="font-semibold text-[#0f172a]">
+                                {esModoBackend ? 'Total rendido BD:' : 'Efectivo entregado:'}
                             </label>
-                            {isLiquidado ? (
-                                <span className="font-sans font-bold tabular-nums text-emerald-700 text-sm">
-                                    {formatearSoles(ruta.efectivoRendido || ruta.efectivoRecaudado)}
+                            {isLiquidado || esModoBackend ? (
+                                <span className="font-sans font-bold tabular-nums text-[#047857] text-[14px]">
+                                    {formatearSoles(
+                                        esModoBackend
+                                            ? ruta.efectivoRendido
+                                            : ruta.efectivoRendido || ruta.efectivoRecaudado
+                                    )}
                                 </span>
                             ) : (
-                                <div className="relative w-28">
-                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 font-semibold text-xs pointer-events-none">
+                                <div className="relative w-[112px]">
+                                    <span className="absolute left-[10px] top-1/2 -translate-y-1/2 text-[#64748b] font-semibold text-[14px] pointer-events-none">
                                         S/
                                     </span>
                                     <input
@@ -94,7 +126,7 @@ export default function SubpanelLiquidacionRuta({
                                         min="0"
                                         value={efectivoRendido}
                                         onChange={(e) => setEfectivoRendido(e.target.value)}
-                                        className="w-full h-8 pl-7 pr-2 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-right text-slate-900 focus:outline-none focus:border-sky-700 focus:ring-2 focus:ring-sky-700"
+                                        className="w-full h-[36px] pl-[28px] pr-[8px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-right text-[#0f172a] focus:outline-none focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20"
                                     />
                                 </div>
                             )}
@@ -103,32 +135,32 @@ export default function SubpanelLiquidacionRuta({
                 </div>
 
                 {/* Columna B: Balance de Envases */}
-                <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 shadow-2xs">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
-                        <Boxes className="w-4 h-4 text-sky-700" />
+                <div className="bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-[12px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                    <div className="flex items-center gap-[8px] text-[14px] leading-[20px] font-bold text-[#0f172a] uppercase tracking-[0.6px]">
+                        <img src={FIGMA_ICONS.boxesBlue} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
                         <span>Balance de Envases 20L</span>
                     </div>
 
-                    <div className="space-y-2 text-xs">
-                        <div className="flex justify-between text-slate-600">
+                    <div className="space-y-[8px] text-[14px] leading-[20px]">
+                        <div className="flex justify-between text-[#475569]">
                             <span>Llenos cargados salida:</span>
-                            <span className="font-sans font-semibold tabular-nums text-slate-900">
-                                {ruta.bidonesCargados || 0} un.
+                            <span className="font-sans font-semibold tabular-nums text-[#0f172a]">
+                                {ruta.bidonesCargados || 0} bidones
                             </span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-[#475569]">
                             <span>Llenos entregados:</span>
-                            <span className="font-sans font-semibold tabular-nums text-slate-900">
-                                {ruta.bidonesEntregados || 0} un.
+                            <span className="font-sans font-semibold tabular-nums text-[#0f172a]">
+                                {ruta.bidonesEntregados || 0} bidones
                             </span>
                         </div>
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <label htmlFor={`vacios-${ruta.id}`} className="font-semibold text-slate-900">
+                        <div className="pt-[8px] border-t border-[#f1f5f9] flex items-center justify-between gap-2">
+                            <label htmlFor={`vacios-${ruta.id}`} className="font-semibold text-[#0f172a]">
                                 Vacíos retornados:
                             </label>
-                            {isLiquidado ? (
-                                <span className="font-sans font-bold tabular-nums text-slate-900 text-sm">
-                                    {ruta.vaciosRecogidos || 0} un.
+                            {isLiquidado || esModoBackend ? (
+                                <span className="font-sans font-bold tabular-nums text-[#0f172a] text-[14px]">
+                                    {ruta.vaciosRecogidos || 0} bidones
                                 </span>
                             ) : (
                                 <input
@@ -138,18 +170,18 @@ export default function SubpanelLiquidacionRuta({
                                     max={ruta.bidonesCargados || 150}
                                     value={vaciosRecogidos}
                                     onChange={(e) => setVaciosRecogidos(e.target.value)}
-                                    className="w-20 h-8 px-2 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-right text-slate-900 focus:outline-none focus:border-sky-700 focus:ring-2 focus:ring-sky-700"
+                                    className="w-[80px] h-[36px] px-[8px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-right text-[#0f172a] focus:outline-none focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20"
                                 />
                             )}
                         </div>
-                        <div className="flex items-center justify-between">
-                            <label htmlFor={`mermas-${ruta.id}`} className="font-semibold text-rose-700 flex items-center gap-1">
-                                <AlertOctagon className="w-3.5 h-3.5" />
-                                <span>Mermas / roturas:</span>
+                        <div className="flex items-center justify-between gap-2">
+                            <label htmlFor={`mermas-${ruta.id}`} className="font-semibold text-[#be123c] flex items-center gap-[4px]">
+                                <img src={FIGMA_ICONS.alertRose} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
+                                <span>Mermas en ruta:</span>
                             </label>
-                            {isLiquidado ? (
-                                <span className="font-sans font-bold tabular-nums text-rose-700 text-sm">
-                                    {ruta.mermas || 0} un.
+                            {isLiquidado || esModoBackend ? (
+                                <span className="font-sans font-bold tabular-nums text-[#be123c] text-[14px]">
+                                    {ruta.mermas || 0} bidones
                                 </span>
                             ) : (
                                 <input
@@ -158,92 +190,189 @@ export default function SubpanelLiquidacionRuta({
                                     min="0"
                                     value={mermas}
                                     onChange={(e) => setMermas(e.target.value)}
-                                    className="w-20 h-8 px-2 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-right text-rose-700 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500"
+                                    className="w-[80px] h-[36px] px-[8px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-right text-[#be123c] focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                                 />
                             )}
                         </div>
                     </div>
                 </div>
 
-                {/* Columna C: Conformidad y Firma */}
-                <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 shadow-2xs flex flex-col justify-between">
+                {/* Columna C: Conformidad y Cierre */}
+                <div className="bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-[12px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] flex flex-col justify-between">
                     <div>
-                        <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
-                            <CheckCircle2 className="w-4 h-4 text-sky-700" />
+                        <div className="flex items-center gap-[8px] text-[14px] leading-[20px] font-bold text-[#0f172a] uppercase tracking-[0.6px] mb-[8px]">
+                            <img src={FIGMA_ICONS.checkCircleBlue} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
                             <span>Conformidad y Cierre</span>
                         </div>
-                        <p className="text-xs text-slate-500">
-                            {isLiquidado 
-                                ? "Ruta formalmente liquidada. Los fondos ingresaron a gaveta de caja y los envases vacíos a planta."
-                                : "Al liquidar, el efectivo ingresa automáticamente a caja y los envases vacíos se suman al stock disponible de lavado."
-                            }
-                        </p>
+
+                        {esModoBackend ? (
+                            isLiquidado ? (
+                                <p className="text-[13px] leading-[19px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[8px] p-2.5">
+                                    Ruta liquidada en el sistema (`Liquidada`).
+                                </p>
+                            ) : (
+                                <div className="p-[12px] rounded-[10px] bg-[#fff7e8] border border-[#f6cb73] text-[#92400e] text-[12px] leading-[18px] flex items-start gap-[8px]">
+                                    <Lock className="size-[15px] shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                                    <div>
+                                        <p className="font-bold text-amber-950">
+                                            Liquidación en Planta pendiente de reglas ({ruta.estadoOficial})
+                                        </p>
+                                        <p className="mt-1">
+                                            {ruta.estadoOficial === 'Completada'
+                                                ? 'El cierre Completada → Liquidada no se habilita aún para evitar totales o stock incompletos hasta confirmar reglas de Caja, diferencias e Inventario.'
+                                                : `Esta hoja de ruta está en estado ${ruta.estadoOficial}; primero debe finalizar su recorrido en el módulo de Reparto.`}
+                                        </p>
+                                    </div>
+                                </div>
+                            )
+                        ) : (
+                            <p className="text-[14px] leading-[20px] text-[#64748b]">
+                                {isLiquidado
+                                    ? 'Ruta formalmente liquidada en vista previa local.'
+                                    : 'Modo vista previa local: al liquidar se simula el ingreso local sin escribir en base de datos.'}
+                            </p>
+                        )}
                     </div>
 
-                    {!isLiquidado && (
-                        <div className="space-y-2 pt-2">
+                    {!esModoBackend && !isLiquidado && (
+                        <div className="space-y-[8px] pt-[8px]">
+                            {tieneParadasPendientes && (
+                                <div className="p-[12px] rounded-[10px] bg-[#fff7e8] border border-[#f6cb73] text-[#92400e] text-[14px] leading-[20px] flex items-center gap-[8px]">
+                                    <img src={FIGMA_ICONS.clockAmber} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
+                                    <span>
+                                        Faltan {pendientesCount} {pendientesCount === 1 ? 'entrega' : 'entregas'}. Completa las paradas pendientes para liquidar.
+                                    </span>
+                                </div>
+                            )}
+
                             <input
                                 type="text"
                                 placeholder="Observación o nota de retorno..."
                                 value={observacion}
                                 onChange={(e) => setObservacion(e.target.value)}
-                                className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                                className="w-full h-[36px] px-[10px] rounded-[8px] border border-[#e2e8f0] text-[14px] text-[#0f172a] placeholder:text-[#9ca3af] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20 focus:outline-none"
                             />
-                            <Button
-                                variant="primary"
-                                isFullWidth
+
+                            <button
+                                type="button"
                                 onClick={handleLiquidacion}
-                                icon={Check}
+                                disabled={tieneParadasPendientes}
+                                className={`w-full h-[44px] min-h-[44px] px-[14px] py-[6px] rounded-[8px] border font-medium text-[14px] leading-[20px] flex items-center justify-center gap-[8px] transition-all ${
+                                    tieneParadasPendientes
+                                        ? 'bg-[#f1f5f9] border-[#e2e8f0] text-[#64748b] opacity-50 cursor-not-allowed'
+                                        : 'bg-[#0369a1] hover:bg-sky-600 text-white border-transparent shadow-xs cursor-pointer active:scale-[0.98]'
+                                }`}
                             >
-                                Liquidar ruta ({formatearSoles(parseFloat(efectivoRendido) || 0)})
-                            </Button>
+                                <img src={FIGMA_ICONS.checkMuted} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
+                                <span>Liquidar ruta ({formatearSoles(parseFloat(efectivoRendido) || 0)})</span>
+                            </button>
                         </div>
                     )}
                 </div>
             </div>
 
-            {/* Timeline Cronológico de Paradas de Entrega */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 shadow-2xs">
-                <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-slate-600" />
-                        <span>Timeline Cronológico de Entregas ({ruta.paradas?.length || 0} paradas)</span>
+            {/* Entregas de la ruta */}
+            <div className="bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-[16px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-[14px] leading-[20px] font-bold text-[#0f172a] uppercase tracking-[0.6px] flex items-center gap-[6px]">
+                        <img src={FIGMA_ICONS.mapPinSlate} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
+                        <span>Entregas de la ruta · {paradas.length} paradas</span>
                     </span>
-                    <span className="text-xs font-semibold text-slate-600">
-                        {ruta.paradas?.filter((p) => p.completada).length || 0} de {ruta.paradas?.length || 0} completadas
+                    <span className="text-[14px] leading-[20px] font-semibold text-[#475569]">
+                        {completadasCount} de {paradas.length} atendidas
                     </span>
                 </div>
 
-                <div className="divide-y divide-slate-100 text-xs">
-                    {(ruta.paradas || []).map((parada, idx) => (
-                        <div key={idx} className="py-2.5 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                                    parada.completada ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                                }`}>
-                                    {parada.completada ? <Check className="w-3 h-3 stroke-[2.5]" /> : <Clock className="w-3 h-3" />}
-                                </span>
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="font-semibold text-slate-900">{parada.codigo}</span>
-                                        <span className="text-slate-400">·</span>
-                                        <span className="font-medium text-slate-800 truncate">{parada.negocio}</span>
+                {paradas.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-2">No hay paradas registradas en esta ruta.</p>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-[12px]">
+                        {paradas.map((parada, idx) => {
+                            const estadoEtiqueta = parada.estadoVisita || (parada.completada ? 'Entregada' : 'Pendiente');
+                            const esEntregada = estadoEtiqueta === 'Visitado y Entregado' || estadoEtiqueta === 'Entregada';
+                            const esCanceladaOFallida =
+                                parada.completada && !esEntregada;
+                            const totalMermasParada = Array.isArray(parada.mermas)
+                                ? parada.mermas.reduce((sum, m) => sum + Number(m.cantidadDeteriorada || 0), 0)
+                                : 0;
+
+                            return (
+                                <div
+                                    key={parada.id ?? idx}
+                                    className={`p-[12px] rounded-[10px] border flex items-center justify-between gap-3 min-h-[88px] ${
+                                        esEntregada
+                                            ? 'bg-white border-[#e2e8f0]'
+                                            : esCanceladaOFallida
+                                              ? 'bg-rose-50/50 border-rose-200'
+                                              : 'bg-[#fffbeb] border-[#f6cb73]'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-[10px] min-w-0 flex-1">
+                                        <span
+                                            className={`size-[20px] rounded-[6px] flex items-center justify-center shrink-0 border ${
+                                                esEntregada
+                                                    ? 'bg-[#ecfdf5] border-[rgba(167,243,208,0.8)]'
+                                                    : esCanceladaOFallida
+                                                      ? 'bg-rose-100 border-rose-300'
+                                                      : 'bg-[#fef3c7] border-[#f6cb73]'
+                                            }`}
+                                        >
+                                            <img
+                                                src={esEntregada ? FIGMA_ICONS.checkBadgeGreen : FIGMA_ICONS.clockBadge}
+                                                alt=""
+                                                className="size-[12px]"
+                                                aria-hidden="true"
+                                            />
+                                        </span>
+                                        <div className="min-w-0 flex-1 space-y-[4px]">
+                                            <div className="flex items-center gap-[6px] flex-wrap">
+                                                <span className="font-semibold text-[14px] leading-[20px] text-[#0f172a] shrink-0">
+                                                    {parada.numeroOrdenVisita ? `#${parada.numeroOrdenVisita} · ` : ''}
+                                                    {parada.codigo}
+                                                </span>
+                                                <span className="text-[#94a3b8] text-[14px] leading-[20px]">·</span>
+                                                <span className="font-medium text-[14px] leading-[20px] text-[#1e293b] truncate">
+                                                    {parada.negocio}
+                                                </span>
+                                            </div>
+                                            <span className="text-[#64748b] text-[12px] leading-[18px] block truncate">
+                                                {parada.direccion}
+                                                {parada.horaEstimadaLlegada ? ` · Est. ${parada.horaEstimadaLlegada}` : ''}
+                                            </span>
+                                            {totalMermasParada > 0 && (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">
+                                                    <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                                                    Merma conservada: {parada.mermas.length} reg. ({totalMermasParada} bid.)
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
-                                    <span className="text-slate-500 block truncate">{parada.direccion}</span>
-                                </div>
-                            </div>
 
-                            <div className="text-right shrink-0">
-                                <span className="font-sans font-semibold text-slate-900 tabular-nums block">
-                                    {formatearSoles(parada.monto)}
-                                </span>
-                                <span className="text-slate-500 font-sans tabular-nums text-xs">
-                                    {parada.cantidad} bid. ({parada.metodoPago})
-                                </span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                                    <div className="text-right shrink-0 flex flex-col items-end gap-[2px]">
+                                        <span className="font-sans font-semibold text-[14px] leading-[20px] text-[#0f172a] tabular-nums block">
+                                            {formatearSoles(parada.monto)}
+                                        </span>
+                                        <span className="text-[#64748b] font-sans tabular-nums text-[12px] leading-[18px] block">
+                                            {parada.cantidad} rec.
+                                            {parada.nuevosComprados > 0 ? ` + ${parada.nuevosComprados} nv.` : ''} ({parada.metodoPago})
+                                        </span>
+                                        <span
+                                            className={`font-semibold text-[12px] leading-[18px] ${
+                                                esEntregada
+                                                    ? 'text-[#047857]'
+                                                    : esCanceladaOFallida
+                                                      ? 'text-[#be123c]'
+                                                      : 'text-[#9a4d08]'
+                                            }`}
+                                        >
+                                            {estadoEtiqueta}
+                                        </span>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     );

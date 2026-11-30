@@ -1,16 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { 
-    Store, 
-    Search, 
-    Plus, 
-    Download, 
-    Filter, 
-    AlertTriangle, 
-    Clock, 
-    ChevronRight,
-    MapPin,
-    Phone
-} from 'lucide-react';
 import { toast } from 'sonner';
 import ClientesMetricsStrip from './components/ClientesMetricsStrip';
 import FichaClienteFlyout from './components/FichaClienteFlyout';
@@ -18,6 +6,7 @@ import ModalNuevoCliente from './components/ModalNuevoCliente';
 import StatusBadge from '../../../components/ui/StatusBadge';
 import Button from '../../../components/ui/Button';
 import { formatearConteo, formatearSoles } from '../../../utils/formatters';
+import { FIGMA_ICONS } from '../../../assets/figma';
 
 const STORAGE_CLIENTES_KEY = 'starlife_clientes_b2b';
 
@@ -36,9 +25,9 @@ const CLIENTES_INICIALES = [
         ultimoPedidoFecha: 'Hoy 10:55',
         diasInactivo: 0,
         historialPedidos: [
-            { codigo: '#SL-7010', fecha: 'Hoy 10:55', cantidad: 5, total: 40.00, estado: 'Entregado' },
-            { codigo: '#SL-4407', fecha: '19 sep 2026', cantidad: 8, total: 64.00, estado: 'Entregado' },
-            { codigo: '#SL-1048', fecha: '12 sep 2026', cantidad: 15, total: 120.00, estado: 'Entregado' }
+            { codigo: '#SL-7010', fecha: 'Hoy 10:55', cantidad: 5, total: 60.00, estado: 'Entregado' },
+            { codigo: '#SL-4407', fecha: '19 sep 2026', cantidad: 8, total: 96.00, estado: 'Entregado' },
+            { codigo: '#SL-1048', fecha: '12 sep 2026', cantidad: 15, total: 180.00, estado: 'Entregado' }
         ]
     },
     {
@@ -51,11 +40,11 @@ const CLIENTES_INICIALES = [
         distrito: 'Chimbote',
         envasesCustodia: 32,
         cupoMaximo: 30, // 106% -> Excedido
-        saldoDeudor: 64.00,
+        saldoDeudor: 96.00,
         ultimoPedidoFecha: '18 nov 2026',
         diasInactivo: 1,
         historialPedidos: [
-            { codigo: '#SL-1033', fecha: '18 nov 2026', cantidad: 8, total: 64.00, estado: 'Entregado' }
+            { codigo: '#SL-1033', fecha: '18 nov 2026', cantidad: 8, total: 96.00, estado: 'Entregado' }
         ]
     },
     {
@@ -72,7 +61,7 @@ const CLIENTES_INICIALES = [
         ultimoPedidoFecha: '17 nov 2026',
         diasInactivo: 2,
         historialPedidos: [
-            { codigo: '#SL-1031', fecha: '17 nov 2026', cantidad: 4, total: 32.00, estado: 'Entregado' }
+            { codigo: '#SL-1031', fecha: '17 nov 2026', cantidad: 4, total: 48.00, estado: 'Entregado' }
         ]
     },
     {
@@ -85,11 +74,11 @@ const CLIENTES_INICIALES = [
         distrito: 'Nuevo Chimbote',
         envasesCustodia: 18,
         cupoMaximo: 20, // 90% -> Alerta
-        saldoDeudor: 128.00,
+        saldoDeudor: 192.00,
         ultimoPedidoFecha: '25 oct 2026',
         diasInactivo: 25, // Inactivo > 15 días
         historialPedidos: [
-            { codigo: '#SL-1022', fecha: '25 oct 2026', cantidad: 16, total: 128.00, estado: 'Entregado' }
+            { codigo: '#SL-1022', fecha: '25 oct 2026', cantidad: 16, total: 192.00, estado: 'Entregado' }
         ]
     },
     {
@@ -106,7 +95,7 @@ const CLIENTES_INICIALES = [
         ultimoPedidoFecha: '15 oct 2026',
         diasInactivo: 35, // Inactivo > 15 días
         historialPedidos: [
-            { codigo: '#SL-1008', fecha: '15 oct 2026', cantidad: 6, total: 48.00, estado: 'Entregado' }
+            { codigo: '#SL-1008', fecha: '15 oct 2026', cantidad: 6, total: 72.00, estado: 'Entregado' }
         ]
     }
 ];
@@ -221,25 +210,24 @@ export default function ClientesPage() {
     };
 
     return (
-        <div className="max-w-7xl mx-auto space-y-5 animate-in fade-in duration-150 pb-12">
+        <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">
             {/* Cabecera y Botón Primario */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-slate-200">
-                <div>
-                    <h1 className="text-lg font-bold text-slate-900 tracking-tight font-heading flex items-center gap-2">
-                        <Store className="w-5 h-5 text-sky-700" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-[4px] border-b border-[#e2e8f0]">
+                <div className="flex flex-col gap-[4px] min-w-0">
+                    <h1 className="font-heading font-bold text-[22px] sm:text-[26px] leading-[34px] tracking-[-0.45px] text-[#0f172a] flex items-center gap-[10px]">
+                        <img src={FIGMA_ICONS.clientesHeading} alt="" className="size-[20px] shrink-0" aria-hidden="true" />
                         <span>Directorio Comercial de Clientes B2B</span>
                     </h1>
-                    <p className="text-xs text-slate-500 font-normal">
-                        Control de cupos de envases retornables en custodia, saldos y seguimiento comercial.
+                    <p className="text-[12px] leading-[16px] text-[#64748b] font-normal">
+                        Control de envases retornables en préstamo, saldos y seguimiento comercial.
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-[8px] shrink-0">
                     <Button
                         variant="secondary"
                         onClick={handleExportarCSV}
-                        icon={Download}
-                        className="text-xs"
+                        iconSrc={FIGMA_ICONS.downloadDark}
                     >
                         Exportar CSV
                     </Button>
@@ -247,8 +235,7 @@ export default function ClientesPage() {
                     <Button
                         variant="primary"
                         onClick={() => setModalNuevoOpen(true)}
-                        icon={Plus}
-                        className="text-xs"
+                        iconSrc={FIGMA_ICONS.plusWhite}
                     >
                         Nuevo cliente B2B
                     </Button>
@@ -258,34 +245,40 @@ export default function ClientesPage() {
             {/* Franja de Métricas B2B */}
             <ClientesMetricsStrip clientes={clientes} />
 
-            {/* Barra Sticky de Búsqueda Predictiva y Filtros */}
-            <div className="p-3 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="relative w-full sm:w-80">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            {/* Barra de Búsqueda Predictiva y Filtros estilo Figma */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="relative w-full sm:w-[500px]">
+                    <img
+                        src={FIGMA_ICONS.search}
+                        alt=""
+                        className="size-[16px] absolute left-[14px] top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                    />
                     <input
                         type="text"
                         placeholder="Buscar por RUC, razón social, contacto o zona... (/)"
                         value={busqueda}
                         onChange={(e) => setBusqueda(e.target.value)}
-                        className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                        className="w-full pl-[40px] pr-[16px] h-[36px] rounded-[6px] border border-[rgba(226,232,240,0.9)] bg-white text-[12px] text-[#0f172a] placeholder:text-[#64748b] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20 focus:outline-none shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] transition-all"
                     />
                 </div>
 
-                <div className="flex items-center gap-1.5 text-xs font-semibold w-full sm:w-auto overflow-x-auto">
-                    <Filter className="w-3.5 h-3.5 text-slate-400 mr-1 shrink-0" />
+                <div className="inline-flex h-[36px] items-center justify-start rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px] w-full sm:w-auto overflow-x-auto">
                     {[
                         { id: 'TODOS', label: `Todos (${clientes.length})` },
-                        { id: 'ALERTA', label: `Alerta Cupo (${clientes.filter(c => (c.envasesCustodia/c.cupoMaximo) >= 0.8).length})` },
+                        { id: 'ALERTA', label: `Alerta Límite (${clientes.filter(c => (c.envasesCustodia/c.cupoMaximo) >= 0.8).length})` },
                         { id: 'INACTIVOS', label: `Inactivos > 15d (${clientes.filter(c => c.diasInactivo > 15).length})` }
                     ].map((tab) => (
                         <button
                             key={tab.id}
                             type="button"
+                            role="tab"
+                            aria-selected={filtroTipo === tab.id}
                             onClick={() => setFiltroTipo(tab.id)}
-                            className={`px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            className={`inline-flex items-center justify-center whitespace-nowrap rounded-[999px] px-[12px] py-[4px] text-[12px] leading-[16px] transition-all duration-150 cursor-pointer select-none ${
                                 filtroTipo === tab.id
-                                    ? 'bg-slate-900 text-white font-semibold'
-                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                                    ? 'bg-white text-[#020617] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
+                                    : 'text-[#475569] hover:text-[#0f172a] hover:bg-white/60 font-medium border border-transparent'
                             }`}
                         >
                             {tab.label}
@@ -294,22 +287,22 @@ export default function ClientesPage() {
                 </div>
             </div>
 
-            {/* Tabla Densa de Clientes B2B */}
-            <div className="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-2xs">
+            {/* Tabla de Clientes B2B */}
+            <div className="border border-[#dce5ef] rounded-[12px] bg-white overflow-hidden shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                                <th className="px-4 py-2.5">Razón Social / RUC</th>
-                                <th className="px-4 py-2.5">Contacto / Celular</th>
-                                <th className="px-4 py-2.5">Ubicación</th>
-                                <th className="px-4 py-2.5 text-center">Custodia / Cupo (20L)</th>
-                                <th className="px-4 py-2.5 text-right">Saldo Deudor</th>
-                                <th className="px-4 py-2.5 text-center">Último Pedido</th>
-                                <th className="px-4 py-2.5 text-right">Acción</th>
+                            <tr className="bg-[#f8fafc] border-b border-[#e2e8f0] text-[12px] leading-[16px] font-bold uppercase tracking-[0.6px] text-[#475569] h-[44px]">
+                                <th className="px-[16px] py-[10px]">Razón Social / RUC</th>
+                                <th className="px-[16px] py-[10px]">Contacto / Celular</th>
+                                <th className="px-[16px] py-[10px]">Ubicación</th>
+                                <th className="px-[16px] py-[10px] text-center">Prestados / Límite</th>
+                                <th className="px-[16px] py-[10px] text-right">Deuda Pendiente</th>
+                                <th className="px-[16px] py-[10px] text-center">Último Pedido</th>
+                                <th className="px-[16px] py-[10px] text-right">Acción</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-200 text-xs">
+                        <tbody className="divide-y divide-[#e2e8f0] text-[12px] leading-[16px]">
                             {clientesFiltrados.length === 0 ? (
                                 <tr>
                                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500 font-medium">
@@ -363,7 +356,7 @@ export default function ClientesPage() {
                                                     </span>
                                                     <span className="text-slate-400">/ {cliente.cupoMaximo}</span>
                                                     <StatusBadge 
-                                                        variant={isExcedido ? 'danger' : isAlerta ? 'warning' : 'success'}
+                                                        variant={isExcedido ? 'danger' : isAlerta ? 'warning' : 'outline'}
                                                         className="ml-1"
                                                     >
                                                         {Math.round(ratio * 100)}%
@@ -380,21 +373,23 @@ export default function ClientesPage() {
                                             <td className="px-4 py-3 text-center">
                                                 <span className="block text-slate-700">{cliente.ultimoPedidoFecha}</span>
                                                 {isInactivo && (
-                                                    <span className="text-rose-700 font-semibold text-xs inline-flex items-center gap-1 mt-0.5">
-                                                        <Clock className="w-3 h-3" />
+                                                    <span className="text-[#be123c] font-semibold text-[12px] leading-[16px] inline-flex items-center gap-[4px] mt-[2px]">
+                                                        <img src={FIGMA_ICONS.inactiveRose} alt="" className="size-[12px] shrink-0" aria-hidden="true" />
                                                         {cliente.diasInactivo} días sin pedir
                                                     </span>
                                                 )}
                                             </td>
 
                                             {/* Acción */}
-                                            <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                                            <td className="px-[16px] py-[12px] text-right" onClick={(e) => e.stopPropagation()}>
                                                 <Button
                                                     variant="secondary"
                                                     onClick={() => setClienteSeleccionado(cliente)}
-                                                    className="text-xs py-1 px-2.5"
                                                 >
-                                                    Ver ficha <ChevronRight className="w-3.5 h-3.5 ml-0.5 inline" />
+                                                    <span className="inline-flex items-center gap-[6px]">
+                                                        <span>Ver ficha</span>
+                                                        <img src={FIGMA_ICONS.chevronRight14} alt="" className="size-[14px] shrink-0" aria-hidden="true" />
+                                                    </span>
                                                 </Button>
                                             </td>
                                         </tr>

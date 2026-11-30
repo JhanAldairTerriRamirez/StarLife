@@ -1,7 +1,6 @@
 import React from 'react';
-import { Store, Boxes, DollarSign, Clock } from 'lucide-react';
 import MetricStrip from '../../../../components/ui/MetricStrip';
-import { formatearConteo, formatearSoles } from '../../../../utils/formatters';
+import { formatearConteo, formatearSoles, formatearBidones } from '../../../../utils/formatters';
 
 export default function ClientesMetricsStrip({ clientes = [] }) {
     const totalClientes = clientes.length;
@@ -11,28 +10,24 @@ export default function ClientesMetricsStrip({ clientes = [] }) {
 
     const metrics = [
         {
-            label: "Cartera Clientes B2B",
+            label: 'Cartera Clientes B2B',
             value: `${formatearConteo(totalClientes)} clientes`,
-            subtext: "Bodegas y distribuidores",
-            icon: Store
+            subtext: 'Bodegas y distribuidores',
         },
         {
-            label: "Envases en Custodia",
-            value: `${formatearConteo(totalCustodia)} un.`,
-            subtext: "Prestados en el mercado",
-            icon: Boxes
+            label: 'Envases en Custodia',
+            value: formatearBidones(totalCustodia),
+            subtext: 'Prestados en el mercado',
         },
         {
-            label: "Crédito Pendiente",
+            label: 'Crédito Pendiente',
             value: formatearSoles(totalDeuda),
-            subtext: "Cobranza comercial activa",
-            icon: DollarSign
+            subtext: 'Cobranza comercial activa',
         },
         {
-            label: "Inactivos > 15 Días",
+            label: 'Inactivos > 15 Días',
             value: `${inactivos} clientes`,
-            subtext: "Recuperación de envases",
-            icon: Clock
+            subtext: 'Recuperación de envases',
         }
     ];
 
