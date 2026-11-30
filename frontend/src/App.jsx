@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import RutaProtegida from './components/auth/RutaProtegida';
 import LandingPage from './modules/landing/LandingPage';
 import AuthPage from './modules/auth/AuthPage';
 import LayoutCliente from './modules/cliente/LayoutCliente';
@@ -41,8 +42,15 @@ export default function App() {
                         <Route path="historial" element={<HistorialPedidosPage />} />
                     </Route>
 
-                    {/* Módulo Planta / Operaciones (acceso directo habilitado temporalmente para inspección frontend) */}
-                    <Route path="/planta" element={<LayoutPlanta />}>
+                    {/* Módulo Planta / Operaciones */}
+                    <Route
+                        path="/planta"
+                        element={
+                            <RutaProtegida rolesPermitidos={['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO']}>
+                                <LayoutPlanta />
+                            </RutaProtegida>
+                        }
+                    >
                         {/* Redirección Canónica por defecto */}
                         <Route index element={<Navigate to="/planta/caja" replace />} />
 
@@ -53,9 +61,11 @@ export default function App() {
                         <Route
                             path="despacho"
                             element={
-                                <Suspense fallback={<SkeletonSeccionPlanta seccion="despacho" />}>
-                                    <DespachoPage />
-                                </Suspense>
+                                <RutaProtegida rolesPermitidos={['ADMINISTRADOR', 'SUPERVISOR_PLANTA']}>
+                                    <Suspense fallback={<SkeletonSeccionPlanta seccion="despacho" />}>
+                                        <DespachoPage />
+                                    </Suspense>
+                                </RutaProtegida>
                             }
                         />
 
@@ -63,9 +73,11 @@ export default function App() {
                         <Route
                             path="inventario"
                             element={
-                                <Suspense fallback={<SkeletonSeccionPlanta seccion="inventario" />}>
-                                    <InventarioPage />
-                                </Suspense>
+                                <RutaProtegida rolesPermitidos={['ADMINISTRADOR', 'SUPERVISOR_PLANTA']}>
+                                    <Suspense fallback={<SkeletonSeccionPlanta seccion="inventario" />}>
+                                        <InventarioPage />
+                                    </Suspense>
+                                </RutaProtegida>
                             }
                         />
 
@@ -112,8 +124,15 @@ export default function App() {
                         />
                     </Route>
 
-                    {/* Módulo Repartidor / Hoja de Ruta Móvil (acceso directo habilitado temporalmente para inspección frontend) */}
-                    <Route path="/reparto" element={<LayoutRepartidor />}>
+                    {/* Módulo Repartidor / Hoja de Ruta Móvil */}
+                    <Route
+                        path="/reparto"
+                        element={
+                            <RutaProtegida rolesPermitidos={['CHOFER', 'ADMINISTRADOR']}>
+                                <LayoutRepartidor />
+                            </RutaProtegida>
+                        }
+                    >
                         <Route index element={<RutaActivaPage />} />
                         <Route path="rendicion" element={<RendicionTurnoPage />} />
                         <Route path="*" element={<Navigate to="/reparto" replace />} />
