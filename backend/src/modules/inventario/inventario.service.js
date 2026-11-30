@@ -35,15 +35,17 @@ export function formatearBalanceInventario(row) {
     if (!row) return null;
     const llenos = Number(row.stock_llenos_planta || 0);
     const vacios = Number(row.stock_vacios_planta || 0);
+    const enRuta = Number(row.stock_en_ruta || 0);
     const custodia = Number(row.stock_clientes_custodia || 0);
     const mermas = Number(row.stock_mermas_bajas || 0);
     const totalParque = Number(row.total_parque_empresa || 0);
-    const totalCalculado = llenos + vacios + custodia + mermas;
+    const totalCalculado = llenos + vacios + enRuta + custodia + mermas;
 
     return {
         idInventario: row.id_inventario,
         llenos,
         vacios,
+        enRuta,
         custodia,
         mermas,
         totalParque,
@@ -155,6 +157,7 @@ export class InventarioService {
 
             const vaciosActual = Number(balance.stock_vacios_planta || 0);
             const llenosActual = Number(balance.stock_llenos_planta || 0);
+            const enRutaActual = Number(balance.stock_en_ruta || 0);
             const custodiaActual = Number(balance.stock_clientes_custodia || 0);
             const mermasActual = Number(balance.stock_mermas_bajas || 0);
             const totalParque = Number(balance.total_parque_empresa || 0);
@@ -168,7 +171,7 @@ export class InventarioService {
 
             const nuevosVacios = vaciosActual - cantidad;
             const nuevosLlenos = llenosActual + cantidad;
-            const sumaVerificada = nuevosLlenos + nuevosVacios + custodiaActual + mermasActual;
+            const sumaVerificada = nuevosLlenos + nuevosVacios + enRutaActual + custodiaActual + mermasActual;
 
             if (sumaVerificada !== totalParque) {
                 throw crearError(
@@ -251,6 +254,7 @@ export class InventarioService {
 
             const vaciosActual = Number(balance.stock_vacios_planta || 0);
             const llenosActual = Number(balance.stock_llenos_planta || 0);
+            const enRutaActual = Number(balance.stock_en_ruta || 0);
             const custodiaActual = Number(balance.stock_clientes_custodia || 0);
             const mermasActual = Number(balance.stock_mermas_bajas || 0);
             const totalParque = Number(balance.total_parque_empresa || 0);
@@ -264,7 +268,7 @@ export class InventarioService {
 
             const nuevosVacios = vaciosActual - cantidad;
             const nuevasMermas = mermasActual + cantidad;
-            const sumaVerificada = llenosActual + nuevosVacios + custodiaActual + nuevasMermas;
+            const sumaVerificada = llenosActual + nuevosVacios + enRutaActual + custodiaActual + nuevasMermas;
 
             if (sumaVerificada !== totalParque) {
                 throw crearError(

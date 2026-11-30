@@ -7,11 +7,12 @@ import { FIGMA_ICONS } from '../../../../assets/figma';
 export default function BalanceMetricStrip({
     stockLlenos = 0,
     stockVacios = 0,
+    stockEnRuta = 0,
     stockCustodia = 0,
     stockMermas = 0,
     totalParque = 3000
 }) {
-    const totalCalculado = stockLlenos + stockVacios + stockCustodia + stockMermas;
+    const totalCalculado = stockLlenos + stockVacios + stockEnRuta + stockCustodia + stockMermas;
     const isCuadrado = totalCalculado === totalParque;
 
     const metrics = [
@@ -26,12 +27,17 @@ export default function BalanceMetricStrip({
             subtext: 'Listos para lavado',
         },
         {
-            label: '3. Envases en Clientes',
+            label: '3. En Ruta / Camión',
+            value: formatearBidones(stockEnRuta),
+            subtext: 'Bidones en unidades en reparto',
+        },
+        {
+            label: '4. Envases en Clientes',
             value: formatearBidones(stockCustodia),
             subtext: 'Bidones prestados en bodegas',
         },
         {
-            label: '4. Envases de Baja / Rotos',
+            label: '5. Envases de Baja / Rotos',
             value: formatearBidones(stockMermas),
             subtext: 'Envases dañados / rotos',
         }
@@ -54,7 +60,7 @@ export default function BalanceMetricStrip({
                         Ecuación de Conservación:
                     </span>
                     <span className="font-sans tabular-nums text-[#475569] hidden sm:inline">
-                        Llenos ({stockLlenos}) + Vacíos ({stockVacios}) + Custodia ({stockCustodia}) + Mermas ({stockMermas}) =
+                        Llenos ({stockLlenos}) + Vacíos ({stockVacios}) + En Ruta ({stockEnRuta}) + Custodia ({stockCustodia}) + Mermas ({stockMermas}) =
                     </span>
                     <strong className="font-sans font-bold tabular-nums text-[#0f172a]">
                         {formatearBidones(totalCalculado)}

@@ -274,7 +274,8 @@ test('obtenerEstadoInventario retorna stock null cuando inventario_bidon está v
                 id_inventario: 1,
                 stock_llenos_planta: 20,
                 stock_vacios_planta: 30,
-                stock_clientes_custodia: 19,
+                stock_en_ruta: 5,
+                stock_clientes_custodia: 14,
                 stock_mermas_bajas: 0,
                 total_parque_empresa: 69,
                 fecha_balance: new Date('2026-11-28T10:00:00Z'),
@@ -309,6 +310,7 @@ test('obtenerEstadoInventario retorna stock null cuando inventario_bidon está v
     const svcDatos = new InventarioService(dbConDatos);
     const estado = await svcDatos.obtenerEstadoInventario();
     assert.equal(estado.stock.totalParque, 69);
+    assert.equal(estado.stock.enRuta, 5);
     assert.equal(estado.stock.totalCalculado, 69);
     assert.equal(estado.stock.cuadrado, true);
     assert.equal(estado.movimientos[0].tipoMovimiento, 'Ingreso por Llenado/Producción');
@@ -323,7 +325,8 @@ test('registrarLlenadoRapido preserva chk_balance_parque_total y rechaza stock i
                 id_inventario: 1,
                 stock_llenos_planta: 20,
                 stock_vacios_planta: 30,
-                stock_clientes_custodia: 19,
+                stock_en_ruta: 5,
+                stock_clientes_custodia: 14,
                 stock_mermas_bajas: 0,
                 total_parque_empresa: 69,
                 fecha_balance: new Date('2026-11-28T10:00:00Z'),
@@ -385,7 +388,7 @@ test('Concurrencia Llenado Rápido: dos solicitudes paralelas de 15 sobre 20 vac
     const b = committed.inventario_bidon[0];
     assert.equal(b.stock_llenos_planta, 35);
     assert.equal(b.stock_vacios_planta, 5);
-    assert.equal(b.stock_llenos_planta + b.stock_vacios_planta + b.stock_clientes_custodia + b.stock_mermas_bajas, 69);
+    assert.equal(b.stock_llenos_planta + b.stock_vacios_planta + (b.stock_en_ruta || 0) + b.stock_clientes_custodia + b.stock_mermas_bajas, 69);
     assert.equal(committed.movimiento_inventario.length, 1);
 });
 
@@ -570,7 +573,8 @@ test('registrarMermaVacio comprueba los 5 campos guardados en registro_merma, pr
                 id_inventario: 1,
                 stock_llenos_planta: 20,
                 stock_vacios_planta: 30,
-                stock_clientes_custodia: 19,
+                stock_en_ruta: 5,
+                stock_clientes_custodia: 14,
                 stock_mermas_bajas: 0,
                 total_parque_empresa: 69,
                 fecha_balance: new Date('2026-11-28T10:00:00Z'),
@@ -593,7 +597,8 @@ test('registrarMermaVacio comprueba los 5 campos guardados en registro_merma, pr
     // 1. Comprueba stock y balance patrimonial total
     assert.equal(res.stock.llenos, 20);
     assert.equal(res.stock.vacios, 27);
-    assert.equal(res.stock.custodia, 19);
+    assert.equal(res.stock.enRuta, 5);
+    assert.equal(res.stock.custodia, 14);
     assert.equal(res.stock.mermas, 3);
     assert.equal(res.stock.totalCalculado, 69);
     assert.equal(res.stock.cuadrado, true);
@@ -753,7 +758,7 @@ test('[SIMULACIÓN] Concurrencia de mermas: serialización simulada con mutex en
     const b = committed.inventario_bidon[0];
     assert.equal(b.stock_vacios_planta, 3);
     assert.equal(b.stock_mermas_bajas, 12);
-    assert.equal(b.stock_llenos_planta + b.stock_vacios_planta + b.stock_clientes_custodia + b.stock_mermas_bajas, 69);
+    assert.equal(b.stock_llenos_planta + b.stock_vacios_planta + (b.stock_en_ruta || 0) + b.stock_clientes_custodia + b.stock_mermas_bajas, 69);
     assert.equal(db.getCreatedMermas().length, 1);
     assert.equal(committed.movimiento_inventario.length, 1);
 });

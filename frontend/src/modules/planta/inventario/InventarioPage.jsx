@@ -317,7 +317,7 @@ export default function InventarioPage() {
                         <span>Control de Inventario y Parque de Bidones</span>
                     </h1>
                     <p className="text-[12px] leading-[16px] text-[#64748b] font-normal">
-                        Monitoreo continuo de los 4 balances de envases de 20L y llenado rápido de planta.
+                        Monitoreo continuo de los 5 balances de envases de 20L y llenado rápido de planta.
                     </p>
                 </div>
 
@@ -426,10 +426,11 @@ export default function InventarioPage() {
                 </div>
             )}
 
-            {/* Franja de 4 Balances de Inventario */}
+            {/* Franja de 5 Balances de Inventario */}
             <BalanceMetricStrip
                 stockLlenos={stockMostrado.llenos}
                 stockVacios={stockMostrado.vacios}
+                stockEnRuta={stockMostrado.enRuta ?? 0}
                 stockCustodia={stockMostrado.custodia}
                 stockMermas={stockMostrado.mermas}
                 totalParque={stockMostrado.totalParque}

@@ -28,11 +28,13 @@ export default function KpiGuilloche({ label = '', className = '' }) {
         type = 'despacho_liquidadas';
     } else if (l.includes('1. llenos') || l.includes('llenos en planta')) {
         type = 'inv_llenos';
-    } else if (l.includes('2. vacíos') || l.includes('2. vacios') || l.includes('vacíos en patio')) {
+    } else if (l.includes('2. vacíos') || l.includes('2. vacios') || l.includes('vacíos en patio') || l.includes('vacíos en planta')) {
         type = 'inv_vacios';
-    } else if (l.includes('3. en custodia') || (l.includes('custodia') && l.includes('clientes'))) {
+    } else if (l.includes('en ruta') || l.includes('camión')) {
+        type = 'despacho_unidades';
+    } else if (l.includes('3. en custodia') || l.includes('envases en clientes') || (l.includes('custodia') && l.includes('clientes'))) {
         type = 'inv_custodia';
-    } else if (l.includes('merma')) {
+    } else if (l.includes('merma') || l.includes('de baja')) {
         type = 'inv_mermas';
     } else if (l.includes('cartera')) {
         type = 'cli_cartera';

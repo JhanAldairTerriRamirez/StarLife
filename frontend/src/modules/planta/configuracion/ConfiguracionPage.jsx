@@ -138,7 +138,7 @@ export default function ConfiguracionPage() {
                                 className="w-full min-h-[44px] h-[44px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
                             />
                             <p className="text-[#64748b] text-[12px] leading-[16px]">
-                                Base matemática para la ecuación de conservación: Llenos + Vacíos + Custodia + Mermas.
+                                Base matemática para la ecuación de conservación: Llenos + Vacíos + En Ruta + Custodia + Mermas.
                             </p>
                         </div>
 
