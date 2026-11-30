@@ -66,6 +66,19 @@ export function formatearMovimientoInventario(mov) {
     };
 }
 
+export function formatearRegistroMerma(rm) {
+    if (!rm) return null;
+    return {
+        idMerma: rm.id_merma,
+        idParada: rm.id_parada,
+        origenMerma: rm.origen_merma,
+        cantidadDeteriorada: Number(rm.cantidad_deteriorada || 0),
+        tipoFallaRotura: rm.tipo_falla_rotura,
+        motivoBaja: rm.motivo_baja,
+        fechaRegistro: rm.fecha_registro,
+    };
+}
+
 export class InventarioService {
     constructor(db = prisma) {
         this.db = db;
@@ -185,6 +198,114 @@ export class InventarioService {
 
             return {
                 stock: formatearBalanceInventario(balanceActualizado),
+                movimiento: formatearMovimientoInventario(movimiento),
+            };
+        });
+    }
+
+    /**
+     * Registra una Merma de Bidones Vacíos en Planta (Vacíos -> Mermas)
+     * Reglas de balance:
+     * - Disminuye stock_vacios_planta en N
+     * - Aumenta stock_mermas_bajas en N
+     * - Llenos y Custodia quedan inalterados
+     * - Balance total permanece constante: L + (V-N) + C + (M+N) = total_parque_empresa
+     * - Inserta en registro_merma (id_parada = NULL para planta)
+     * - Inserta en movimiento_inventario (tipo = 'Baja Definitiva por Merma', origen = 'Patio de Vacíos Planta', destino = 'Almacén Mermas')
+     * 
+     * PENDIENTES DOCUMENTADOS (No implementados en BD / requieren migración futura aprobada):
+     * 1. Clave de idempotencia única en registro_merma para deduplicación estricta a nivel BD.
+     * 2. Columna id_usuario_auditor en registro_merma para trazabilidad del operador responsable.
+     * 3. Llave foránea entre registro_merma y movimiento_inventario.
+     * 4. Política formal de anulación/reversión contable de mermas erróneas sin eliminar historial.
+     */
+    async registrarMermaVacio({ payload }) {
+        const cantidad = Number(payload.cantidad);
+        if (!Number.isInteger(cantidad) || cantidad <= 0) {
+            throw crearError('La cantidad de merma debe ser un entero mayor a 0', 400);
+        }
+
+        const origenMerma = payload.origenMerma || 'Lavado Planta';
+        const tipoFallaRotura = payload.tipoFallaRotura;
+        const motivoBaja = String(payload.motivoBaja || '').trim();
+
+        return ejecutarTransaccionConReintento(this.db, async (tx) => {
+            await tx.$queryRaw`
+                SELECT "id_inventario"
+                FROM "inventario_bidon"
+                ORDER BY "id_inventario" DESC
+                LIMIT 1
+                FOR UPDATE
+            `;
+
+            const balance = await tx.inventario_bidon.findFirst({
+                orderBy: { id_inventario: 'desc' },
+            });
+
+            if (!balance) {
+                throw crearError(
+                    'No existe un registro maestro inicial en inventario_bidon para operar mermas',
+                    404
+                );
+            }
+
+            const vaciosActual = Number(balance.stock_vacios_planta || 0);
+            const llenosActual = Number(balance.stock_llenos_planta || 0);
+            const custodiaActual = Number(balance.stock_clientes_custodia || 0);
+            const mermasActual = Number(balance.stock_mermas_bajas || 0);
+            const totalParque = Number(balance.total_parque_empresa || 0);
+
+            if (cantidad > vaciosActual) {
+                throw crearError(
+                    `Stock insuficiente de vacíos: solo hay ${vaciosActual} bidón(es) disponible(s) en planta para declarar merma`,
+                    409
+                );
+            }
+
+            const nuevosVacios = vaciosActual - cantidad;
+            const nuevasMermas = mermasActual + cantidad;
+            const sumaVerificada = llenosActual + nuevosVacios + custodiaActual + nuevasMermas;
+
+            if (sumaVerificada !== totalParque) {
+                throw crearError(
+                    `El balance patrimonial resultante (${sumaVerificada}) no coincide con total_parque_empresa (${totalParque})`,
+                    409
+                );
+            }
+
+            const balanceActualizado = await tx.inventario_bidon.update({
+                where: { id_inventario: balance.id_inventario },
+                data: {
+                    stock_vacios_planta: nuevosVacios,
+                    stock_mermas_bajas: nuevasMermas,
+                    fecha_balance: new Date(),
+                },
+            });
+
+            const registroMerma = await tx.registro_merma.create({
+                data: {
+                    id_parada: null,
+                    origen_merma: origenMerma,
+                    cantidad_deteriorada: cantidad,
+                    tipo_falla_rotura: tipoFallaRotura,
+                    motivo_baja: motivoBaja,
+                    fecha_registro: new Date(),
+                },
+            });
+
+            const movimiento = await tx.movimiento_inventario.create({
+                data: {
+                    id_inventario: balance.id_inventario,
+                    tipo_movimiento: 'Baja Definitiva por Merma',
+                    cantidad_bidones: cantidad,
+                    origen_ubicacion: 'Patio de Vacíos Planta',
+                    destino_ubicacion: 'Almacén Mermas',
+                },
+            });
+
+            return {
+                stock: formatearBalanceInventario(balanceActualizado),
+                merma: formatearRegistroMerma(registroMerma),
                 movimiento: formatearMovimientoInventario(movimiento),
             };
         });

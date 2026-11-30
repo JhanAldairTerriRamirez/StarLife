@@ -1,5 +1,8 @@
 import inventarioService from './inventario.service.js';
-import { registrarLlenadoSchema } from './inventario.schema.js';
+import {
+    registrarLlenadoSchema,
+    registrarMermaVacioSchema,
+} from './inventario.schema.js';
 
 function handleZodError(error, res) {
     return res.status(400).json({
@@ -32,6 +35,23 @@ class InventarioController {
             return res.status(201).json({
                 success: true,
                 message: `Llenado rápido registrado: +${parsed.cantidad} bidones listos en planta`,
+                data,
+            });
+        } catch (error) {
+            if (error.name === 'ZodError') return handleZodError(error, res);
+            next(error);
+        }
+    }
+
+    async registrarMerma(req, res, next) {
+        try {
+            const parsed = registrarMermaVacioSchema.parse(req.body);
+            const data = await inventarioService.registrarMermaVacio({
+                payload: parsed,
+            });
+            return res.status(201).json({
+                success: true,
+                message: `Merma de envase(s) registrada: ${parsed.cantidad} bidón(es) dado(s) de baja por ${parsed.tipoFallaRotura}`,
                 data,
             });
         } catch (error) {

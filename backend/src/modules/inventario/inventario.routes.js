@@ -19,4 +19,10 @@ router.get('/estado', inventarioController.getEstado);
  */
 router.post('/llenado', inventarioController.registrarLlenado);
 
+/**
+ * @route   POST /api/inventario/merma
+ * @desc    Registra la merma de bidones vacíos en planta (Vacíos -> Mermas) en inventario_bidon + registro_merma + movimiento_inventario
+ */
+router.post('/merma', inventarioController.registrarMerma);
+
 export default router;

@@ -4,15 +4,47 @@ import assert from 'node:assert/strict';
 import {
     TIPOS_MOVIMIENTO_INVENTARIO,
     registrarLlenadoSchema,
+    registrarMermaVacioSchema,
+    TIPOS_FALLA_ROTURA,
+    ORIGENES_MERMA_PLANTA,
 } from '../inventario.schema.js';
 import { InventarioService } from '../inventario.service.js';
 
-function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero = null } = {}) {
+const CAMPOS_PERMITIDOS_REGISTRO_MERMA = new Set([
+    'id_parada',
+    'origen_merma',
+    'cantidad_deteriorada',
+    'tipo_falla_rotura',
+    'motivo_baja',
+    'fecha_registro',
+]);
+
+const ORIGENES_VALIDOS_MERMA = new Set([
+    'Ruta Reparto',
+    'Lavado Planta',
+    'Llenado Producción',
+    'Almacén',
+]);
+
+const FALLAS_VALIDAS_MERMA = new Set([
+    'Fisura Cuerpo',
+    'Golpe Base',
+    'Rotura Boca/Asa',
+    'Contaminación Química/Olor',
+    'Desgaste Térmico/Luz',
+]);
+
+function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero = null, fallarCrearMovimiento = false } = {}) {
     const waitTick = (ms = retrasoMs) => new Promise((resolve) => setTimeout(resolve, ms));
-    const committed = structuredClone(seedEstado);
+    const committed = structuredClone({
+        registro_merma: [],
+        nextMermaId: 1,
+        ...seedEstado,
+    });
     const lockTails = new Map();
     const writeTrace = [];
     let attemptCount = 0;
+    let failMovimiento = fallarCrearMovimiento;
 
     async function acquireMutex(key) {
         const prev = lockTails.get(key) || Promise.resolve();
@@ -33,10 +65,22 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
         writeTrace,
         getAttemptCount: () => attemptCount,
         getCommitted: () => structuredClone(committed),
+        getCreatedMermas: () => structuredClone(committed.registro_merma || []),
+        setFallarCrearMovimiento: (val) => {
+            failMovimiento = val;
+        },
         inventario_bidon: {
             async findFirst() {
                 const sorted = [...committed.inventario_bidon].sort((a, b) => b.id_inventario - a.id_inventario);
                 return sorted[0] ? structuredClone(sorted[0]) : null;
+            },
+        },
+        registro_merma: {
+            async findMany({ take = 50 } = {}) {
+                return [...(committed.registro_merma || [])]
+                    .sort((a, b) => b.id_merma - a.id_merma)
+                    .slice(0, take)
+                    .map((rm) => structuredClone(rm));
             },
         },
         movimiento_inventario: {
@@ -61,6 +105,7 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
             const release = await acquireMutex('inventario_bidon:latest');
             const dirtyBalance = new Map();
             const createdMovimientos = [];
+            const createdMermas = [];
 
             const getBalance = () => {
                 const base = [...committed.inventario_bidon].sort((a, b) => b.id_inventario - a.id_inventario)[0];
@@ -93,9 +138,70 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                         return structuredClone(actualizado);
                     },
                 },
+                registro_merma: {
+                    async create({ data }) {
+                        await waitTick();
+                        if (!data || typeof data !== 'object') {
+                            throw new Error('Payload inválido para registro_merma.create');
+                        }
+
+                        // Rechazar campos desconocidos
+                        for (const key of Object.keys(data)) {
+                            if (!CAMPOS_PERMITIDOS_REGISTRO_MERMA.has(key)) {
+                                throw new Error(`Campo desconocido "${key}" no existe en tabla registro_merma`);
+                            }
+                        }
+
+                        // Validar id_parada
+                        if (data.id_parada !== null && typeof data.id_parada !== 'number') {
+                            throw new Error('id_parada debe ser un entero o null');
+                        }
+
+                        // Validar origen_merma (obligatorio y check chk_origen_merma)
+                        if (!data.origen_merma || typeof data.origen_merma !== 'string') {
+                            throw new Error('origen_merma es obligatorio en registro_merma');
+                        }
+                        if (!ORIGENES_VALIDOS_MERMA.has(data.origen_merma)) {
+                            throw new Error(`Valor "${data.origen_merma}" viola restricción chk_origen_merma`);
+                        }
+
+                        // Validar cantidad_deteriorada (obligatorio y check chk_cantidad_merma > 0)
+                        if (typeof data.cantidad_deteriorada !== 'number' || !Number.isInteger(data.cantidad_deteriorada) || data.cantidad_deteriorada <= 0) {
+                            throw new Error('cantidad_deteriorada debe ser un entero positivo mayor a cero (chk_cantidad_merma)');
+                        }
+
+                        // Validar tipo_falla_rotura (obligatorio y check chk_falla_rotura)
+                        if (!data.tipo_falla_rotura || typeof data.tipo_falla_rotura !== 'string') {
+                            throw new Error('tipo_falla_rotura es obligatorio en registro_merma');
+                        }
+                        if (!FALLAS_VALIDAS_MERMA.has(data.tipo_falla_rotura)) {
+                            throw new Error(`Valor "${data.tipo_falla_rotura}" viola restricción chk_falla_rotura`);
+                        }
+
+                        // Validar motivo_baja (obligatorio, no vacío, max 150)
+                        if (!data.motivo_baja || typeof data.motivo_baja !== 'string' || data.motivo_baja.trim().length === 0) {
+                            throw new Error('motivo_baja es obligatorio y no puede estar vacío');
+                        }
+                        if (data.motivo_baja.length > 150) {
+                            throw new Error('motivo_baja excede la longitud máxima de 150 caracteres');
+                        }
+
+                        const nuevo = {
+                            id_merma: (committed.nextMermaId || 1) + createdMermas.length,
+                            fecha_registro: data.fecha_registro || new Date(),
+                            ...data,
+                        };
+                        writeTrace.push({ tabla: 'registro_merma', op: 'create', id: nuevo.id_merma });
+                        createdMermas.push(nuevo);
+                        return structuredClone(nuevo);
+                    },
+                },
                 movimiento_inventario: {
                     async create({ data }) {
                         await waitTick();
+                        if (failMovimiento) {
+                            throw new Error('Simulated failure during movimiento_inventario.create');
+                        }
                         const nuevo = {
                             id_movimiento: (committed.nextMovId || 1) + createdMovimientos.length,
                             fecha_movimiento: new Date(),
@@ -122,6 +228,10 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                 for (const m of createdMovimientos) {
                     committed.movimiento_inventario.push(m);
                     committed.nextMovId = (committed.nextMovId || 1) + 1;
+                }
+                for (const rm of createdMermas) {
+                    committed.registro_merma.push(rm);
+                    committed.nextMermaId = (committed.nextMermaId || 1) + 1;
                 }
                 return res;
             } finally {
@@ -325,3 +435,335 @@ test('Reintento transitorio P2034 y validación defensiva contra parque inconsis
     );
     assert.equal(dbDescuadrada.writeTrace.length, 0);
 });
+
+test('registrarMermaVacioSchema valida tipos estrictos, las 5 fallas válidas y rechaza motivo ausente o corto (< 5 caracteres)', () => {
+    // 1. Valida las 5 fallas válidas de TIPOS_FALLA_ROTURA
+    assert.deepEqual(TIPOS_FALLA_ROTURA, [
+        'Fisura Cuerpo',
+        'Golpe Base',
+        'Rotura Boca/Asa',
+        'Contaminación Química/Olor',
+        'Desgaste Térmico/Luz',
+    ]);
+
+    for (const falla of TIPOS_FALLA_ROTURA) {
+        const parsed = registrarMermaVacioSchema.parse({
+            cantidad: 2,
+            tipoFallaRotura: falla,
+            motivoBaja: 'Descarte tras inspección de lavado',
+        });
+        assert.equal(parsed.tipoFallaRotura, falla);
+        assert.equal(parsed.origenMerma, 'Lavado Planta'); // default
+    }
+
+    // 2. Acepta origenMerma 'Almacén'
+    const conAlmacen = registrarMermaVacioSchema.parse({
+        cantidad: 1,
+        tipoFallaRotura: 'Golpe Base',
+        motivoBaja: 'Caída accidental en almacén',
+        origenMerma: 'Almacén',
+    });
+    assert.equal(conAlmacen.origenMerma, 'Almacén');
+
+    // 3. Validación estricta: rechaza booleano true (no coerciona a 1)
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: true,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Fisura detectada',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 4. Validación estricta: rechaza cadenas de texto numéricas
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: '3',
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Fisura detectada',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 5. Validación estricta: rechaza flotantes / decimales
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 2.5,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Fisura detectada',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 6. Validación estricta: rechaza 0 y negativos
+    assert.throws(() => registrarMermaVacioSchema.parse({
+        cantidad: 0,
+        tipoFallaRotura: 'Fisura Cuerpo',
+        motivoBaja: 'Fisura detectada',
+    }));
+    assert.throws(() => registrarMermaVacioSchema.parse({
+        cantidad: -1,
+        tipoFallaRotura: 'Fisura Cuerpo',
+        motivoBaja: 'Fisura detectada',
+    }));
+
+    // 7. motivoBaja obligatorio: rechaza si está ausente
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 1,
+            tipoFallaRotura: 'Fisura Cuerpo',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 8. motivoBaja: rechaza si tiene menos de 5 caracteres
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 1,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Roto', // 4 caracteres (< 5)
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 9. motivoBaja: aplica trim y rechaza si tras trim queda corto
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 1,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: '   ab   ',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 10. Rechaza origen de merma no permitido en planta (ej. 'Ruta Reparto')
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 1,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Rotura reportada en ruta',
+            origenMerma: 'Ruta Reparto',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // 11. Rechaza falla no permitida por CHECK
+    assert.throws(
+        () => registrarMermaVacioSchema.parse({
+            cantidad: 1,
+            tipoFallaRotura: 'Falla Inventada No Valida',
+            motivoBaja: 'Motivo de prueba',
+        }),
+        (err) => err.name === 'ZodError'
+    );
+
+    // Confirma que registrarLlenadoSchema no fue modificado
+    assert.equal(registrarLlenadoSchema.parse({ cantidad: '10' }).cantidad, 10);
+});
+
+test('registrarMermaVacio comprueba los 5 campos guardados en registro_merma, preserva balance y registra movimiento', async () => {
+    const db = crearMockInventarioDb({
+        nextMovId: 10,
+        nextMermaId: 1,
+        inventario_bidon: [
+            {
+                id_inventario: 1,
+                stock_llenos_planta: 20,
+                stock_vacios_planta: 30,
+                stock_clientes_custodia: 19,
+                stock_mermas_bajas: 0,
+                total_parque_empresa: 69,
+                fecha_balance: new Date('2026-11-28T10:00:00Z'),
+            },
+        ],
+        movimiento_inventario: [],
+        registro_merma: [],
+    });
+    const service = new InventarioService(db);
+
+    const res = await service.registrarMermaVacio({
+        payload: {
+            cantidad: 3,
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Fisura severa en el cuerpo detectada durante el proceso de lavado',
+            origenMerma: 'Lavado Planta',
+        },
+    });
+
+    // 1. Comprueba stock y balance patrimonial total
+    assert.equal(res.stock.llenos, 20);
+    assert.equal(res.stock.vacios, 27);
+    assert.equal(res.stock.custodia, 19);
+    assert.equal(res.stock.mermas, 3);
+    assert.equal(res.stock.totalCalculado, 69);
+    assert.equal(res.stock.cuadrado, true);
+
+    // 2. Comprueba formateo retornado de registro_merma (formatearRegistroMerma)
+    assert.equal(res.merma.idParada, null);
+    assert.equal(res.merma.origenMerma, 'Lavado Planta');
+    assert.equal(res.merma.cantidadDeteriorada, 3);
+    assert.equal(res.merma.tipoFallaRotura, 'Fisura Cuerpo');
+    assert.equal(res.merma.motivoBaja, 'Fisura severa en el cuerpo detectada durante el proceso de lavado');
+
+    // 3. Comprueba exactamente los cinco campos guardados en BD (mock)
+    const mermasGuardadas = db.getCreatedMermas();
+    assert.equal(mermasGuardadas.length, 1);
+    const mGuardada = mermasGuardadas[0];
+    assert.equal(mGuardada.id_parada, null, 'Campo 1: id_parada debe ser null');
+    assert.equal(mGuardada.origen_merma, 'Lavado Planta', 'Campo 2: origen_merma');
+    assert.equal(mGuardada.cantidad_deteriorada, 3, 'Campo 3: cantidad_deteriorada');
+    assert.equal(mGuardada.tipo_falla_rotura, 'Fisura Cuerpo', 'Campo 4: tipo_falla_rotura');
+    assert.equal(mGuardada.motivo_baja, 'Fisura severa en el cuerpo detectada durante el proceso de lavado', 'Campo 5: motivo_baja');
+
+    // 4. Comprueba datos del movimiento de inventario
+    assert.equal(res.movimiento.tipoMovimiento, 'Baja Definitiva por Merma');
+    assert.equal(res.movimiento.cantidadBidones, 3);
+    assert.equal(res.movimiento.origenUbicacion, 'Patio de Vacíos Planta');
+    assert.equal(res.movimiento.destinoUbicacion, 'Almacén Mermas');
+
+    // 5. Rechaza stock insuficiente (409)
+    await assert.rejects(
+        () => service.registrarMermaVacio({
+            payload: {
+                cantidad: 35,
+                tipoFallaRotura: 'Golpe Base',
+                motivoBaja: 'Base rajada por impacto',
+            },
+        }),
+        (err) => err.statusCode === 409 && /Stock insuficiente de vacíos/i.test(err.message)
+    );
+});
+
+test('registrarMermaVacio retorna 404 si no existe registro inicial en inventario_bidon', async () => {
+    const dbVacia = crearMockInventarioDb({
+        nextMovId: 1,
+        nextMermaId: 1,
+        inventario_bidon: [],
+        movimiento_inventario: [],
+        registro_merma: [],
+    });
+    const service = new InventarioService(dbVacia);
+
+    await assert.rejects(
+        () => service.registrarMermaVacio({
+            payload: {
+                cantidad: 2,
+                tipoFallaRotura: 'Rotura Boca/Asa',
+                motivoBaja: 'Asa desprendida al mover lote',
+            },
+        }),
+        (err) => err.statusCode === 404 && /No existe un registro maestro inicial en inventario_bidon/i.test(err.message)
+    );
+    assert.equal(dbVacia.writeTrace.length, 0);
+    assert.equal(dbVacia.getCreatedMermas().length, 0);
+});
+
+test('[SIMULACIÓN] Fallo al crear movimiento descarta todos los cambios (rollback completo en inventario y merma)', async () => {
+    const db = crearMockInventarioDb(
+        {
+            nextMovId: 1,
+            nextMermaId: 1,
+            inventario_bidon: [
+                {
+                    id_inventario: 1,
+                    stock_llenos_planta: 20,
+                    stock_vacios_planta: 30,
+                    stock_clientes_custodia: 19,
+                    stock_mermas_bajas: 0,
+                    total_parque_empresa: 69,
+                    fecha_balance: new Date('2026-11-28T10:00:00Z'),
+                },
+            ],
+            movimiento_inventario: [],
+            registro_merma: [],
+        },
+        { fallarCrearMovimiento: true }
+    );
+    const service = new InventarioService(db);
+
+    await assert.rejects(
+        () => service.registrarMermaVacio({
+            payload: {
+                cantidad: 5,
+                tipoFallaRotura: 'Desgaste Térmico/Luz',
+                motivoBaja: 'Plástico cristalizado por exposición solar prolongada',
+            },
+        }),
+        (err) => /Simulated failure during movimiento_inventario\.create/i.test(err.message)
+    );
+
+    // Verificar que NADA se haya persistido en el estado comprometido (rollback completo)
+    const committed = db.getCommitted();
+    assert.equal(committed.inventario_bidon[0].stock_vacios_planta, 30, 'Los vacíos no debieron descontarse');
+    assert.equal(committed.inventario_bidon[0].stock_mermas_bajas, 0, 'Las mermas no debieron incrementarse');
+    assert.equal(db.getCreatedMermas().length, 0, 'No debe quedar ningún registro_merma');
+    assert.equal(committed.movimiento_inventario.length, 0, 'No debe quedar ningún movimiento_inventario');
+});
+
+test('[SIMULACIÓN] Concurrencia de mermas: serialización simulada con mutex en memoria (NOTA: simula el bloqueo y NO prueba FOR UPDATE real de PostgreSQL)', async () => {
+    // NOTA EXPLICATIVA: Esta prueba unitaria verifica la lógica de serialización transaccional mediante
+    // un mutex en memoria (acquireMutex). No sustituye ni valida la sentencia real SELECT ... FOR UPDATE
+    // contra un motor PostgreSQL concurrente (lo cual queda PENDIENTE para pruebas de integración).
+    const db = crearMockInventarioDb(
+        {
+            nextMovId: 1,
+            nextMermaId: 1,
+            inventario_bidon: [
+                {
+                    id_inventario: 1,
+                    stock_llenos_planta: 20,
+                    stock_vacios_planta: 15,
+                    stock_clientes_custodia: 34,
+                    stock_mermas_bajas: 0,
+                    total_parque_empresa: 69,
+                    fecha_balance: new Date('2026-11-28T10:00:00Z'),
+                },
+            ],
+            movimiento_inventario: [],
+            registro_merma: [],
+        },
+        { retrasoMs: 8 }
+    );
+    const service = new InventarioService(db);
+
+    const resultados = await Promise.allSettled([
+        service.registrarMermaVacio({
+            payload: {
+                cantidad: 12,
+                tipoFallaRotura: 'Fisura Cuerpo',
+                motivoBaja: 'Lote con microfisuras detectadas en lavado',
+            },
+        }),
+        service.registrarMermaVacio({
+            payload: {
+                cantidad: 12,
+                tipoFallaRotura: 'Golpe Base',
+                motivoBaja: 'Golpes en base por apilamiento',
+            },
+        }),
+    ]);
+
+    const ok = resultados.filter((r) => r.status === 'fulfilled');
+    const fail = resultados.filter((r) => r.status === 'rejected');
+    assert.equal(ok.length, 1);
+    assert.equal(fail.length, 1);
+    assert.equal(fail[0].reason.statusCode, 409);
+
+    const committed = db.getCommitted();
+    const b = committed.inventario_bidon[0];
+    assert.equal(b.stock_vacios_planta, 3);
+    assert.equal(b.stock_mermas_bajas, 12);
+    assert.equal(b.stock_llenos_planta + b.stock_vacios_planta + b.stock_clientes_custodia + b.stock_mermas_bajas, 69);
+    assert.equal(db.getCreatedMermas().length, 1);
+    assert.equal(committed.movimiento_inventario.length, 1);
+});
+
+// ============================================================================
+// PENDIENTES DOCUMENTADOS (Para futuras fases tras aprobación del plan general):
+// 1. [PENDIENTE] Prueba de rol no permitido en endpoint /merma con Express y JWT.
+// 2. [PENDIENTE] Protección contra solicitudes duplicadas / doble clic (idempotencia en BD).
+// 3. [PENDIENTE] Columna id_usuario_auditor para registrar responsable en registro_merma.
+// 4. [PENDIENTE] Llave foránea formal entre registro_merma y movimiento_inventario.
+// 5. [PENDIENTE] Proceso de anulación o corrección de merma registrada por error.
+// 6. [PENDIENTE] Pruebas de integración reales contra PostgreSQL (validación real de FOR UPDATE).
+// ============================================================================
