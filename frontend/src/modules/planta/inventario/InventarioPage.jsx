@@ -16,6 +16,7 @@ import {
     registrarLlenadoRapidoApi,
     registrarMermaApi,
     anularMermaApi,
+    registrarCuadreDiarioApi,
 } from '../../../api/inventario.api';
 import { normalizarMovimientoInventario } from './utils/inventarioHelpers';
 
@@ -74,6 +75,8 @@ export default function InventarioPage() {
     const [cargandoBackend, setCargandoBackend] = useState(false);
     const [errorBackend, setErrorBackend] = useState(null);
     const [guardandoLlenado, setGuardandoLlenado] = useState(false);
+    const [guardandoCuadre, setGuardandoCuadre] = useState(false);
+    const [cuadresBackend, setCuadresBackend] = useState([]);
     const operacionActivaRef = useRef(false);
 
     // Modales
@@ -98,6 +101,7 @@ export default function InventarioPage() {
                 : [];
             setMovimientosBackend(movs);
             setMermasBackend(Array.isArray(data.mermas) ? data.mermas : []);
+            setCuadresBackend(Array.isArray(data.cuadres) ? data.cuadres : []);
         } catch (err) {
             setErrorBackend(err?.message || 'No se pudo cargar el inventario desde el servidor.');
         } finally {
@@ -245,31 +249,59 @@ export default function InventarioPage() {
         [tieneRolInventario, token, cargarInventarioBackend]
     );
 
-    // Acción: Conteo Físico Cuadre Diario (solo vista previa local mientras se confirman reglas)
-    const handleConfirmarCuadre = useCallback(({ totalFisicoLlenos, totalFisicoVacios, deltaLlenos, deltaVacios, justificacion }) => {
-        if (token) return;
-        setStockLocal((prev) => ({
-            ...prev,
-            llenos: totalFisicoLlenos,
-            vacios: totalFisicoVacios
-        }));
+    // Acción: Conteo Físico Cuadre Diario (5 stocks reales en BD)
+    const handleConfirmarCuadre = useCallback(
+        async (datos) => {
+            if (tieneRolInventario) {
+                if (guardandoCuadre) return false;
+                setGuardandoCuadre(true);
+                try {
+                    const resp = await registrarCuadreDiarioApi(token, {
+                        turnoAuditoria: datos.turnoAuditoria,
+                        plantaLlenos: datos.plantaLlenos,
+                        plantaVacios: datos.plantaVacios,
+                        vehiculosLlenos: datos.vehiculosLlenos,
+                        vehiculosVacios: datos.vehiculosVacios,
+                        motivoDescuadre: datos.motivoDescuadre,
+                    });
+                    toast.success(resp?.message || 'Cuadre diario registrado.');
+                    await cargarInventarioBackend();
+                    return true;
+                } catch (err) {
+                    toast.error(err?.message || 'No se pudo registrar el cuadre diario.');
+                    return false;
+                } finally {
+                    setGuardandoCuadre(false);
+                }
+            }
 
-        const nuevoMov = {
-            id: `mov-${Date.now()}`,
-            fecha: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-            tipo: 'CUADRE',
-            detalle: `Cuadre físico diario (${justificacion})`,
-            responsable: 'Supervisor Planta',
-            cantidad: totalFisicoLlenos + totalFisicoVacios
-        };
-        setMovimientosLocal((prev) => [nuevoMov, ...prev]);
+            if (token) return false;
+            const { totalFisicoLlenos, totalFisicoVacios, deltaLlenos, deltaVacios, justificacion } = datos;
+            setStockLocal((prev) => ({
+                ...prev,
+                llenos: totalFisicoLlenos,
+                vacios: totalFisicoVacios
+            }));
 
-        if (deltaLlenos === 0 && deltaVacios === 0) {
-            toast.success('Vista previa: Cuadre diario finalizado al 100%.');
-        } else {
-            toast.warning(`Vista previa: Cuadre con ajuste Δ llenos (${deltaLlenos}), Δ vacíos (${deltaVacios}).`);
-        }
-    }, [token]);
+            const nuevoMov = {
+                id: `mov-${Date.now()}`,
+                fecha: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+                tipo: 'CUADRE',
+                detalle: `Cuadre físico diario (${justificacion})`,
+                responsable: 'Supervisor Planta',
+                cantidad: totalFisicoLlenos + totalFisicoVacios
+            };
+            setMovimientosLocal((prev) => [nuevoMov, ...prev]);
+
+            if (deltaLlenos === 0 && deltaVacios === 0) {
+                toast.success('Vista previa: Cuadre diario finalizado al 100%.');
+            } else {
+                toast.warning(`Vista previa: Cuadre con ajuste Δ llenos (${deltaLlenos}), Δ vacíos (${deltaVacios}).`);
+            }
+            return true;
+        },
+        [tieneRolInventario, token, guardandoCuadre, cargarInventarioBackend]
+    );
 
     // Acción: Declarar Merma en Planta
     const handleConfirmarMerma = useCallback(
@@ -391,8 +423,7 @@ export default function InventarioPage() {
                         variant="secondary"
                         onClick={() => setModalCuadreOpen(true)}
                         iconSrc={FIGMA_ICONS.clipboardDark}
-                        disabled={Boolean(token)}
-                        title={token ? 'Pendiente de confirmar reglas de cuadre diario sobre chk_tipo_movimiento' : 'Iniciar cuadre en vista previa'}
+                        disabled={sesionSinPermiso || sinBalanceInicial || guardandoCuadre}
                     >
                         Cuadre diario
                     </Button>
@@ -561,6 +592,60 @@ export default function InventarioPage() {
                 </section>
             )}
 
+            {tieneRolInventario && cuadresBackend.length > 0 && (
+                <section className="border border-[#dce5ef] rounded-[12px] bg-white overflow-hidden shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                    <div className="p-[14px] border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
+                        <div>
+                            <h2 className="text-[14px] leading-[20px] font-bold text-[#0f172a] font-heading">
+                                Últimos Cuadres Diarios ({cuadresBackend.length})
+                            </h2>
+                            <span className="text-[12px] text-[#64748b] block">
+                                Conteos físicos auditados contra el balance de 5 stocks (Llenos + Vacíos + En Ruta).
+                            </span>
+                        </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[12px]">
+                            <thead className="bg-[#f8fafc] text-[#64748b] font-semibold border-b border-[#e2e8f0]">
+                                <tr>
+                                    <th className="px-[16px] py-[10px]">Turno</th>
+                                    <th className="px-[16px] py-[10px]">Auditor</th>
+                                    <th className="px-[16px] py-[10px] text-center">Físico / Teórico</th>
+                                    <th className="px-[16px] py-[10px] text-center">Diferencia</th>
+                                    <th className="px-[16px] py-[10px]">Evaluación</th>
+                                    <th className="px-[16px] py-[10px]">Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#e2e8f0]">
+                                {cuadresBackend.map((c) => (
+                                    <tr key={c.idCuadreInv}>
+                                        <td className="px-[16px] py-[10px] font-semibold text-slate-900">{c.turnoAuditoria}</td>
+                                        <td className="px-[16px] py-[10px] text-slate-700">{c.auditor}</td>
+                                        <td className="px-[16px] py-[10px] text-center tabular-nums">
+                                            {c.conteoFisicoTotal} / {c.saldoTeoricoEsperado}
+                                        </td>
+                                        <td className={`px-[16px] py-[10px] text-center font-bold tabular-nums ${c.diferenciaBalance === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                            {c.diferenciaBalance > 0 ? `+${c.diferenciaBalance}` : c.diferenciaBalance}
+                                        </td>
+                                        <td className="px-[16px] py-[10px] text-slate-700">
+                                            {c.resultadoEvaluacion}
+                                            {c.motivoDescuadre && (
+                                                <span className="block text-[11px] text-slate-500">{c.motivoDescuadre}</span>
+                                            )}
+                                        </td>
+                                        <td className="px-[16px] py-[10px]">
+                                            <StatusBadge variant={c.estadoCuadre === 'Conforme' || c.estadoCuadre === 'Autorizado' ? 'success' : c.estadoCuadre === 'Pendiente' ? 'warning' : 'outline'}>
+                                                {c.estadoCuadre || 'Histórico'}
+                                            </StatusBadge>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
+
             {/* Modales Desacoplados */}
             <ModalLlenadoRapido
                 isOpen={modalLlenadoOpen}
@@ -577,6 +662,8 @@ export default function InventarioPage() {
                 onClose={() => setModalCuadreOpen(false)}
                 stockTeoricoLlenos={stockMostrado.llenos}
                 stockTeoricoVacios={stockMostrado.vacios}
+                stockTeoricoEnRuta={stockMostrado.enRuta || 0}
+                guardando={guardandoCuadre}
                 onConfirmarCuadre={handleConfirmarCuadre}
             />
 

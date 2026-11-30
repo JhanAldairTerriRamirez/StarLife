@@ -31,4 +31,10 @@ router.post('/merma', inventarioController.registrarMerma);
  */
 router.post('/merma/:idMerma/anular', inventarioController.anularMerma);
 
+/**
+ * @route   POST /api/inventario/cuadre
+ * @desc    Registra un cuadre diario de conteo físico (5 stocks) e incidencias si hay descuadre
+ */
+router.post('/cuadre', inventarioController.registrarCuadre);
+
 export default router;

@@ -115,3 +115,16 @@ export const anularMermaSchema = z.object({
         .min(5, 'El motivo de anulación debe tener al menos 5 caracteres')
         .max(200, 'El motivo de anulación no puede superar 200 caracteres'),
 });
+
+export const TURNOS_CUADRE_DIARIO = ['Cierre Mañana', 'Cierre Diario/Noche'];
+
+export const registrarCuadreSchema = z.object({
+    turnoAuditoria: z.enum(TURNOS_CUADRE_DIARIO, {
+        errorMap: () => ({ message: 'El turno debe ser "Cierre Mañana" o "Cierre Diario/Noche"' }),
+    }),
+    plantaLlenos: z.coerce.number().int().min(0).max(50000),
+    plantaVacios: z.coerce.number().int().min(0).max(50000),
+    vehiculosLlenos: z.coerce.number().int().min(0).max(50000).optional().default(0),
+    vehiculosVacios: z.coerce.number().int().min(0).max(50000).optional().default(0),
+    motivoDescuadre: z.string().trim().max(100, 'El motivo no puede superar 100 caracteres').optional().default(''),
+});

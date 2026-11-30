@@ -3,6 +3,7 @@ import {
     registrarLlenadoSchema,
     registrarMermaVacioSchema,
     anularMermaSchema,
+    registrarCuadreSchema,
 } from './inventario.schema.js';
 
 function handleZodError(error, res) {
@@ -80,6 +81,27 @@ class InventarioController {
             return res.status(200).json({
                 success: true,
                 message: `Merma #${req.params.idMerma} anulada y devuelta a ${parsed.stockDestino}`,
+                data,
+            });
+        } catch (error) {
+            if (error.name === 'ZodError') return handleZodError(error, res);
+            next(error);
+        }
+    }
+
+    async registrarCuadre(req, res, next) {
+        try {
+            const parsed = registrarCuadreSchema.parse(req.body);
+            const data = await inventarioService.registrarCuadreDiario({
+                payload: parsed,
+                idUsuarioAuditor: req.user?.id_usuario,
+            });
+            return res.status(201).json({
+                success: true,
+                message:
+                    data.incidencias.length === 0
+                        ? 'Cuadre diario conforme registrado en base de datos'
+                        : `Cuadre diario registrado con ${data.incidencias.length} incidencia(s) pendiente(s) de autorización`,
                 data,
             });
         } catch (error) {

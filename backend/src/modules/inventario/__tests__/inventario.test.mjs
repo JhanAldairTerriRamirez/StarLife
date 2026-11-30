@@ -120,6 +120,8 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
             const dirtyMermas = new Map();
             const createdMovimientos = [];
             const createdMermas = [];
+            const createdCuadres = [];
+            const createdIncidencias = [];
 
             const getBalance = () => {
                 const base = [...committed.inventario_bidon].sort((a, b) => b.id_inventario - a.id_inventario)[0];
@@ -265,6 +267,40 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                         return structuredClone(nuevo);
                     },
                 },
+                cuadre_diario_inventario: {
+                    async findFirst({ where } = {}) {
+                        await waitTick();
+                        const all = [...(committed.cuadre_diario_inventario || []), ...createdCuadres];
+                        const match = all.find((c) => {
+                            if (where?.turno_auditoria && c.turno_auditoria !== where.turno_auditoria) return false;
+                            if (where?.fecha_auditoria?.gte && new Date(c.fecha_auditoria) < where.fecha_auditoria.gte) return false;
+                            if (where?.fecha_auditoria?.lt && new Date(c.fecha_auditoria) >= where.fecha_auditoria.lt) return false;
+                            return true;
+                        });
+                        return match ? structuredClone(match) : null;
+                    },
+                    async create({ data }) {
+                        await waitTick();
+                        const nuevo = {
+                            id_cuadre_inv: (committed.cuadre_diario_inventario?.length || 0) + createdCuadres.length + 1,
+                            ...data,
+                        };
+                        createdCuadres.push(nuevo);
+                        return structuredClone(nuevo);
+                    },
+                },
+                incidencia_operativa: {
+                    async create({ data }) {
+                        await waitTick();
+                        const nuevo = {
+                            id_incidencia: (committed.incidencia_operativa?.length || 0) + createdIncidencias.length + 1,
+                            fecha_registro: new Date(),
+                            ...data,
+                        };
+                        createdIncidencias.push(nuevo);
+                        return structuredClone(nuevo);
+                    },
+                },
             };
 
             try {
@@ -290,6 +326,10 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                     committed.registro_merma.push(rm);
                     committed.nextMermaId = (committed.nextMermaId || 1) + 1;
                 }
+                if (!committed.cuadre_diario_inventario) committed.cuadre_diario_inventario = [];
+                committed.cuadre_diario_inventario.push(...createdCuadres);
+                if (!committed.incidencia_operativa) committed.incidencia_operativa = [];
+                committed.incidencia_operativa.push(...createdIncidencias);
                 return res;
             } finally {
                 release();
@@ -940,4 +980,67 @@ test('registrarMermaVacio soporta stockOrigen Llenos, deduplicación requestId y
         () => service.anularMerma({ idMerma: 20, idUsuario: 2, payload: validAnul }),
         (err) => err.statusCode === 409 && /anulada previamente/i.test(err.message)
     );
+});
+
+test('Parte 5 Cuadre Diario: evalúa 5 stocks sin compensar llenos/vacíos, bloquea turno duplicado y crea incidencia', async () => {
+    const db = crearMockInventarioDb({
+        nextMovId: 1,
+        nextMermaId: 1,
+        inventario_bidon: [
+            {
+                id_inventario: 1,
+                stock_llenos_planta: 10,
+                stock_vacios_planta: 20,
+                stock_en_ruta: 5,
+                stock_clientes_custodia: 30,
+                stock_mermas_bajas: 4,
+                total_parque_empresa: 69,
+                fecha_balance: new Date('2026-11-30T10:00:00Z'),
+            },
+        ],
+        movimiento_inventario: [],
+        registro_merma: [],
+    });
+    const service = new InventarioService(db);
+
+    // 1. Cuadre exacto Mañana (10 + 20 + 5 = 35)
+    const c1 = await service.registrarCuadreDiario({
+        idUsuarioAuditor: 2,
+        payload: {
+            turnoAuditoria: 'Cierre Mañana',
+            plantaLlenos: 10,
+            plantaVacios: 20,
+            vehiculosLlenos: 3,
+            vehiculosVacios: 2,
+            motivoDescuadre: '',
+        },
+    });
+    assert.equal(c1.cuadre.resultadoEvaluacion, 'Cuadrado Exacto');
+    assert.equal(c1.cuadre.estadoCuadre, 'Conforme');
+    assert.equal(c1.incidencias.length, 0);
+
+    // 2. Duplicado mismo turno hoy rechazado 409
+    await assert.rejects(
+        () =>
+            service.registrarCuadreDiario({
+                idUsuarioAuditor: 2,
+                payload: { turnoAuditoria: 'Cierre Mañana', plantaLlenos: 10, plantaVacios: 20, vehiculosLlenos: 5, vehiculosVacios: 0 },
+            }),
+        (err) => err.statusCode === 409
+    );
+
+    // 3. Discrepancia opuesta (+1 lleno, -1 vacío) no compensa: genera 2 incidencias separadas y estado Pendiente
+    const c2 = await service.registrarCuadreDiario({
+        idUsuarioAuditor: 2,
+        payload: {
+            turnoAuditoria: 'Cierre Diario/Noche',
+            plantaLlenos: 11,
+            plantaVacios: 19,
+            vehiculosLlenos: 5,
+            vehiculosVacios: 0,
+            motivoDescuadre: 'Un lleno extra y un vacío menos en patio',
+        },
+    });
+    assert.equal(c2.cuadre.estadoCuadre, 'Pendiente');
+    assert.equal(c2.incidencias.length, 2);
 });

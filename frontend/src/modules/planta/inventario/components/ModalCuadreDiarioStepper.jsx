@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react';
 import ModalDialog from '../../../../components/ui/ModalDialog';
 import Button from '../../../../components/ui/Button';
@@ -9,10 +9,12 @@ export default function ModalCuadreDiarioStepper({
     onClose,
     stockTeoricoLlenos = 0,
     stockTeoricoVacios = 0,
+    stockTeoricoEnRuta = 0,
+    guardando = false,
     onConfirmarCuadre
 }) {
     const [paso, setPaso] = useState(1);
-
+    const [turnoAuditoria, setTurnoAuditoria] = useState('Cierre Diario/Noche');
     const [plantaLlenos, setPlantaLlenos] = useState(String(stockTeoricoLlenos));
     const [plantaVacios, setPlantaVacios] = useState(String(stockTeoricoVacios));
     const [vehiculosLlenos, setVehiculosLlenos] = useState('0');
@@ -20,28 +22,60 @@ export default function ModalCuadreDiarioStepper({
     const [justificacion, setJustificacion] = useState('');
     const [errorJustificacion, setErrorJustificacion] = useState(null);
 
-    const totalFisicoLlenos = (parseInt(plantaLlenos, 10) || 0) + (parseInt(vehiculosLlenos, 10) || 0);
-    const totalFisicoVacios = (parseInt(plantaVacios, 10) || 0) + (parseInt(vehiculosVacios, 10) || 0);
+    useEffect(() => {
+        if (isOpen) {
+            setPaso(1);
+            setTurnoAuditoria(new Date().getHours() < 14 ? 'Cierre Mañana' : 'Cierre Diario/Noche');
+            setPlantaLlenos(String(stockTeoricoLlenos));
+            setPlantaVacios(String(stockTeoricoVacios));
+            setVehiculosLlenos(String(stockTeoricoEnRuta || 0));
+            setVehiculosVacios('0');
+            setJustificacion('');
+            setErrorJustificacion(null);
+        }
+    }, [isOpen, stockTeoricoLlenos, stockTeoricoVacios, stockTeoricoEnRuta]);
 
-    const deltaLlenos = totalFisicoLlenos - stockTeoricoLlenos;
-    const deltaVacios = totalFisicoVacios - stockTeoricoVacios;
-    const hayDescuadre = deltaLlenos !== 0 || deltaVacios !== 0;
+    const plLlenos = parseInt(plantaLlenos, 10) || 0;
+    const plVacios = parseInt(plantaVacios, 10) || 0;
+    const vhLlenos = parseInt(vehiculosLlenos, 10) || 0;
+    const vhVacios = parseInt(vehiculosVacios, 10) || 0;
 
-    const handleFinalizar = (e) => {
+    const totalFisicoLlenos = plLlenos + vhLlenos;
+    const totalFisicoVacios = plVacios + vhVacios;
+    const totalFisico = totalFisicoLlenos + totalFisicoVacios;
+    const totalTeorico = stockTeoricoLlenos + stockTeoricoVacios + stockTeoricoEnRuta;
+
+    const deltaLlenos = plLlenos - stockTeoricoLlenos;
+    const deltaVacios = plVacios - stockTeoricoVacios;
+    const deltaEnRuta = vhLlenos + vhVacios - stockTeoricoEnRuta;
+    const deltaTotal = totalFisico - totalTeorico;
+    const hayDescuadre = deltaLlenos !== 0 || deltaVacios !== 0 || deltaEnRuta !== 0;
+
+    const handleFinalizar = async (e) => {
         e.preventDefault();
-        if (hayDescuadre && !justificacion.trim()) {
-            setErrorJustificacion('Debes ingresar una justificación detallada ante el descuadre de inventario.');
+        if (guardando) return;
+        const motivoLimpio = justificacion.trim();
+        if (hayDescuadre && motivoLimpio.length < 5) {
+            setErrorJustificacion('Ingresa una justificación de al menos 5 caracteres (máx. 100) ante la discrepancia.');
             return;
         }
 
-        onConfirmarCuadre({
+        const ok = await onConfirmarCuadre({
+            turnoAuditoria,
+            plantaLlenos: plLlenos,
+            plantaVacios: plVacios,
+            vehiculosLlenos: vhLlenos,
+            vehiculosVacios: vhVacios,
+            motivoDescuadre: motivoLimpio,
             totalFisicoLlenos,
             totalFisicoVacios,
             deltaLlenos,
             deltaVacios,
-            justificacion: justificacion.trim() || 'Cuadre conforme sin discrepancias físicas'
+            justificacion: motivoLimpio || 'Cuadre conforme sin discrepancias físicas'
         });
-        onClose();
+        if (ok !== false) {
+            onClose();
+        }
     };
 
     if (!isOpen) return null;
@@ -56,11 +90,11 @@ export default function ModalCuadreDiarioStepper({
             footer={
                 <>
                     {paso > 1 ? (
-                        <Button variant="secondary" onClick={() => setPaso((p) => p - 1)} icon={ArrowLeft}>
+                        <Button variant="secondary" onClick={() => setPaso((p) => p - 1)} icon={ArrowLeft} disabled={guardando}>
                             Anterior
                         </Button>
                     ) : (
-                        <Button variant="secondary" onClick={onClose}>
+                        <Button variant="secondary" onClick={onClose} disabled={guardando}>
                             Cancelar
                         </Button>
                     )}
@@ -73,19 +107,18 @@ export default function ModalCuadreDiarioStepper({
                             </span>
                         </Button>
                     ) : (
-                        <Button variant="primary" onClick={handleFinalizar} icon={CheckCircle2}>
-                            Confirmar y cerrar inventario
+                        <Button variant="primary" onClick={handleFinalizar} icon={CheckCircle2} disabled={guardando}>
+                            {guardando ? 'Registrando...' : 'Confirmar y cerrar inventario'}
                         </Button>
                     )}
                 </>
             }
         >
             <div className="space-y-[16px] text-[12px] leading-[16px]">
-                {/* Indicador de los 3 pasos */}
                 <div className="grid grid-cols-3 gap-[8px] pb-[8px] border-b border-[#e2e8f0]">
                     {[
                         { num: 1, label: '1. En Planta' },
-                        { num: 2, label: '2. En Vehículos' },
+                        { num: 2, label: '2. En Ruta / Vehíc.' },
                         { num: 3, label: '3. Conciliación' }
                     ].map((step) => (
                         <div
@@ -103,16 +136,26 @@ export default function ModalCuadreDiarioStepper({
                     ))}
                 </div>
 
-                {/* Paso 1 */}
                 {paso === 1 && (
                     <div className="space-y-[12px] animate-in fade-in duration-140">
-                        <p className="text-[#475569] text-[12px] leading-[16px]">
-                            Ingresa el conteo físico verificado en el área de envasado y lavado de planta:
-                        </p>
+                        <div className="space-y-[4px]">
+                            <label htmlFor="turno-cuadre" className="font-semibold text-[#334155] block">
+                                Turno de auditoría
+                            </label>
+                            <select
+                                id="turno-cuadre"
+                                value={turnoAuditoria}
+                                onChange={(e) => setTurnoAuditoria(e.target.value)}
+                                className="w-full h-[36px] px-[10px] rounded-[8px] border border-[#e2e8f0] bg-white text-[#0f172a] text-[12px] font-semibold"
+                            >
+                                <option value="Cierre Mañana">Cierre Mañana</option>
+                                <option value="Cierre Diario/Noche">Cierre Diario/Noche</option>
+                            </select>
+                        </div>
 
                         <div className="space-y-[4px]">
                             <label htmlFor="planta-llenos" className="font-semibold text-[#334155] block">
-                                Bidones Llenos 20L en piso (Teórico: {stockTeoricoLlenos} bidones)
+                                Bidones Llenos 20L en piso (Teórico: {stockTeoricoLlenos})
                             </label>
                             <input
                                 id="planta-llenos"
@@ -120,7 +163,7 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={plantaLlenos}
                                 onChange={(e) => setPlantaLlenos(e.target.value)}
-                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a]"
                                 required
                                 autoFocus
                             />
@@ -128,7 +171,7 @@ export default function ModalCuadreDiarioStepper({
 
                         <div className="space-y-[4px]">
                             <label htmlFor="planta-vacios" className="font-semibold text-[#334155] block">
-                                Bidones Vacíos 20L en planta (Teórico: {stockTeoricoVacios} bidones)
+                                Bidones Vacíos 20L en planta (Teórico: {stockTeoricoVacios})
                             </label>
                             <input
                                 id="planta-vacios"
@@ -136,18 +179,18 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={plantaVacios}
                                 onChange={(e) => setPlantaVacios(e.target.value)}
-                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] leading-[20px] tabular-nums text-[#0f172a]"
                                 required
                             />
                         </div>
                     </div>
                 )}
 
-                {/* Paso 2 */}
                 {paso === 2 && (
                     <div className="space-y-[12px] animate-in fade-in duration-140">
                         <p className="text-[#475569]">
-                            Si quedaron bidones cargados en camionetas o furgones al pernoctar, ingrésalos aquí:
+                            Bidones en unidades / reparto al momento del corte (Teórico en ruta:{' '}
+                            <strong className="text-[#0f172a]">{stockTeoricoEnRuta}</strong>):
                         </p>
 
                         <div className="space-y-[4px]">
@@ -160,7 +203,7 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={vehiculosLlenos}
                                 onChange={(e) => setVehiculosLlenos(e.target.value)}
-                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-[#0f172a]"
                                 required
                                 autoFocus
                             />
@@ -176,43 +219,46 @@ export default function ModalCuadreDiarioStepper({
                                 min="0"
                                 value={vehiculosVacios}
                                 onChange={(e) => setVehiculosVacios(e.target.value)}
-                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-[#0f172a] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1] focus:outline-none"
+                                className="w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] font-sans font-semibold text-[14px] tabular-nums text-[#0f172a]"
                                 required
                             />
                         </div>
                     </div>
                 )}
 
-                {/* Paso 3 */}
                 {paso === 3 && (
                     <div className="space-y-[12px] animate-in fade-in duration-140">
                         <div className="p-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-[8px] space-y-2">
                             <span className="font-bold text-[#0f172a] block">
-                                Resumen de Conciliación Física vs Teórica
+                                Conciliación ({turnoAuditoria}) · Teórico Planta + Ruta: {totalTeorico} vs Físico: {totalFisico} (Δ {deltaTotal >= 0 ? `+${deltaTotal}` : deltaTotal})
                             </span>
 
-                            <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div className="grid grid-cols-3 gap-2 text-xs">
                                 <div>
-                                    <span className="text-slate-500 block">Llenos (Físico vs Teórico):</span>
-                                    <span className="font-sans font-semibold tabular-nums text-slate-900 block text-sm">
-                                        {totalFisicoLlenos} vs {stockTeoricoLlenos} bidones
+                                    <span className="text-slate-500 block">Llenos Planta:</span>
+                                    <span className="font-sans font-semibold tabular-nums text-slate-900 block">
+                                        {plLlenos} / {stockTeoricoLlenos}
                                     </span>
-                                    <span className={`font-semibold tabular-nums ${
-                                        deltaLlenos === 0 ? 'text-emerald-700' : 'text-rose-700'
-                                    }`}>
-                                        Δ {deltaLlenos >= 0 ? `+${deltaLlenos}` : deltaLlenos} bidones
+                                    <span className={`font-semibold tabular-nums ${deltaLlenos === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                        Δ {deltaLlenos >= 0 ? `+${deltaLlenos}` : deltaLlenos}
                                     </span>
                                 </div>
-
                                 <div>
-                                    <span className="text-slate-500 block">Vacíos (Físico vs Teórico):</span>
-                                    <span className="font-sans font-semibold tabular-nums text-slate-900 block text-sm">
-                                        {totalFisicoVacios} vs {stockTeoricoVacios} bidones
+                                    <span className="text-slate-500 block">Vacíos Planta:</span>
+                                    <span className="font-sans font-semibold tabular-nums text-slate-900 block">
+                                        {plVacios} / {stockTeoricoVacios}
                                     </span>
-                                    <span className={`font-semibold tabular-nums ${
-                                        deltaVacios === 0 ? 'text-emerald-700' : 'text-rose-700'
-                                    }`}>
-                                        Δ {deltaVacios >= 0 ? `+${deltaVacios}` : deltaVacios} bidones
+                                    <span className={`font-semibold tabular-nums ${deltaVacios === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                        Δ {deltaVacios >= 0 ? `+${deltaVacios}` : deltaVacios}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-slate-500 block">En Ruta:</span>
+                                    <span className="font-sans font-semibold tabular-nums text-slate-900 block">
+                                        {vhLlenos + vhVacios} / {stockTeoricoEnRuta}
+                                    </span>
+                                    <span className={`font-semibold tabular-nums ${deltaEnRuta === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                        Δ {deltaEnRuta >= 0 ? `+${deltaEnRuta}` : deltaEnRuta}
                                     </span>
                                 </div>
                             </div>
@@ -222,16 +268,17 @@ export default function ModalCuadreDiarioStepper({
                             <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] space-y-2">
                                 <div className="flex items-center gap-2 text-amber-800 font-bold">
                                     <AlertTriangle className="w-4 h-4 shrink-0" />
-                                    <span>Se detectó diferencia entre el conteo y el sistema</span>
+                                    <span>Discrepancia detectada (se registrará incidencia operativa sin compensación)</span>
                                 </div>
                                 <div className="space-y-1">
                                     <label htmlFor="justificacion-cuadre" className="font-semibold text-amber-900 block">
-                                        Justificación obligatoria de la discrepancia:
+                                        Motivo obligatorio de descuadre (5 a 100 caracteres):
                                     </label>
                                     <textarea
                                         id="justificacion-cuadre"
                                         rows={2}
-                                        placeholder="Indique motivo: rotura en línea, canje multimarca no registrado, etc."
+                                        maxLength={100}
+                                        placeholder="Indique motivo: envase roto no reportado, extravío en patio, etc."
                                         value={justificacion}
                                         onChange={(e) => {
                                             setJustificacion(e.target.value);

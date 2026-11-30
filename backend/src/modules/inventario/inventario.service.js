@@ -485,6 +485,159 @@ export class InventarioService {
             };
         });
     }
+
+    /**
+     * Registra un cuadre diario físico (Llenos + Vacíos en planta + Vehículos) contra el balance de 5 stocks (Llenos + Vacíos + En Ruta).
+     * Ante cualquier diferencia distinta de 0 (sin compensar Llenos con Vacíos), genera incidencia_operativa pendiente.
+     */
+    async registrarCuadreDiario({ payload, idUsuarioAuditor }) {
+        if (!Number.isInteger(idUsuarioAuditor) || idUsuarioAuditor <= 0) {
+            throw crearError('Usuario auditor inválido', 401);
+        }
+
+        const ahora = new Date();
+        const diaPeru = new Date(ahora.getTime() - 5 * 3600000).toISOString().slice(0, 10);
+        const inicioDia = new Date(`${diaPeru}T05:00:00.000Z`);
+        const finDia = new Date(inicioDia.getTime() + 86400000);
+
+        return ejecutarTransaccionConReintento(this.db, async (tx) => {
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, 5501)::text AS locked`;
+
+            const existente = await tx.cuadre_diario_inventario.findFirst({
+                where: {
+                    turno_auditoria: payload.turnoAuditoria,
+                    fecha_auditoria: { gte: inicioDia, lt: finDia },
+                },
+            });
+            if (existente) {
+                throw crearError(
+                    `Ya se registró un cuadre diario para el turno "${payload.turnoAuditoria}" hoy (${diaPeru}).`,
+                    409
+                );
+            }
+
+            const { stocks } = await leerBalanceBloqueado(
+                tx,
+                'No existe registro maestro inicial en inventario_bidon para ejecutar el cuadre'
+            );
+
+            const conteoFisicoLlenos = Number(payload.plantaLlenos) + Number(payload.vehiculosLlenos || 0);
+            const conteoFisicoVacios = Number(payload.plantaVacios) + Number(payload.vehiculosVacios || 0);
+            const conteoFisicoTotal = conteoFisicoLlenos + conteoFisicoVacios;
+
+            const saldoTeoricoEsperado = stocks.llenos + stocks.vacios + stocks.enRuta;
+            const diferenciaBalance = conteoFisicoTotal - saldoTeoricoEsperado;
+
+            const difLlenosPlanta = Number(payload.plantaLlenos) - stocks.llenos;
+            const difVaciosPlanta = Number(payload.plantaVacios) - stocks.vacios;
+            const difVehiculosEnRuta = (Number(payload.vehiculosLlenos || 0) + Number(payload.vehiculosVacios || 0)) - stocks.enRuta;
+
+            const hayDiscrepancia = difLlenosPlanta !== 0 || difVaciosPlanta !== 0 || difVehiculosEnRuta !== 0;
+            const motivo = String(payload.motivoDescuadre || '').trim();
+
+            if (hayDiscrepancia && motivo.length < 5) {
+                throw crearError(
+                    'Se detectó discrepancia entre el conteo físico y el sistema. Ingresa un motivo detallado (mínimo 5 caracteres).',
+                    400
+                );
+            }
+
+            const resultadoEvaluacion = !hayDiscrepancia
+                ? 'Cuadrado Exacto'
+                : diferenciaBalance > 0
+                ? 'Sobrante no Registrado'
+                : 'Faltante de Envases';
+
+            const estadoCuadre = hayDiscrepancia ? 'Pendiente' : 'Conforme';
+
+            const cuadre = await tx.cuadre_diario_inventario.create({
+                data: {
+                    id_usuario_auditor: idUsuarioAuditor,
+                    fecha_auditoria: ahora,
+                    turno_auditoria: payload.turnoAuditoria,
+                    conteo_fisico_llenos: conteoFisicoLlenos,
+                    conteo_fisico_vacios: conteoFisicoVacios,
+                    conteo_fisico_total: conteoFisicoTotal,
+                    saldo_teorico_esperado: saldoTeoricoEsperado,
+                    diferencia_balance: diferenciaBalance,
+                    resultado_evaluacion: resultadoEvaluacion,
+                    motivo_descuadre: motivo || null,
+                    estado_cuadre: estadoCuadre,
+                },
+            });
+
+            const incidencias = [];
+            if (hayDiscrepancia) {
+                // Evitar compensar faltantes de un tipo con sobrantes del otro
+                const totalDifVacios = difVaciosPlanta + (difLlenosPlanta === 0 ? difVehiculosEnRuta : 0);
+                const totalDifLlenos = difLlenosPlanta + (difLlenosPlanta !== 0 ? difVehiculosEnRuta : 0);
+
+                if (totalDifLlenos !== 0) {
+                    incidencias.push(
+                        await tx.incidencia_operativa.create({
+                            data: {
+                                origen: 'Cuadre Inventario',
+                                id_cuadre_inv: cuadre.id_cuadre_inv,
+                                tipo_diferencia: 'Llenos',
+                                valor_diferencia: String(totalDifLlenos),
+                                motivo,
+                                estado: 'Pendiente',
+                            },
+                        })
+                    );
+                }
+                if (totalDifVacios !== 0) {
+                    incidencias.push(
+                        await tx.incidencia_operativa.create({
+                            data: {
+                                origen: 'Cuadre Inventario',
+                                id_cuadre_inv: cuadre.id_cuadre_inv,
+                                tipo_diferencia: 'Vacíos',
+                                valor_diferencia: String(totalDifVacios),
+                                motivo,
+                                estado: 'Pendiente',
+                            },
+                        })
+                    );
+                }
+                if (incidencias.length === 0 && diferenciaBalance !== 0) {
+                    incidencias.push(
+                        await tx.incidencia_operativa.create({
+                            data: {
+                                origen: 'Cuadre Inventario',
+                                id_cuadre_inv: cuadre.id_cuadre_inv,
+                                tipo_diferencia: 'Vacíos',
+                                valor_diferencia: String(diferenciaBalance),
+                                motivo,
+                                estado: 'Pendiente',
+                            },
+                        })
+                    );
+                }
+            }
+
+            return {
+                cuadre: {
+                    idCuadreInv: cuadre.id_cuadre_inv,
+                    fechaAuditoria: cuadre.fecha_auditoria,
+                    turnoAuditoria: cuadre.turno_auditoria,
+                    conteoFisicoLlenos: cuadre.conteo_fisico_llenos,
+                    conteoFisicoVacios: cuadre.conteo_fisico_vacios,
+                    conteoFisicoTotal: cuadre.conteo_fisico_total,
+                    saldoTeoricoEsperado: cuadre.saldo_teorico_esperado,
+                    diferenciaBalance: cuadre.diferencia_balance,
+                    resultadoEvaluacion: cuadre.resultado_evaluacion,
+                    motivoDescuadre: cuadre.motivo_descuadre,
+                    estadoCuadre: cuadre.estado_cuadre,
+                },
+                incidencias: incidencias.map((i) => ({
+                    idIncidencia: i.id_incidencia,
+                    tipoDiferencia: i.tipo_diferencia,
+                    valorDiferencia: Number(i.valor_diferencia),
+                })),
+            };
+        });
+    }
 }
 
 export const inventarioService = new InventarioService();

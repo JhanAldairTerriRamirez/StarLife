@@ -65,3 +65,14 @@ export function anularMermaApi(token, idMerma, payload) {
         body: payload,
     });
 }
+
+/**
+ * Registra un cuadre diario de conteo físico (5 stocks).
+ */
+export function registrarCuadreDiarioApi(token, payload) {
+    return requestInventario('/cuadre', {
+        method: 'POST',
+        token,
+        body: payload,
+    });
+}
