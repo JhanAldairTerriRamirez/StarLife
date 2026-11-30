@@ -448,14 +448,13 @@ export default function BandejaValidacionYape({
                                         <button
                                             type="submit"
                                             disabled={!isCodigoValido || !turnoAbierto || guardando}
-                                            className={`h-[40px] px-[16px] rounded-[8px] text-white text-[14px] leading-[20px] font-semibold transition-all duration-140 flex items-center justify-center gap-[6px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 ${
+                                            className={`h-[40px] px-[16px] rounded-[8px] text-white text-[14px] leading-[20px] font-semibold transition-all duration-140 flex items-center justify-center shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 ${
                                                 isCodigoValido && turnoAbierto && !guardando
                                                     ? 'bg-[#0369a1] hover:bg-sky-600 active:bg-sky-800 cursor-pointer'
                                                     : 'bg-[#cbd5e1] text-white cursor-not-allowed opacity-60'
                                             }`}
                                         >
-                                            <img src={FIGMA_ICONS.checkLight} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
-                                            <span>{!turnoAbierto ? 'Abre caja para validar' : guardando ? 'Validando...' : '[Ctrl+Enter] Validar pago'}</span>
+                                            <span>{!turnoAbierto ? 'Abre caja para validar' : guardando ? 'Validando...' : 'Validar pago'}</span>
                                         </button>
 
                                         <button
@@ -463,7 +462,7 @@ export default function BandejaValidacionYape({
                                             onClick={() => setMostrarRechazoModal(true)}
                                             className="h-[40px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[#334155] text-[12px] leading-[16px] font-semibold transition-all duration-140 cursor-pointer shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0"
                                         >
-                                            [Alt+R] Rechazar
+                                            Rechazar
                                         </button>
                                     </div>
 
