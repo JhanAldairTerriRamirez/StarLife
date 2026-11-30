@@ -73,8 +73,8 @@ export default function LayoutPlanta() {
         });
     };
 
-    const handleCerrarSesion = () => {
-        logout();
+    const handleCerrarSesion = async () => {
+        await logout();
         navigate('/login');
     };
 

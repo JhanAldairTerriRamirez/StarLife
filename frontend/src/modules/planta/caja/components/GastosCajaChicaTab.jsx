@@ -1,18 +1,20 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-    Receipt,
     PlusCircle,
-    FileText,
-    TrendingUp,
-    Inbox
+    Inbox,
+    Ban
 } from 'lucide-react';
 import { CATEGORIAS_GASTOS } from '../../../../utils/mockPedidos';
 
 export default function GastosCajaChicaTab({
     gastos = [],
     totalGastosTurno = 0,
-    onOpenModalGasto
+    onOpenModalGasto,
+    onAnularGasto,
+    guardando = false
 }) {
+    const [gastoAAnular, setGastoAAnular] = useState(null);
+    const [motivoAnulacion, setMotivoAnulacion] = useState('');
     // Cálculo dinámico de la categoría principal (elimina card cableado a fuego)
     const categoriaPredominante = useMemo(() => {
         if (!gastos || gastos.length === 0) return null;
@@ -117,12 +119,13 @@ export default function GastosCajaChicaTab({
                                 <th scope="col" className="px-4 sm:px-5 py-3.5">Descripción / Concepto</th>
                                 <th scope="col" className="px-4 sm:px-5 py-3.5 whitespace-nowrap">Comprobante</th>
                                 <th scope="col" className="px-4 sm:px-5 py-3.5 text-right whitespace-nowrap">Monto Retirado</th>
+                                {onAnularGasto && <th scope="col" className="px-4 sm:px-5 py-3.5 text-right whitespace-nowrap">Acción</th>}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {gastos.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="text-center py-10 px-4">
+                                    <td colSpan={onAnularGasto ? 6 : 5} className="text-center py-10 px-4">
                                         <div className="max-w-xs mx-auto space-y-2">
                                             <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
                                                 <Inbox className="w-5 h-5" />
@@ -139,6 +142,7 @@ export default function GastosCajaChicaTab({
                             ) : (
                                 gastos.map((gasto) => {
                                     const cat = CATEGORIAS_GASTOS.find((c) => c.id === gasto.categoriaId);
+                                    const enEdicion = gastoAAnular === gasto.id;
 
                                     return (
                                         <tr key={gasto.id} className="hover:bg-slate-50/80 transition-colors">
@@ -160,6 +164,49 @@ export default function GastosCajaChicaTab({
                                             <td className="px-4 sm:px-5 py-3.5 text-right font-mono tabular-nums font-black text-amber-800 text-sm whitespace-nowrap">
                                                 -S/ {(Number(gasto.monto) || 0).toFixed(2)}
                                             </td>
+                                            {onAnularGasto && (
+                                                <td className="px-4 sm:px-5 py-3.5 text-right whitespace-nowrap">
+                                                    {enEdicion ? (
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            <input
+                                                                type="text"
+                                                                placeholder="Motivo (mín. 5 chars)"
+                                                                value={motivoAnulacion}
+                                                                onChange={(e) => setMotivoAnulacion(e.target.value)}
+                                                                className="min-h-[36px] w-40 px-2 py-1 rounded-lg border border-rose-300 text-xs"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                disabled={guardando || motivoAnulacion.trim().length < 5}
+                                                                onClick={async () => {
+                                                                    const ok = await onAnularGasto(gasto.id, motivoAnulacion.trim());
+                                                                    if (ok) { setGastoAAnular(null); setMotivoAnulacion(''); }
+                                                                }}
+                                                                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-700 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                                                            >
+                                                                Confirmar
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => { setGastoAAnular(null); setMotivoAnulacion(''); }}
+                                                                className="min-h-[36px] px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                                                            >
+                                                                ×
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={guardando}
+                                                            onClick={() => { setGastoAAnular(gasto.id); setMotivoAnulacion(''); }}
+                                                            className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 hover:bg-rose-50 transition cursor-pointer disabled:opacity-40"
+                                                        >
+                                                            <Ban className="w-3.5 h-3.5" />
+                                                            <span>Anular</span>
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            )}
                                         </tr>
                                     );
                                 })

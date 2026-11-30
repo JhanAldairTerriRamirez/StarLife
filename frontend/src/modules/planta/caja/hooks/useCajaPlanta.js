@@ -10,6 +10,7 @@ import {
     getTurnoActivoApi,
     abrirTurnoApi,
     registrarGastoApi,
+    anularGastoApi,
     getRutasPendientesApi,
     liquidarRutaApi,
     cerrarTurnoApi,
@@ -174,8 +175,11 @@ export function useCajaPlanta() {
     const yapeValidados = pedidosDigitalesValidados;
 
     const digitalVerificadoTotal = useMemo(() => {
-        return yapeValidados.reduce((acc, p) => acc + (Number(p.total) || 0), 0);
-    }, [yapeValidados]);
+        if (turnoReal) {
+            return Number(turnoReal.totalDigitalValidado) || 0;
+        }
+        return 0;
+    }, [turnoReal]);
 
     // Total de egresos de caja chica
     const totalGastosTurno = useMemo(() => {
@@ -266,8 +270,8 @@ export function useCajaPlanta() {
                 mensaje: `Pedido ${ped.codigo} de ${ped.negocio || 'Cliente'} validado y liberado para reparto.`
             });
 
-            // Actualizar la bandeja y pasar al siguiente pendiente
-            await cargarDigitales();
+            // Actualizar la bandeja, el turno y movimientos, y pasar al siguiente pendiente
+            await Promise.all([cargarDigitales(), cargarCaja(), cargarMovimientos()]);
             // Sincronizar el contador lateral solo tras una mutación confirmada.
             window.dispatchEvent(new Event('starlife_caja_digitales_actualizados'));
 
@@ -289,7 +293,7 @@ export function useCajaPlanta() {
             mutacionEnCurso.current = false;
             setLoadingValidar(false);
         }
-    }, [token, yapePendientes, cargarDigitales]);
+    }, [token, yapePendientes, cargarDigitales, cargarCaja, cargarMovimientos]);
 
     const rechazarPago = useCallback(async (id, motivo) => {
         if (mutacionEnCurso.current) return false;
@@ -343,7 +347,7 @@ export function useCajaPlanta() {
         }
     }, [token, yapePendientes, cargarDigitales]);
 
-    const liquidarChofer = useCallback(async (idHojaRuta, efectivoRendido) => {
+    const liquidarChofer = useCallback(async (idHojaRuta, efectivoRendido, observaciones) => {
         if (mutacionEnCurso.current || !token) return false;
         if (turno.estado !== 'ABIERTO') {
             setNotificacion({
@@ -356,12 +360,17 @@ export function useCajaPlanta() {
         mutacionEnCurso.current = true;
         setLoadingLiquidar(true);
         try {
-            const data = await liquidarRutaApi(token, idHojaRuta, {
-                efectivoRendido: efectivoRendido != null ? String(efectivoRendido) : undefined,
-            });
+            const payload = {};
+            if (efectivoRendido != null && String(efectivoRendido).trim() !== '') {
+                payload.efectivoRendido = String(efectivoRendido).trim();
+            }
+            if (observaciones && observaciones.trim()) {
+                payload.observaciones = observaciones.trim();
+            }
+            const data = await liquidarRutaApi(token, idHojaRuta, payload);
             setNotificacion({
-                tipo: 'exito',
-                titulo: 'Chofer Liquidado',
+                tipo: data?.estadoLiquidacion === 'Observada' ? 'alerta' : 'exito',
+                titulo: data?.estadoLiquidacion === 'Observada' ? 'Chofer Liquidado con Observación' : 'Chofer Liquidado',
                 mensaje: `S/ ${(data?.efectivoIngresado || 0).toFixed(2)} ingresados a la gaveta de planta.`,
             });
             await Promise.all([cargarRutas(), cargarCaja(), cargarMovimientos()]);
@@ -390,19 +399,34 @@ export function useCajaPlanta() {
         } finally { cajaOcupada.current = false; setGuardandoCaja(false); }
     }, [token, turnoReal, loadingCaja, cargarCaja, cargarMovimientos]);
 
-    // ─── FASE C: Cierre real con arqueo ──────────────────────────────────────
+    const anularGastoExistente = useCallback(async (idGasto, motivo) => {
+        if (cajaOcupada.current || loadingCaja || !turnoReal || !token) return false;
+        cajaOcupada.current = true; setGuardandoCaja(true);
+        try {
+            await anularGastoApi(token, idGasto, { motivo });
+            await Promise.all([cargarCaja(), cargarMovimientos()]);
+            setNotificacion({ tipo: 'alerta', titulo: 'Egreso anulado', mensaje: 'El monto fue revertido en el turno actual con registro de motivo.' });
+            return true;
+        } catch (e) {
+            setNotificacion({ tipo: 'error', titulo: 'No se pudo anular el gasto', mensaje: e.message });
+            return false;
+        } finally { cajaOcupada.current = false; setGuardandoCaja(false); }
+    }, [token, turnoReal, loadingCaja, cargarCaja, cargarMovimientos]);
+
+    // ─── FASE C: Cierre real con arqueo auditable ────────────────────────────
     const cerrarTurnoConArqueo = useCallback(async (datosArqueo) => {
         if (cajaOcupada.current || !turnoReal || !token) return false;
         cajaOcupada.current = true; setGuardandoCaja(true);
         try {
             const montoContado = Number(datosArqueo?.totalContado);
             if (!Number.isFinite(montoContado) || montoContado < 0) throw new Error('Monto contado inválido.');
-            const data = await cerrarTurnoApi(token, { montoContado: montoContado.toFixed(2), observaciones: datosArqueo?.observaciones || '' });
+            const obs = String(datosArqueo?.observaciones || '').trim();
+            const data = await cerrarTurnoApi(token, { montoContado: montoContado.toFixed(2), observaciones: obs });
             setModalCierreOpen(false);
             setNotificacion({
                 tipo: Math.abs(data?.diferencia || 0) < 0.01 ? 'exito' : 'alerta',
-                titulo: 'Turno Cerrado',
-                mensaje: `Arqueo finalizado. Diferencia: S/ ${(data?.diferencia || 0).toFixed(2)}.`,
+                titulo: data?.estadoCajaDb === 'Descuadrada' ? 'Turno Cerrado con Descuadre' : 'Turno Cerrado',
+                mensaje: `Arqueo finalizado (${data?.estadoCajaDb || 'Cerrada'}). Diferencia: S/ ${(data?.diferencia || 0).toFixed(2)}.`,
             });
             await Promise.all([cargarCaja(), cargarMovimientos()]);
             return true;
@@ -461,6 +485,7 @@ export function useCajaPlanta() {
         rechazarPago,
         liquidarChofer,
         registrarNuevoGasto,
+        anularGastoExistente,
         cerrarTurnoConArqueo,
     };
 }

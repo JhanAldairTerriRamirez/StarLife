@@ -17,12 +17,22 @@ import {
     ShieldCheck,
     Boxes
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 export default function LayoutRepartidor() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { user, logout } = useAuth();
     const [sidebarAbiertoMovil, setSidebarAbiertoMovil] = useState(false);
     const [horaActual, setHoraActual] = useState(new Date());
+
+    const nombreChofer = user?.nombre_completo || 'Marcos B.';
+    const inicialesChofer = nombreChofer
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0].toUpperCase())
+        .join('') || 'MB';
 
     // Modo fijado del sidebar
     const [menuFijado, setMenuFijado] = useState(() => {
@@ -49,9 +59,8 @@ export default function LayoutRepartidor() {
         });
     };
 
-    const handleCerrarSesion = () => {
-        localStorage.removeItem('starlife_usuario');
-        localStorage.removeItem('starlife_token');
+    const handleCerrarSesion = async () => {
+        await logout();
         navigate('/login');
     };
 
@@ -260,7 +269,7 @@ export default function LayoutRepartidor() {
                     {/* Tarjeta de la Tripulación del Camión */}
                     <div className="flex items-center gap-3 p-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 overflow-hidden">
                         <div className="relative w-10 h-10 rounded-xl bg-sky-100 text-sky-800 font-bold flex items-center justify-center shrink-0 border border-sky-200">
-                            <span className="text-xs font-black text-sky-700">MB</span>
+                            <span className="text-xs font-black text-sky-700">{inicialesChofer}</span>
                             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white ring-1 ring-emerald-400/40" />
                         </div>
 
@@ -273,7 +282,7 @@ export default function LayoutRepartidor() {
                             }`}
                         >
                             <p className="text-xs font-bold text-slate-900 truncate">
-                                Marcos B. (Chofer)
+                                {nombreChofer} (Chofer)
                             </p>
                             <p className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
                                 Unidad 01 · Toyota Hilux
@@ -331,7 +340,7 @@ export default function LayoutRepartidor() {
                                     <span className="hidden sm:inline-block w-2 h-2 rounded-full bg-emerald-500" />
                                 </h1>
                                 <p className="text-xs text-slate-500 font-normal">
-                                    Unidad 01 · Chimbote & Nuevo Chimbote · Chofer: Marcos B.
+                                    Unidad 01 · Chimbote & Nuevo Chimbote · Chofer: {nombreChofer}
                                 </p>
                             </div>
                         </div>

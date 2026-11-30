@@ -15,11 +15,14 @@ import {
 } from 'lucide-react';
 import { sanitizarUsuario } from '../../utils/clienteUtils';
 import { useAuth } from '../../context/AuthContext';
+import { ClienteDataProvider, useClienteData } from '../../context/ClienteDataContext';
 
-export default function LayoutCliente() {
+function LayoutClienteContenido() {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, logout } = useAuth();
+    const clienteData = useClienteData();
+    const prefetchRuta = (ruta) => clienteData?.prefetchPorRuta?.(ruta);
 
     // Estados de navegación móvil y menús desplegables
     const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
@@ -28,16 +31,6 @@ export default function LayoutCliente() {
 
     const perfilRef = useRef(null);
     const notifRef = useRef(null);
-
-    const [usuario, setUsuario] = useState(() => {
-        try {
-            const stored = localStorage.getItem('starlife_usuario');
-            return stored ? JSON.parse(stored) : null;
-        } catch (e) {
-            console.error(e);
-            return null;
-        }
-    });
 
     // Modo Claro / Oscuro persistido en localStorage (default claro corporativo)
     const [esModoOscuro, setEsModoOscuro] = useState(() => {
@@ -90,24 +83,12 @@ export default function LayoutCliente() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    useEffect(() => {
-        const stored = localStorage.getItem('starlife_usuario');
-        if (stored) {
-            try {
-                const parsed = JSON.parse(stored);
-                setUsuario((prev) => ({ ...prev, ...parsed }));
-            } catch (e) {
-                console.error(e);
-            }
-        }
-    }, []);
-
-    const handleCerrarSesion = () => {
-        logout();
+    const handleCerrarSesion = async () => {
+        await logout();
         navigate('/login');
     };
 
-    const usuarioSanitizado = sanitizarUsuario(user || usuario);
+    const usuarioSanitizado = sanitizarUsuario(user);
 
     // Enlaces de navegación horizontal principal
     const enlacesNav = [
@@ -140,7 +121,7 @@ export default function LayoutCliente() {
                 role="banner"
                 className="sticky top-0 z-40 w-full h-16 sm:h-18 bg-[var(--superficie)] border-b border-[var(--borde)] shadow-none transition-colors duration-150"
             >
-                <div className="w-full max-w-[1200px] mx-auto h-full px-8 flex lg:grid lg:grid-cols-3 items-center justify-between">
+                <div className="w-full max-w-[1200px] mx-auto h-full px-4 sm:px-6 md:px-8 flex lg:grid lg:grid-cols-3 items-center justify-between">
                     {/* ZONA 1 (IZQUIERDA): Logotipo oficial de StarLife */}
                     <div className="flex items-center justify-start">
                         {/* Botón de menú para móvil (< lg) */}
@@ -178,6 +159,9 @@ export default function LayoutCliente() {
                                 <Link
                                     key={enlace.to}
                                     to={enlace.to}
+                                    onMouseEnter={() => prefetchRuta(enlace.to)}
+                                    onFocus={() => prefetchRuta(enlace.to)}
+                                    onTouchStart={() => prefetchRuta(enlace.to)}
                                     className={`relative h-full flex items-center px-4 text-sm transition-colors ${isActive
                                             ? 'text-[var(--azul-marca)] font-bold'
                                             : 'text-[var(--texto-secundario)] hover:text-[var(--texto)] font-medium'
@@ -333,6 +317,9 @@ export default function LayoutCliente() {
                                     <Link
                                         key={enlace.to}
                                         to={enlace.to}
+                                        onMouseEnter={() => prefetchRuta(enlace.to)}
+                                        onFocus={() => prefetchRuta(enlace.to)}
+                                        onTouchStart={() => prefetchRuta(enlace.to)}
                                         onClick={() => setMenuMovilAbierto(false)}
                                         className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${isActive
                                                 ? 'bg-sky-50 dark:bg-sky-950/50 text-[#087FB9] dark:text-sky-300 font-semibold'
@@ -371,5 +358,13 @@ export default function LayoutCliente() {
                 <Outlet />
             </main>
         </div>
+    );
+}
+
+export default function LayoutCliente() {
+    return (
+        <ClienteDataProvider>
+            <LayoutClienteContenido />
+        </ClienteDataProvider>
     );
 }

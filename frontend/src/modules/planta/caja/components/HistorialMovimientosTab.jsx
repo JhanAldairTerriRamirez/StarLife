@@ -7,62 +7,24 @@ import {
     DollarSign,
     Receipt,
     X,
-    Inbox
+    Inbox,
+    Loader2
 } from 'lucide-react';
 
 export default function HistorialMovimientosTab({
-    pedidos = [],
-    gastos = [],
-    choferes = []
+    movimientos = [],
+    loadingMovimientos = false,
 }) {
     const [filtroTipo, setFiltroTipo] = useState('todos'); // 'todos' | 'digital' | 'efectivo' | 'egreso'
     const [busqueda, setBusqueda] = useState('');
-
-    // Construir lista unificada de movimientos
-    const movimientos = [
-        // Pagos validados Yape
-        ...pedidos
-            .filter((p) => p.estadoPago === 'Cancelado' || p.codigoOperacion)
-            .map((p) => ({
-                id: `mov-ped-${p.id || p.codigo}`,
-                tipo: 'digital',
-                titulo: `Cobro Digital: ${p.negocio || 'Cliente'}`,
-                subtitulo: `Pedido ${p.codigo} · OP #${p.codigoOperacion || 'S/N'}`,
-                fecha: p.fechaValidacionPago || p.fecha || 'Hoy',
-                monto: Number(p.total) || 0,
-                esIngreso: true
-            })),
-        // Liquidaciones de choferes
-        ...choferes
-            .filter((ch) => ch.estado === 'LIQUIDADO')
-            .map((ch) => ({
-                id: `mov-ch-${ch.id}`,
-                tipo: 'efectivo',
-                titulo: `Liquidación Chofer: ${ch.nombre}`,
-                subtitulo: `${ch.unidad} (${ch.pedidosEntregados} entregas en ruta)`,
-                fecha: 'Hoy',
-                monto: Number(ch.efectivoRecaudado) || 0,
-                esIngreso: true
-            })),
-        // Egresos caja chica
-        ...gastos.map((g) => ({
-            id: `mov-gas-${g.id}`,
-            tipo: 'egreso',
-            titulo: `Egreso: ${g.descripcion}`,
-            subtitulo: `Comprobante: ${g.comprobante || 'Vale Interno'}`,
-            fecha: g.fecha || 'Hoy',
-            monto: Number(g.monto) || 0,
-            esIngreso: false
-        }))
-    ];
 
     const filtrados = movimientos.filter((m) => {
         if (filtroTipo !== 'todos' && m.tipo !== filtroTipo) return false;
         if (!busqueda.trim()) return true;
         const q = busqueda.toLowerCase().trim();
         return (
-            m.titulo.toLowerCase().includes(q) ||
-            m.subtitulo.toLowerCase().includes(q)
+            (m.titulo && m.titulo.toLowerCase().includes(q)) ||
+            (m.subtitulo && m.subtitulo.toLowerCase().includes(q))
         );
     });
 
@@ -74,7 +36,7 @@ export default function HistorialMovimientosTab({
                         Historial y Auditoría de Movimientos
                     </h2>
                     <p className="text-xs text-slate-600 font-medium">
-                        Libro de caja unificado de todas las entradas y salidas financieras registradas durante el turno.
+                        Libro de caja unificado de todas las entradas y salidas financieras registradas en el turno.
                     </p>
                 </div>
 
@@ -101,7 +63,14 @@ export default function HistorialMovimientosTab({
                 </div>
             </div>
 
-            {/* Filtros por Categoría (Touch Friendly >= 44px) */}
+            {loadingMovimientos && (
+                <div role="status" className="px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-600 shrink-0" />
+                    <span>Consultando libro de movimientos del turno...</span>
+                </div>
+            )}
+
+            {/* Filtros por Categoría */}
             <div className="flex flex-wrap items-center gap-2">
                 <button
                     type="button"
@@ -152,7 +121,7 @@ export default function HistorialMovimientosTab({
                 </button>
             </div>
 
-            {/* Lista de Movimientos con Protección Break-UI */}
+            {/* Lista de Movimientos */}
             <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
                 <div className="divide-y divide-slate-100">
                     {filtrados.length === 0 ? (
@@ -183,16 +152,20 @@ export default function HistorialMovimientosTab({
                         filtrados.map((item) => (
                             <div
                                 key={item.id}
-                                className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition"
+                                className={`p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition ${
+                                    item.anulado ? 'opacity-60' : ''
+                                }`}
                             >
                                 <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <div
                                         className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                                            item.esIngreso
-                                                ? item.tipo === 'digital'
-                                                    ? 'bg-purple-100 text-purple-800'
-                                                    : 'bg-emerald-100 text-emerald-800'
-                                                : 'bg-amber-100 text-amber-800'
+                                            item.anulado
+                                                ? 'bg-slate-100 text-slate-500'
+                                                : item.esIngreso
+                                                    ? item.tipo === 'digital'
+                                                        ? 'bg-purple-100 text-purple-800'
+                                                        : 'bg-emerald-100 text-emerald-800'
+                                                    : 'bg-amber-100 text-amber-800'
                                         }`}
                                     >
                                         {item.esIngreso ? (
@@ -206,7 +179,7 @@ export default function HistorialMovimientosTab({
                                         )}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <h4 className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                                        <h4 className={`text-xs sm:text-sm font-black text-slate-900 truncate ${item.anulado ? 'line-through' : ''}`}>
                                             {item.titulo}
                                         </h4>
                                         <p className="text-[11px] text-slate-600 font-medium mt-0.5 truncate">
@@ -218,13 +191,17 @@ export default function HistorialMovimientosTab({
                                 <div className="text-right shrink-0">
                                     <span
                                         className={`font-mono tabular-nums text-xs sm:text-sm font-black block ${
-                                            item.esIngreso ? 'text-slate-900' : 'text-amber-800'
+                                            item.anulado
+                                                ? 'line-through text-slate-500'
+                                                : item.esIngreso
+                                                    ? 'text-slate-900'
+                                                    : 'text-amber-800'
                                         }`}
                                     >
-                                        {item.esIngreso ? '+S/' : '-S/'} {item.monto.toFixed(2)}
+                                        {item.esIngreso ? '+S/' : '-S/'} {(Number(item.monto) || 0).toFixed(2)}
                                     </span>
                                     <span className="text-[10px] text-slate-500 block font-bold tracking-wider">
-                                        {item.tipo.toUpperCase()}
+                                        {item.anulado ? 'ANULADO' : String(item.tipo || '').toUpperCase()}
                                     </span>
                                 </div>
                             </div>

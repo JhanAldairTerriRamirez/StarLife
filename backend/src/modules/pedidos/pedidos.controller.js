@@ -6,7 +6,8 @@ import {
     rechazarPagoSchema,
     consultarValidadosSchema,
     programarEntregaSchema,
-    guardarDireccionSchema
+    guardarDireccionSchema,
+    cancelarPedidoSchema
 } from './pedidos.schema.js';
 
 class PedidosController {
@@ -112,6 +113,36 @@ class PedidosController {
 
             const { limit, offset } = req.query;
             const resultado = await pedidosService.obtenerHistorialCliente(idCliente, { limit, offset });
+
+            return res.status(200).json({
+                success: true,
+                data: resultado
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    /**
+     * GET /api/pedidos/resumen-panel
+     * Endpoint consolidado para cargar el panel de cliente en una sola petición
+     */
+    async getResumenPanel(req, res, next) {
+        try {
+            const idCliente = req.user?.cliente?.id_cliente;
+
+            if (!idCliente) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'El usuario autenticado no tiene un perfil de cliente B2B asignado'
+                });
+            }
+
+            const { limit } = req.query;
+            const resultado = await pedidosService.obtenerResumenPanelCliente(idCliente, {
+                limit,
+                usuarioCliente: req.user
+            });
 
             return res.status(200).json({
                 success: true,
@@ -239,6 +270,73 @@ class PedidosController {
                 return res.status(400).json({
                     success: false,
                     message: error.errors[0]?.message || 'Datos de comprobante inválidos'
+                });
+            }
+            next(error);
+        }
+    }
+
+    /**
+     * POST /api/pedidos/:id/comprobante/archivo
+     * Sube una imagen comprimida de comprobante (WebP/JPEG/PNG <= 750 KB)
+     */
+    async subirArchivoComprobante(req, res, next) {
+        try {
+            const { id } = req.params;
+            const idCliente = req.user?.cliente?.id_cliente;
+
+            if (!idCliente) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'El usuario autenticado no tiene un perfil de cliente B2B asignado'
+                });
+            }
+
+            const resultado = await pedidosService.subirArchivoComprobante(id, idCliente, {
+                buffer: req.body,
+                mimeType: req.headers['content-type'],
+                codigoOperacion: req.headers['x-codigo-operacion']
+            });
+
+            return res.status(200).json({
+                success: true,
+                message: resultado.message,
+                data: resultado.pago
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    /**
+     * PATCH /api/pedidos/:id/cancelar
+     * Cancela un pedido pendiente del cliente autenticado
+     */
+    async cancelarPedido(req, res, next) {
+        try {
+            const { id } = req.params;
+            const idCliente = req.user?.cliente?.id_cliente;
+
+            if (!idCliente) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'El usuario autenticado no tiene un perfil de cliente B2B asignado'
+                });
+            }
+
+            const parsedData = cancelarPedidoSchema.parse(req.body || {});
+            const pedidoCancelado = await pedidosService.cancelarPedidoCliente(id, idCliente, parsedData);
+
+            return res.status(200).json({
+                success: true,
+                message: 'Pedido cancelado correctamente',
+                data: pedidoCancelado
+            });
+        } catch (error) {
+            if (error.name === 'ZodError') {
+                return res.status(400).json({
+                    success: false,
+                    message: error.errors[0]?.message || 'Datos de cancelación inválidos'
                 });
             }
             next(error);

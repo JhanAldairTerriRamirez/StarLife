@@ -49,7 +49,22 @@ export function validarCierre(body = {}) {
     if (observaciones.length > 255) {
         throw Object.assign(new Error('La observación no puede superar 255 caracteres.'), { statusCode: 400 });
     }
-    return { montoContado };
+    return { montoContado, observaciones };
+}
+export function validarAnulacionGasto(body = {}) {
+    const motivo = String(body?.motivo ?? '').trim();
+    if (motivo.length < 5 || motivo.length > 200) {
+        throw Object.assign(new Error('El motivo de anulación debe tener entre 5 y 200 caracteres.'), { statusCode: 400 });
+    }
+    return { motivo };
+}
+export function validarConciliacionLiquidacion(body = {}) {
+    const observaciones = String(body?.observaciones ?? '').trim();
+    if (observaciones.length < 5 || observaciones.length > 255) {
+        throw Object.assign(new Error('La observación de conciliación debe tener entre 5 y 255 caracteres.'), { statusCode: 400 });
+    }
+    const validarPagosObservados = body?.validarPagosObservados !== false;
+    return { observaciones, validarPagosObservados };
 }
 export function validarLiquidacion(body = {}) {
     const seguro = body || {};

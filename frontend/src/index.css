@@ -362,4 +362,123 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  /* Skeleton shimmer con onda de brillo real para estados de carga */
+  @keyframes starlifeShimmerSweep {
+    0% {
+      background-position: 200% 0;
+    }
+
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .starlife-shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(226, 232, 240, 0.72) 0%,
+      rgba(248, 250, 252, 0.96) 50%,
+      rgba(226, 232, 240, 0.72) 100%
+    );
+    background-size: 200% 100%;
+    animation: starlifeShimmerSweep 1.35s ease-in-out infinite;
+  }
+
+  .starlife-shimmer-dark {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.32) 50%,
+      rgba(255, 255, 255, 0.14) 100%
+    );
+    background-size: 200% 100%;
+    animation: starlifeShimmerSweep 1.35s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .starlife-shimmer,
+    .starlife-shimmer-dark,
+    .starlife-loading-bar {
+      animation: none;
+    }
+  }
+
+  @keyframes starlifeIndeterminate {
+    0% {
+      transform: translateX(-100%);
+    }
+
+    100% {
+      transform: translateX(260%);
+    }
+  }
+
+  .starlife-loading-bar {
+    width: 42%;
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #0a78c4 0%, #38bdf8 60%, #0a78c4 100%);
+    animation: starlifeIndeterminate 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    will-change: transform;
+  }
+
+  /* Transición direccional de fases en Solicitar pedido (transform + opacity, GPU) */
+  @keyframes starlifeStepForward {
+    0% {
+      opacity: 0;
+      transform: translate3d(12px, 0, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes starlifeStepBackward {
+    0% {
+      opacity: 0;
+      transform: translate3d(-12px, 0, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .starlife-step-forward {
+    animation: starlifeStepForward 220ms var(--ease-out) both;
+  }
+
+  .starlife-step-backward {
+    animation: starlifeStepBackward 220ms var(--ease-out) both;
+  }
+
+  .starlife-option-card {
+    transition: transform 150ms var(--ease-out), border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  .starlife-option-card:active {
+    transform: scale(0.99);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .starlife-option-card:hover {
+      transform: translate3d(0, -1px, 0);
+    }
+    .starlife-option-card:active {
+      transform: scale(0.99);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .starlife-step-forward,
+    .starlife-step-backward {
+      animation: contentFadeIn 160ms ease both;
+    }
+    .starlife-option-card:hover,
+    .starlife-option-card:active {
+      transform: none;
+    }
+  }
 }

@@ -2,105 +2,88 @@
  * Cliente HTTP para comunicación con el módulo de Pedidos del Backend StarLife
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+import { apiRequest, getAccessToken } from './apiClient';
+
+function createTimeoutSignal(ms) {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        return AbortSignal.timeout(ms);
+    }
+    return undefined;
+}
+
+/**
+ * Obtiene en una sola petición consolidada el panel completo del cliente:
+ * pedido activo, otros pedidos en curso, historial reciente, saldo de bonificaciones y tarifas.
+ * @param {string} [token] Token JWT
+ * @param {Object} [params]
+ * @param {number} [params.limit=10]
+ */
+export async function getResumenPanelApi(token, { limit = 10 } = {}) {
+    const query = new URLSearchParams({ limit }).toString();
+    return apiRequest(`/pedidos/resumen-panel?${query}`, {
+        method: 'GET',
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al cargar el resumen del panel',
+    });
+}
 
 /**
  * Obtiene el pedido activo en curso del cliente autenticado
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  */
 export async function getPedidoActivoApi(token) {
-    const response = await fetch(`${API_BASE}/pedidos/activo`, {
+    return apiRequest('/pedidos/activo', {
         method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al obtener el pedido activo',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al obtener el pedido activo');
-    }
-
-    return data;
 }
 
 /**
  * Obtiene el historial de pedidos entregados del cliente
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {Object} [params]
  * @param {number} [params.limit=10]
  * @param {number} [params.offset=0]
  */
 export async function getHistorialPedidosApi(token, { limit = 10, offset = 0 } = {}) {
     const query = new URLSearchParams({ limit, offset }).toString();
-    const response = await fetch(`${API_BASE}/pedidos/historial?${query}`, {
+    return apiRequest(`/pedidos/historial?${query}`, {
         method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al obtener el historial de pedidos',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al obtener el historial de pedidos');
-    }
-
-    return data;
 }
 
 /**
  * Obtiene la totalidad de pedidos del cliente (en curso y entregados)
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  */
 export async function getTodosMisPedidosApi(token) {
-    const response = await fetch(`${API_BASE}/pedidos/mis-pedidos`, {
+    return apiRequest('/pedidos/mis-pedidos', {
         method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al obtener pedidos del cliente',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al obtener pedidos del cliente');
-    }
-
-    return data;
 }
 
 /**
  * Obtiene el detalle de un pedido por ID o código #SL-XXXX con protección anti-IDOR
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {string|number} identificador ID numérico o código #SL-XXXX
  */
 export async function getPedidoByIdApi(token, identificador) {
     const encodedId = encodeURIComponent(identificador);
-    const response = await fetch(`${API_BASE}/pedidos/${encodedId}`, {
+    return apiRequest(`/pedidos/${encodedId}`, {
         method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al obtener el pedido solicitado',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al obtener el pedido solicitado');
-    }
-
-    return data;
 }
 
 /**
  * Emite un nuevo pedido en StarLife
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {Object} pedidoData
  * @param {number} pedidoData.cantidad Cantidad de recargas (mínimo 5)
  * @param {number} [pedidoData.envasesNuevos=0]
@@ -110,80 +93,97 @@ export async function getPedidoByIdApi(token, identificador) {
  * @param {string} [pedidoData.observaciones]
  */
 export async function crearPedidoApi(token, pedidoData) {
-    const response = await fetch(`${API_BASE}/pedidos`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(pedidoData)
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        if (data.errors && Array.isArray(data.errors)) {
-            const detalles = data.errors.map(e => e.mensaje).join(', ');
-            throw new Error(detalles || data.message || 'Datos del pedido inválidos');
+    try {
+        return await apiRequest('/pedidos', {
+            method: 'POST',
+            token: token ?? getAccessToken(),
+            body: JSON.stringify(pedidoData),
+            errorMessage: 'Error al registrar el pedido',
+        });
+    } catch (error) {
+        const errors = error?.data?.errors;
+        if (Array.isArray(errors) && errors.length > 0) {
+            const detalles = errors.map(e => e.mensaje).join(', ');
+            const formattedError = new Error(detalles || error.message || 'Datos del pedido inválidos');
+            formattedError.status = error.status;
+            formattedError.data = error.data;
+            throw formattedError;
         }
-        throw new Error(data.message || 'Error al registrar el pedido');
+        throw error;
     }
-
-    return data;
 }
 
 /**
  * Registra comprobante o código de operación para validar el pago digital
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {number} idPedido
  * @param {Object} comprobanteData
  * @param {string} [comprobanteData.codigoOperacion]
  * @param {string} [comprobanteData.voucherUrl]
  */
 export async function registrarComprobanteApi(token, idPedido, comprobanteData) {
-    const response = await fetch(`${API_BASE}/pedidos/${idPedido}/comprobante`, {
+    return apiRequest(`/pedidos/${idPedido}/comprobante`, {
         method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(comprobanteData)
+        token: token ?? getAccessToken(),
+        body: JSON.stringify(comprobanteData),
+        errorMessage: 'Error al registrar el comprobante',
     });
+}
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al registrar el comprobante');
+/**
+ * Sube una captura comprimida (WebP/JPEG/PNG <= 750 KB) al backend para guardarla en Storage privado
+ * @param {string} [token] Token JWT
+ * @param {number} idPedido
+ * @param {Blob} blob
+ * @param {string} [codigoOperacion]
+ */
+export async function subirArchivoComprobanteApi(token, idPedido, blob, codigoOperacion) {
+    const headers = {
+        'Content-Type': blob.type || 'image/webp',
+    };
+    if (codigoOperacion && codigoOperacion.trim()) {
+        headers['x-codigo-operacion'] = codigoOperacion.trim();
     }
 
-    return data;
+    return apiRequest(`/pedidos/${idPedido}/comprobante/archivo`, {
+        method: 'POST',
+        token: token ?? getAccessToken(),
+        headers,
+        body: blob,
+        errorMessage: 'Error al subir la captura del comprobante',
+    });
+}
+
+/**
+ * Cancela un pedido propio que sigue en estado Pendiente y sin pago validado
+ * @param {string} [token] Token JWT
+ * @param {number} idPedido
+ * @param {string} [motivo]
+ */
+export async function cancelarPedidoApi(token, idPedido, motivo) {
+    return apiRequest(`/pedidos/${idPedido}/cancelar`, {
+        method: 'PATCH',
+        token: token ?? getAccessToken(),
+        body: JSON.stringify(motivo ? { motivo } : {}),
+        errorMessage: 'Error al cancelar el pedido',
+    });
 }
 
 /**
  * Obtiene el contexto comercial completo del cliente autenticado desde la base de datos
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  */
 export async function getContextoClienteApi(token) {
-    const response = await fetch(`${API_BASE}/pedidos/contexto-cliente`, {
+    return apiRequest('/pedidos/contexto-cliente', {
         method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al obtener el contexto del cliente',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al obtener el contexto del cliente');
-    }
-
-    return data;
 }
 
 /**
  * Guarda o actualiza la dirección de entrega del cliente en PostgreSQL
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {Object} direccionData
  * @param {string} direccionData.direccionTexto
  * @param {string} [direccionData.referencia]
@@ -191,22 +191,12 @@ export async function getContextoClienteApi(token) {
  * @param {number} [direccionData.idDireccion]
  */
 export async function guardarDireccionApi(token, direccionData) {
-    const response = await fetch(`${API_BASE}/pedidos/direccion`, {
+    return apiRequest('/pedidos/direccion', {
         method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(direccionData)
+        token: token ?? getAccessToken(),
+        body: JSON.stringify(direccionData),
+        errorMessage: 'Error al guardar la dirección de entrega',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al guardar la dirección de entrega');
-    }
-
-    return data;
 }
 
 // =============================================================================
@@ -216,35 +206,23 @@ export async function guardarDireccionApi(token, direccionData) {
 /**
  * Obtiene los pedidos con pagos digitales pendientes de validación (solo Cajero / Admin / Supervisor Planta)
  * GET /api/pedidos/pendientes-validacion
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @returns {{ success: boolean, data: { total: number, pedidos: Array } }}
  */
 export async function getPedidosPendientesValidacionApi(token) {
-    const response = await fetch(`${API_BASE}/pedidos/pendientes-validacion`, {
+    return apiRequest('/pedidos/pendientes-validacion', {
         method: 'GET',
+        token: token ?? getAccessToken(),
         cache: 'no-store',
-        signal: AbortSignal.timeout(20000),
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        signal: createTimeoutSignal(20000),
+        errorMessage: 'Error al obtener pedidos pendientes de validación',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        const err = new Error(data.message || 'Error al obtener pedidos pendientes de validación');
-        err.status = response.status;
-        throw err;
-    }
-
-    return data;
 }
 
 /**
  * Obtiene los pagos digitales ya validados del turno / fecha
  * GET /api/pedidos/validados
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {Object} [params]
  * @param {string} [params.fecha] Fecha en formato YYYY-MM-DD
  * @param {string} [params.turno] 'Mañana' | 'Tarde' | 'Noche'
@@ -262,33 +240,21 @@ export async function getPedidosValidadosApi(token, { fecha, turno, idCajaTurno,
     if (offset) params.set('offset', String(offset));
 
     const query = params.toString();
-    const url = query ? `${API_BASE}/pedidos/validados?${query}` : `${API_BASE}/pedidos/validados`;
+    const endpoint = query ? `/pedidos/validados?${query}` : '/pedidos/validados';
 
-    const response = await fetch(url, {
+    return apiRequest(endpoint, {
         method: 'GET',
+        token: token ?? getAccessToken(),
         cache: 'no-store',
-        signal: AbortSignal.timeout(20000),
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        signal: createTimeoutSignal(20000),
+        errorMessage: 'Error al obtener los pagos validados',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        const err = new Error(data.message || 'Error al obtener los pagos validados');
-        err.status = response.status;
-        throw err;
-    }
-
-    return data;
 }
 
 /**
  * Valida un comprobante de pago digital y libera el pedido (lo pasa a Aprobado)
  * PATCH /api/pedidos/:id/validar-pago
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {number} idPedido
  * @param {Object} [body]
  * @param {string} [body.codigoOperacion] Número de operación bancaria / Yape (opcional)
@@ -302,52 +268,28 @@ export async function validarPagoPlantaApi(token, idPedido, { codigoOperacion, i
     if (idCajaTurno !== undefined) body.idCajaTurno = idCajaTurno;
     if (observaciones !== undefined && observaciones !== '') body.observaciones = observaciones;
 
-    const response = await fetch(`${API_BASE}/pedidos/${idPedido}/validar-pago`, {
+    return apiRequest(`/pedidos/${idPedido}/validar-pago`, {
         method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(body)
+        token: token ?? getAccessToken(),
+        body: JSON.stringify(body),
+        errorMessage: 'Error al validar el pago',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        const err = new Error(data.message || 'Error al validar el pago');
-        err.status = response.status;
-        throw err;
-    }
-
-    return data;
 }
 
 /**
  * Rechaza el comprobante de pago de un pedido (el pedido permanece Pendiente para reenvío)
  * PATCH /api/pedidos/:id/rechazar-pago
- * @param {string} token Token JWT
+ * @param {string} [token] Token JWT
  * @param {number} idPedido
  * @param {Object} body
  * @param {string} body.motivo Motivo obligatorio (3-200 caracteres)
  * @returns {{ success: boolean, message: string, data: { pago, pedido, motivoRechazo } }}
  */
 export async function rechazarPagoPlantaApi(token, idPedido, { motivo }) {
-    const response = await fetch(`${API_BASE}/pedidos/${idPedido}/rechazar-pago`, {
+    return apiRequest(`/pedidos/${idPedido}/rechazar-pago`, {
         method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ motivo })
+        token: token ?? getAccessToken(),
+        body: JSON.stringify({ motivo }),
+        errorMessage: 'Error al rechazar el comprobante',
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        const err = new Error(data.message || 'Error al rechazar el comprobante');
-        err.status = response.status;
-        throw err;
-    }
-
-    return data;
 }

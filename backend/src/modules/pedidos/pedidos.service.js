@@ -1,5 +1,17 @@
 import prisma from '../../config/prisma.js';
 import { seleccionarPagoDigital, colocarPagoPrimero, ESTADOS_POR_VALIDAR } from './pagoDigital.utils.js';
+import {
+    obtenerTarifasVigentes,
+    calcularCotizacionPedido,
+    calcularSaldoBonificacionTrasCancelacion
+} from './tarifas.service.js';
+import {
+    subirComprobanteStorage,
+    resolverUrlComprobante,
+    resolverUrlsComprobantesEnPedidos
+} from './comprobantes.storage.js';
+
+export const MAX_PEDIDOS_PENDIENTES_CLIENTE = 2;
 
 export const METODOS_DIGITALES = [
     'Yape',
@@ -50,12 +62,14 @@ class PedidosService {
         const esEfectivo = metodoPago.toLowerCase().includes('efectivo');
 
         // Mapear estado al vocabulario estándar del Stepper del cliente:
-        // 'pago_por_validar' | 'por_coordinar' | 'programada' | 'en_camino' | 'entregado'
+        // 'pago_por_validar' | 'por_coordinar' | 'programada' | 'en_camino' | 'entregado' | 'cancelado'
         let estadoNormalizado = 'pago_por_validar';
         const estBD = (p.estado_pedido || '').trim();
 
         if (estBD === 'Entregado') {
             estadoNormalizado = 'entregado';
+        } else if (estBD === 'Cancelado') {
+            estadoNormalizado = 'cancelado';
         } else if (estBD === 'En Ruta') {
             estadoNormalizado = 'en_camino';
         } else if (estBD === 'Aprobado') {
@@ -89,6 +103,9 @@ class PedidosService {
             // Cantidades
             cantidad: cantidadRecargas,
             envasesComprados: envasesNuevos,
+            bonificacionEntregada: p.intercambio_envases?.bonificacion_recargas_entregadas ?? 0,
+            bonificacionGuardada: p.intercambio_envases?.bonificacion_recargas_guardadas ?? 0,
+            totalBidonesEntregar: p.intercambio_envases?.bidones_entregados_llenos ?? cantidadRecargas,
 
             // Negocio y contacto auténticos
             negocio: p.cliente?.razon_social || '',
@@ -116,7 +133,9 @@ class PedidosService {
                 llenosEntregados: p.intercambio_envases.bidones_entregados_llenos,
                 vaciosRecibidos: p.intercambio_envases.bidones_recibidos_vacios,
                 nuevosComprados: p.intercambio_envases.bidones_nuevos_comprados,
-                diferenciaCanje: p.intercambio_envases.diferencia_canje
+                diferenciaCanje: p.intercambio_envases.diferencia_canje,
+                bonificacionEntregada: p.intercambio_envases.bonificacion_recargas_entregadas ?? 0,
+                bonificacionGuardada: p.intercambio_envases.bonificacion_recargas_guardadas ?? 0
             } : null,
 
             // Detalle de ítems
@@ -184,8 +203,13 @@ class PedidosService {
         const pedidoSeleccionado = ordenados[0];
         const otrosCount = ordenados.length > 1 ? ordenados.length - 1 : 0;
 
+        const pedidoFormateado = this.formatearPedidoParaCliente(pedidoSeleccionado);
+        if (pedidoFormateado?.voucherUrl) {
+            pedidoFormateado.voucherUrl = await resolverUrlComprobante(pedidoFormateado.voucherUrl);
+        }
+
         return {
-            pedidoActivo: this.formatearPedidoParaCliente(pedidoSeleccionado),
+            pedidoActivo: pedidoFormateado,
             otrosPedidosEnCursoCount: otrosCount
         };
     }
@@ -202,6 +226,15 @@ class PedidosService {
             throw error;
         }
 
+        const parsedLimit = Number.parseInt(limit, 10);
+        const takeLimit = Number.isFinite(parsedLimit) && parsedLimit > 0
+            ? Math.min(parsedLimit, 50)
+            : 10;
+        const parsedOffset = Number.parseInt(offset, 10);
+        const skipOffset = Number.isFinite(parsedOffset) && parsedOffset >= 0
+            ? Math.min(parsedOffset, 100000)
+            : 0;
+
         const [pedidos, total] = await Promise.all([
             prisma.pedido.findMany({
                 where: {
@@ -209,16 +242,19 @@ class PedidosService {
                     estado_pedido: { in: ['Entregado', 'Cancelado'] }
                 },
                 include: {
+                    cliente: {
+                        include: { usuario: { select: { telefono: true } } }
+                    },
                     direccion_entrega: true,
-                    pago: true,
+                    pago: { orderBy: { id_pago: 'desc' } },
                     intercambio_envases: true,
                     detalle_pedido: {
                         include: { producto: true }
                     }
                 },
                 orderBy: { fecha_emision: 'desc' },
-                take: Math.min(Number(limit) || 10, 50),
-                skip: Number(offset) || 0
+                take: takeLimit,
+                skip: skipOffset
             }),
             prisma.pedido.count({
                 where: {
@@ -228,9 +264,125 @@ class PedidosService {
             })
         ]);
 
+        const pedidosFormateados = await resolverUrlsComprobantesEnPedidos(
+            pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ESTADOS_POR_VALIDAR)))
+        );
+
         return {
             total,
-            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ESTADOS_POR_VALIDAR)))
+            pedidos: pedidosFormateados
+        };
+    }
+
+    /**
+     * Endpoint consolidado para el Panel de Cliente (/cliente):
+     * Obtiene en un solo viaje HTTP el pedido activo, otros en curso, historial reciente,
+     * saldo de bonificaciones y tarifas vigentes reutilizando req.user cuando esté disponible.
+     */
+    async obtenerResumenPanelCliente(idCliente, { limit = 10, usuarioCliente = null } = {}) {
+        if (!idCliente) {
+            const error = new Error('Se requiere un cliente válido para consultar el resumen del panel');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const takeHistorial = Math.min(Math.max(Number(limit) || 10, 1), 50);
+        const tienePerfilEnReq = usuarioCliente?.cliente?.id_cliente === idCliente;
+
+        const includeLigeroPedido = {
+            direccion_entrega: true,
+            pago: true,
+            intercambio_envases: true,
+            detalle_pedido: {
+                include: { producto: true }
+            }
+        };
+
+        const [pedidosEnCurso, pedidosHistorial, clienteConsultado] = await Promise.all([
+            prisma.pedido.findMany({
+                where: {
+                    id_cliente: idCliente,
+                    estado_pedido: { notIn: ['Entregado', 'Cancelado'] }
+                },
+                include: includeLigeroPedido,
+                orderBy: { fecha_emision: 'desc' }
+            }),
+            prisma.pedido.findMany({
+                where: {
+                    id_cliente: idCliente,
+                    estado_pedido: { in: ['Entregado', 'Cancelado'] }
+                },
+                include: includeLigeroPedido,
+                orderBy: { fecha_emision: 'desc' },
+                take: takeHistorial
+            }),
+            tienePerfilEnReq
+                ? Promise.resolve(null)
+                : prisma.cliente.findUnique({
+                    where: { id_cliente: idCliente },
+                    select: {
+                        razon_social: true,
+                        contacto_encargado: true,
+                        numero_documento: true,
+                        saldo_recargas_bonificacion: true,
+                        usuario: { select: { telefono: true } }
+                    }
+                })
+        ]);
+
+        const clientePerfil = tienePerfilEnReq
+            ? {
+                razon_social: usuarioCliente.cliente.razon_social,
+                contacto_encargado: usuarioCliente.cliente.contacto_encargado,
+                numero_documento: usuarioCliente.cliente.numero_documento,
+                saldo_recargas_bonificacion: usuarioCliente.cliente.saldo_recargas_bonificacion,
+                usuario: { telefono: usuarioCliente.telefono || '' }
+            }
+            : clienteConsultado;
+
+        const adjuntarCliente = (pedido) => ({
+            ...pedido,
+            cliente: pedido.cliente || clientePerfil || null
+        });
+
+        let pedidoActivo = null;
+        let otrosPedidosEnCursoCount = 0;
+        let otrosPedidosEnCurso = [];
+
+        if (pedidosEnCurso.length > 0) {
+            const ordenados = [...pedidosEnCurso].sort((a, b) => {
+                if (a.estado_pedido === 'En Ruta' && b.estado_pedido !== 'En Ruta') return -1;
+                if (b.estado_pedido === 'En Ruta' && a.estado_pedido !== 'En Ruta') return 1;
+                if (a.estado_pedido === 'Aprobado' && b.estado_pedido !== 'Aprobado') return -1;
+                if (b.estado_pedido === 'Aprobado' && a.estado_pedido !== 'Aprobado') return 1;
+                return new Date(b.fecha_emision).getTime() - new Date(a.fecha_emision).getTime();
+            });
+
+            otrosPedidosEnCursoCount = ordenados.length > 1 ? ordenados.length - 1 : 0;
+            pedidoActivo = this.formatearPedidoParaCliente(adjuntarCliente(ordenados[0]));
+            if (pedidoActivo?.voucherUrl) {
+                pedidoActivo.voucherUrl = await resolverUrlComprobante(pedidoActivo.voucherUrl);
+            }
+
+            if (ordenados.length > 1) {
+                const secundariosFormateados = ordenados.slice(1).map((p) =>
+                    this.formatearPedidoParaCliente(colocarPagoPrimero(adjuntarCliente(p), METODOS_DIGITALES, ESTADOS_POR_VALIDAR))
+                );
+                otrosPedidosEnCurso = await resolverUrlsComprobantesEnPedidos(secundariosFormateados);
+            }
+        }
+
+        const historialCerrado = pedidosHistorial.map((p) =>
+            this.formatearPedidoParaCliente(colocarPagoPrimero(adjuntarCliente(p), METODOS_DIGITALES, ESTADOS_POR_VALIDAR))
+        );
+        const historialFormateado = [...otrosPedidosEnCurso, ...historialCerrado].slice(0, takeHistorial);
+
+        return {
+            pedidoActivo,
+            otrosPedidosEnCursoCount,
+            historial: historialFormateado,
+            saldoRecargasBonificacion: Number(clientePerfil?.saldo_recargas_bonificacion ?? 0),
+            tarifas: obtenerTarifasVigentes()
         };
     }
 
@@ -249,10 +401,10 @@ class PedidosService {
             where: { id_cliente: idCliente },
             include: {
                 cliente: {
-                    include: { usuario: true }
+                    include: { usuario: { select: { telefono: true } } }
                 },
                 direccion_entrega: true,
-                pago: true,
+                pago: { orderBy: { id_pago: 'desc' } },
                 intercambio_envases: true,
                 detalle_pedido: {
                     include: { producto: true }
@@ -261,7 +413,9 @@ class PedidosService {
             orderBy: { fecha_emision: 'desc' }
         });
 
-        return pedidos.map(p => this.formatearPedidoParaCliente(p));
+        return resolverUrlsComprobantesEnPedidos(
+            pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ESTADOS_POR_VALIDAR)))
+        );
     }
 
     /**
@@ -271,17 +425,39 @@ class PedidosService {
      * @param {string} rolUsuario Nombre del rol del usuario
      */
     async obtenerPedidoPorIdentificador(identificador, idCliente, rolUsuario) {
-        const esNumero = !isNaN(Number(identificador));
-        const whereCondition = esNumero
-            ? { id_pedido: Number(identificador) }
-            : { codigo_pedido: String(identificador).trim() };
+        const raw = String(identificador ?? '').trim();
+        if (!raw) {
+            const error = new Error('El identificador del pedido es obligatorio');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const esSoloDigitos = /^\d+$/.test(raw);
+        let whereCondition = null;
+
+        if (esSoloDigitos) {
+            const idNum = Number(raw);
+            if (!Number.isSafeInteger(idNum) || idNum < 1 || idNum > 2147483647) {
+                const error = new Error(`El pedido ${raw} no fue encontrado`);
+                error.statusCode = 404;
+                throw error;
+            }
+            whereCondition = { id_pedido: idNum };
+        } else {
+            const posiblesCodigos = raw.startsWith('#')
+                ? [raw, raw.slice(1)]
+                : [raw, `#${raw}`];
+            whereCondition = { codigo_pedido: { in: posiblesCodigos } };
+        }
 
         const pedido = await prisma.pedido.findFirst({
             where: whereCondition,
             include: {
-                cliente: true,
+                cliente: {
+                    include: { usuario: { select: { telefono: true } } }
+                },
                 direccion_entrega: true,
-                pago: true,
+                pago: { orderBy: { id_pago: 'desc' } },
                 intercambio_envases: true,
                 detalle_pedido: {
                     include: { producto: true }
@@ -290,7 +466,7 @@ class PedidosService {
         });
 
         if (!pedido) {
-            const error = new Error(`El pedido ${identificador} no fue encontrado`);
+            const error = new Error(`El pedido ${raw} no fue encontrado`);
             error.statusCode = 404;
             throw error;
         }
@@ -302,7 +478,13 @@ class PedidosService {
             throw error;
         }
 
-        return this.formatearPedidoParaCliente(pedido);
+        const formateado = this.formatearPedidoParaCliente(
+            colocarPagoPrimero(pedido, METODOS_DIGITALES, ESTADOS_POR_VALIDAR)
+        );
+        if (formateado?.voucherUrl) {
+            formateado.voucherUrl = await resolverUrlComprobante(formateado.voucherUrl);
+        }
+        return formateado;
     }
 
     /**
@@ -337,13 +519,21 @@ class PedidosService {
             throw error;
         }
 
-        // Consultar conteo de pedidos entregados auténticos en la base de datos
-        const pedidosEntregadosCount = await prisma.pedido.count({
-            where: {
-                id_cliente: idCliente,
-                estado_pedido: 'Entregado'
-            }
-        });
+        // Consultar conteo de pedidos entregados y pendientes en la base de datos
+        const [pedidosEntregadosCount, pedidosPendientesCount] = await Promise.all([
+            prisma.pedido.count({
+                where: {
+                    id_cliente: idCliente,
+                    estado_pedido: 'Entregado'
+                }
+            }),
+            prisma.pedido.count({
+                where: {
+                    id_cliente: idCliente,
+                    estado_pedido: 'Pendiente'
+                }
+            })
+        ]);
 
         // Último pedido para referencia
         const ultimoPedido = await prisma.pedido.findFirst({
@@ -368,6 +558,7 @@ class PedidosService {
                 numero_documento: cliente.numero_documento,
                 tipo_documento: cliente.tipo_documento,
                 saldo_envases_custodia: cliente.saldo_envases_custodia,
+                saldo_recargas_bonificacion: cliente.saldo_recargas_bonificacion ?? 0,
                 telefono: cliente.usuario?.telefono || '',
                 email: cliente.usuario?.email || '',
                 nombre_completo: cliente.usuario?.nombre_completo || ''
@@ -376,11 +567,10 @@ class PedidosService {
             direccionPrincipal,
             tienePedidoEntregado: pedidosEntregadosCount > 0,
             pedidosEntregadosCount,
+            pedidosPendientesCount,
+            limitePedidosPendientes: MAX_PEDIDOS_PENDIENTES_CLIENTE,
             ultimoPedido: ultimoPedido ? this.formatearPedidoParaCliente(ultimoPedido) : null,
-            tarifas: {
-                recarga20L: 8.00,
-                envaseNuevo20L: 25.00
-            }
+            tarifas: obtenerTarifasVigentes()
         };
     }
 
@@ -449,13 +639,15 @@ class PedidosService {
             observaciones
         } = data;
 
-        // 1. Obtener productos activos
-        const prodRecarga = await prisma.producto.findFirst({
-            where: { codigo_producto: 'BID-20L-PUR', estado_activo: true }
-        });
-        const prodEnvase = await prisma.producto.findFirst({
-            where: { codigo_producto: 'ENV-20L-VACIO', estado_activo: true }
-        });
+        // 1. Obtener productos activos en paralelo
+        const [prodRecarga, prodEnvase] = await Promise.all([
+            prisma.producto.findFirst({
+                where: { codigo_producto: 'BID-20L-PUR', estado_activo: true }
+            }),
+            prisma.producto.findFirst({
+                where: { codigo_producto: 'ENV-20L-VACIO', estado_activo: true }
+            })
+        ]);
 
         if (!prodRecarga) {
             const error = new Error('El producto de recarga de 20L no está configurado en el catálogo');
@@ -522,104 +714,285 @@ class PedidosService {
             }
         }
 
-        // 3. Tarifas oficiales de StarLife
-        const PRECIO_RECARGA = 8.00; // Tarifa B2B de recarga de 20L
-        const PRECIO_ENVASE_NUEVO = 25.00; // Venta de envase físico sin canje
+        const observacionesLimpias = observaciones
+            ? observaciones.replace(/<[^>]*>?/gm, '').trim().slice(0, 300)
+            : null;
+        const fechaProgramada = new Date(Date.now() + 24 * 3600 * 1000);
 
-        const subtotalRecargas = cantidad * PRECIO_RECARGA;
-        const subtotalEnvases = envasesNuevos * PRECIO_ENVASE_NUEVO;
-        const montoTotal = subtotalRecargas + subtotalEnvases;
+        // 3–6. Cálculo modular de tarifas/bonificaciones y creación atómica en transacción
+        const nuevoPedido = await prisma.$transaction(async (tx) => {
+            const filasCliente = await tx.$queryRaw`
+                SELECT id_cliente, saldo_recargas_bonificacion
+                FROM public.cliente
+                WHERE id_cliente = ${idCliente}
+                FOR UPDATE
+            `;
+            if (!Array.isArray(filasCliente) || filasCliente.length === 0) {
+                const error = new Error('Cliente no encontrado en el sistema');
+                error.statusCode = 404;
+                throw error;
+            }
 
-        // Validación de seguridad para montos y cantidades
-        if (isNaN(montoTotal) || montoTotal < 40 || montoTotal > 15000) {
-            const error = new Error('El importe total calculado es inválido para el pedido comercial');
+            const pedidosPendientes = await tx.pedido.count({
+                where: {
+                    id_cliente: idCliente,
+                    estado_pedido: 'Pendiente'
+                }
+            });
+
+            if (pedidosPendientes >= MAX_PEDIDOS_PENDIENTES_CLIENTE) {
+                const error = new Error(
+                    `Ya tienes ${pedidosPendientes} pedidos pendientes. Completa o cancela uno antes de crear otro.`
+                );
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const saldoBonificacionDisponible = Number(filasCliente[0].saldo_recargas_bonificacion ?? 0);
+            const cotizacion = calcularCotizacionPedido({
+                cantidad,
+                envasesNuevos,
+                envasesVacios,
+                saldoBonificacionDisponible
+            });
+
+            if (isNaN(cotizacion.montoTotal) || cotizacion.montoTotal < 20 || cotizacion.montoTotal > 15000) {
+                const error = new Error('El importe total calculado es inválido para el pedido comercial');
+                error.statusCode = 400;
+                throw error;
+            }
+
+            // Generación segura y rápida del código correlativo #SL-XXXX sin múltiples viajes de red
+            let correlativoNum = 1001;
+            if (typeof tx.pedido.findFirst === 'function') {
+                const ultimoPedido = await tx.pedido.findFirst({
+                    orderBy: { id_pedido: 'desc' },
+                    select: { id_pedido: true, codigo_pedido: true }
+                });
+                const matchCodigo = ultimoPedido?.codigo_pedido?.match(/(\d+)$/);
+                const numUltimoCodigo = matchCodigo ? Number(matchCodigo[1]) : 0;
+                const numPorId = ultimoPedido?.id_pedido ? ultimoPedido.id_pedido + 1000 : 1000;
+                correlativoNum = Math.max(1001, numUltimoCodigo + 1, numPorId + 1);
+            } else {
+                const countPedidos = await tx.pedido.count();
+                correlativoNum = countPedidos + 1001;
+            }
+            let codigoPedido = `#SL-${String(correlativoNum).padStart(4, '0')}`;
+            let existe = await tx.pedido.findUnique({ where: { codigo_pedido: codigoPedido } });
+            while (existe) {
+                correlativoNum++;
+                codigoPedido = `#SL-${String(correlativoNum).padStart(4, '0')}`;
+                existe = await tx.pedido.findUnique({ where: { codigo_pedido: codigoPedido } });
+            }
+
+            // Actualizar saldo acumulado de recargas extra del cliente
+            await tx.cliente.update({
+                where: { id_cliente: idCliente },
+                data: { saldo_recargas_bonificacion: cotizacion.nuevoSaldoBonificacion }
+            });
+
+            return tx.pedido.create({
+                data: {
+                    codigo_pedido: codigoPedido,
+                    id_cliente: idCliente,
+                    id_direccion: direccionId,
+                    fecha_emision: new Date(),
+                    fecha_programada: fechaProgramada,
+                    turno_entrega: turnoEntrega,
+                    monto_total: cotizacion.montoTotal,
+                    estado_pedido: 'Pendiente',
+                    observaciones: observacionesLimpias,
+                    detalle_pedido: {
+                        create: [
+                            {
+                                id_producto: prodRecarga.id_producto,
+                                cantidad: cantidad,
+                                precio_unitario: cotizacion.precioRecargaUnitario
+                            },
+                            ...(envasesNuevos > 0 && prodEnvase ? [{
+                                id_producto: prodEnvase.id_producto,
+                                cantidad: envasesNuevos,
+                                precio_unitario: cotizacion.precioEnvaseUnitario
+                            }] : [])
+                        ]
+                    },
+                    pago: {
+                        create: {
+                            monto_pagado: cotizacion.montoTotal,
+                            metodo_pago: metodoPago,
+                            estado_pago: 'Pendiente'
+                        }
+                    },
+                    intercambio_envases: {
+                        create: {
+                            bidones_entregados_llenos: cotizacion.bidonesEntregadosLlenos,
+                            bidones_recibidos_vacios: 0,
+                            bidones_nuevos_comprados: envasesNuevos,
+                            diferencia_canje: cotizacion.envasesVacios,
+                            bonificacion_recargas_entregadas: cotizacion.bonificacionesEntregadasAhora,
+                            bonificacion_recargas_guardadas: cotizacion.nuevoSaldoBonificacion
+                        }
+                    }
+                },
+                include: {
+                    cliente: {
+                        include: { usuario: true }
+                    },
+                    direccion_entrega: true,
+                    pago: true,
+                    intercambio_envases: true,
+                    detalle_pedido: {
+                        include: { producto: true }
+                    }
+                }
+            });
+        }, { maxWait: 10000, timeout: 20000 });
+
+        return this.formatearPedidoParaCliente(nuevoPedido);
+    }
+
+    /**
+     * Permite al cliente dueño cancelar un pedido mientras permanezca en estado 'Pendiente'
+     * y sin pago validado, revirtiendo de forma atómica el saldo de recargas extra.
+     */
+    async cancelarPedidoCliente(idPedido, idCliente, { motivo } = {}) {
+        const pedidoIdNum = Number(idPedido);
+        if (!Number.isInteger(pedidoIdNum) || pedidoIdNum <= 0) {
+            const error = new Error('ID de pedido inválido');
             error.statusCode = 400;
             throw error;
         }
 
-        const observacionesLimpias = observaciones
-            ? observaciones.replace(/<[^>]*>?/gm, '').trim().slice(0, 300)
-            : null;
-
-        // 4. Generación segura y única del código correlativo #SL-XXXX en la base de datos
-        const countPedidos = await prisma.pedido.count();
-        let correlativoNum = countPedidos + 1001;
-        let codigoPedido = `#SL-${String(correlativoNum).padStart(4, '0')}`;
-        let existe = await prisma.pedido.findUnique({ where: { codigo_pedido: codigoPedido } });
-        while (existe) {
-            correlativoNum++;
-            codigoPedido = `#SL-${String(correlativoNum).padStart(4, '0')}`;
-            existe = await prisma.pedido.findUnique({ where: { codigo_pedido: codigoPedido } });
+        if (!idCliente) {
+            const error = new Error('Solo clientes B2B registrados pueden cancelar pedidos');
+            error.statusCode = 403;
+            throw error;
         }
 
-        // 5. Fecha programada estimada
-        const fechaProgramada = new Date(Date.now() + 24 * 3600 * 1000);
-        const vaciosDeclarados = envasesVacios !== undefined ? Number(envasesVacios) : Math.max(0, cantidad - envasesNuevos);
+        const motivoLimpio = motivo
+            ? motivo.replace(/<[^>]*>?/gm, '').trim().slice(0, 200)
+            : '';
 
-        // 6. Creación atómica del pedido con sus relaciones en Prisma
-        const nuevoPedido = await prisma.pedido.create({
-            data: {
-                codigo_pedido: codigoPedido,
-                id_cliente: idCliente,
-                id_direccion: direccionId,
-                fecha_emision: new Date(),
-                fecha_programada: fechaProgramada,
-                turno_entrega: turnoEntrega,
-                monto_total: montoTotal,
-                estado_pedido: 'Pendiente',
-                observaciones: observacionesLimpias,
-                detalle_pedido: {
-                    create: [
-                        {
-                            id_producto: prodRecarga.id_producto,
-                            cantidad: cantidad,
-                            precio_unitario: PRECIO_RECARGA
-                        },
-                        ...(envasesNuevos > 0 && prodEnvase ? [{
-                            id_producto: prodEnvase.id_producto,
-                            cantidad: envasesNuevos,
-                            precio_unitario: PRECIO_ENVASE_NUEVO
-                        }] : [])
-                    ]
-                },
-                pago: {
-                    create: {
-                        monto_pagado: montoTotal,
-                        metodo_pago: metodoPago,
-                        estado_pago: 'Pendiente'
-                    }
-                },
-                intercambio_envases: {
-                    create: {
-                        bidones_entregados_llenos: cantidad,
-                        bidones_recibidos_vacios: 0,
-                        bidones_nuevos_comprados: envasesNuevos,
-                        diferencia_canje: vaciosDeclarados
-                    }
-                }
-            },
-            include: {
-                cliente: {
-                    include: { usuario: true }
-                },
-                direccion_entrega: true,
-                pago: true,
-                intercambio_envases: true,
-                detalle_pedido: {
-                    include: { producto: true }
-                }
+        const cancelado = await prisma.$transaction(async (tx) => {
+            const filasCliente = await tx.$queryRaw`
+                SELECT id_cliente, saldo_recargas_bonificacion
+                FROM public.cliente
+                WHERE id_cliente = ${idCliente}
+                FOR UPDATE
+            `;
+            if (!Array.isArray(filasCliente) || filasCliente.length === 0) {
+                const error = new Error('Cliente no encontrado en el sistema');
+                error.statusCode = 404;
+                throw error;
             }
-        });
 
-        return this.formatearPedidoParaCliente(nuevoPedido);
+            const pedido = await tx.pedido.findUnique({
+                where: { id_pedido: pedidoIdNum },
+                include: {
+                    pago: true,
+                    intercambio_envases: true,
+                    detalle_pedido: { include: { producto: true } }
+                }
+            });
+
+            if (!pedido) {
+                const error = new Error('Pedido no encontrado');
+                error.statusCode = 404;
+                throw error;
+            }
+
+            if (pedido.id_cliente !== idCliente) {
+                const error = new Error('No tienes permiso para cancelar un pedido de otro cliente');
+                error.statusCode = 403;
+                throw error;
+            }
+
+            if (pedido.estado_pedido !== 'Pendiente') {
+                const error = new Error(
+                    `No se puede cancelar porque el pedido ya está en estado '${pedido.estado_pedido}'`
+                );
+                error.statusCode = 409;
+                throw error;
+            }
+
+            if (Array.isArray(pedido.pago) && pedido.pago.some(p => p.estado_pago === 'Validado')) {
+                const error = new Error('El pago de este pedido ya fue validado; comunícate con planta para anularlo');
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const notaCancelacion = motivoLimpio
+                ? `Cancelado por cliente: ${motivoLimpio}`
+                : 'Cancelado por el cliente';
+            const obsActualizada = (
+                pedido.observaciones ? `${pedido.observaciones} | ${notaCancelacion}` : notaCancelacion
+            ).slice(0, 300);
+
+            const actualizado = await tx.pedido.updateMany({
+                where: {
+                    id_pedido: pedidoIdNum,
+                    id_cliente: idCliente,
+                    estado_pedido: 'Pendiente'
+                },
+                data: {
+                    estado_pedido: 'Cancelado',
+                    observaciones: obsActualizada,
+                    fecha_actualizacion: new Date()
+                }
+            });
+
+            if (actualizado.count !== 1) {
+                const error = new Error('El pedido cambió de estado y no pudo cancelarse');
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const detRecarga = (pedido.detalle_pedido || []).find(
+                d => String(d.producto?.codigo_producto || '').includes('PUR') || d.producto?.es_retornable
+            ) || pedido.detalle_pedido?.[0];
+            const cantidadPagada = Number(detRecarga?.cantidad || 0);
+
+            if (cantidadPagada >= 5) {
+                const nuevoSaldo = calcularSaldoBonificacionTrasCancelacion({
+                    saldoActual: Number(filasCliente[0].saldo_recargas_bonificacion ?? 0),
+                    cantidadPagada,
+                    bonificacionEntregada: pedido.intercambio_envases?.bonificacion_recargas_entregadas ?? 0
+                });
+
+                await tx.cliente.update({
+                    where: { id_cliente: idCliente },
+                    data: { saldo_recargas_bonificacion: nuevoSaldo }
+                });
+            }
+
+            return tx.pedido.findUnique({
+                where: { id_pedido: pedidoIdNum },
+                include: {
+                    cliente: { include: { usuario: true } },
+                    direccion_entrega: true,
+                    pago: true,
+                    intercambio_envases: true,
+                    detalle_pedido: { include: { producto: true } }
+                }
+            });
+        }, { maxWait: 10000, timeout: 20000 });
+
+        return this.formatearPedidoParaCliente(cancelado);
     }
 
     /**
      * Permite al cliente registrar el código de operación o comprobante de pago digital
      */
     async registrarComprobante(idPedido, idCliente, { codigoOperacion, voucherUrl }) {
+        const pedidoIdNum = Number(idPedido);
+        if (!Number.isInteger(pedidoIdNum) || pedidoIdNum <= 0) {
+            const error = new Error('ID de pedido inválido');
+            error.statusCode = 400;
+            throw error;
+        }
+
         const pedido = await prisma.pedido.findUnique({
-            where: { id_pedido: Number(idPedido) },
+            where: { id_pedido: pedidoIdNum },
             include: { pago: true }
         });
 
@@ -635,27 +1008,168 @@ class PedidosService {
             throw error;
         }
 
+        if (['Cancelado', 'Entregado', 'En Ruta', 'Aprobado'].includes(pedido.estado_pedido)) {
+            const error = new Error(`No se puede modificar el comprobante porque el pedido ya se encuentra en estado '${pedido.estado_pedido}'`);
+            error.statusCode = 409;
+            throw error;
+        }
+
         if (pedido.pago.length === 0) {
             const error = new Error('No se encontró registro de pago asociado a este pedido');
             error.statusCode = 400;
             throw error;
         }
 
-        const idPago = pedido.pago[0].id_pago;
-        const pagoActualizado = await prisma.pago.update({
-            where: { id_pago: idPago },
+        const pagoValidado = pedido.pago.find(p => p.estado_pago === 'Validado');
+        if (pagoValidado && !pedido.pago.some(p => ['Pendiente', 'Observado', 'Rechazado'].includes(p.estado_pago))) {
+            const error = new Error('El pago de este pedido ya fue validado y no puede modificarse');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const pagoDigitalReenviable = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ['Pendiente', 'Observado', 'Rechazado']);
+        if (!pagoDigitalReenviable) {
+            const tieneDigital = pedido.pago.some(p => METODOS_DIGITALES.includes(p.metodo_pago));
+            const error = new Error(
+                tieneDigital
+                    ? 'No se identificó un único comprobante digital editable para este pedido'
+                    : 'Este pedido no corresponde a un método de pago digital (Yape, Plin o Transferencia)'
+            );
+            error.statusCode = tieneDigital ? 409 : 400;
+            throw error;
+        }
+
+        const actualizado = await prisma.pago.updateMany({
+            where: {
+                id_pago: pagoDigitalReenviable.id_pago,
+                estado_pago: { in: ['Pendiente', 'Observado', 'Rechazado'] }
+            },
             data: {
                 ...(codigoOperacion ? { codigo_operacion: codigoOperacion } : {}),
                 ...(voucherUrl ? { voucher_url: voucherUrl } : {}),
                 estado_pago: 'Pendiente', // Revertir a Pendiente si estaba Rechazado para re-evaluación
+                id_usuario_validador: null,
+                id_caja_turno: null,
                 fecha_pago: new Date()
             }
         });
 
+        if (actualizado.count !== 1) {
+            const error = new Error('El comprobante ya fue validado o procesado y no puede modificarse');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const pagoActualizado = await prisma.pago.findUnique({
+            where: { id_pago: pagoDigitalReenviable.id_pago }
+        });
+
+        const urlFirmada = await resolverUrlComprobante(pagoActualizado.voucher_url);
         return {
             success: true,
             message: 'Comprobante registrado exitosamente. La planta validará la transferencia.',
-            pago: pagoActualizado
+            pago: {
+                ...pagoActualizado,
+                voucher_url: urlFirmada,
+                voucherUrl: urlFirmada,
+                codigoOperacion: pagoActualizado.codigo_operacion || ''
+            }
+        };
+    }
+
+    /**
+     * Sube una captura comprimida al bucket privado y la enlaza al pago digital del pedido.
+     */
+    async subirArchivoComprobante(idPedido, idCliente, { buffer, mimeType, codigoOperacion }) {
+        const pedidoIdNum = Number(idPedido);
+        if (!Number.isInteger(pedidoIdNum) || pedidoIdNum <= 0) {
+            const error = new Error('ID de pedido inválido');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const pedido = await prisma.pedido.findUnique({
+            where: { id_pedido: pedidoIdNum },
+            include: { pago: true }
+        });
+
+        if (!pedido) {
+            const error = new Error('Pedido no encontrado');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        if (pedido.id_cliente !== idCliente) {
+            const error = new Error('No tienes permiso para modificar un pedido ajeno');
+            error.statusCode = 403;
+            throw error;
+        }
+
+        if (['Cancelado', 'Entregado', 'En Ruta', 'Aprobado'].includes(pedido.estado_pedido)) {
+            const error = new Error(`No se puede modificar el comprobante porque el pedido ya se encuentra en estado '${pedido.estado_pedido}'`);
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const pagoValidado = pedido.pago.find(p => p.estado_pago === 'Validado');
+        if (pagoValidado && !pedido.pago.some(p => ['Pendiente', 'Observado', 'Rechazado'].includes(p.estado_pago))) {
+            const error = new Error('El pago de este pedido ya fue validado y no puede modificarse');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const pagoDigitalReenviable = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ['Pendiente', 'Observado', 'Rechazado']);
+        if (!pagoDigitalReenviable) {
+            const error = new Error('No se identificó un comprobante digital editable para este pedido');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const storagePath = await subirComprobanteStorage({
+            idPedido: pedidoIdNum,
+            buffer,
+            mimeType
+        });
+
+        const codigoLimpio = typeof codigoOperacion === 'string'
+            ? codigoOperacion.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 50)
+            : '';
+
+        const actualizado = await prisma.pago.updateMany({
+            where: {
+                id_pago: pagoDigitalReenviable.id_pago,
+                estado_pago: { in: ['Pendiente', 'Observado', 'Rechazado'] }
+            },
+            data: {
+                voucher_url: storagePath,
+                ...(codigoLimpio.length >= 4 ? { codigo_operacion: codigoLimpio } : {}),
+                estado_pago: 'Pendiente',
+                id_usuario_validador: null,
+                id_caja_turno: null,
+                fecha_pago: new Date()
+            }
+        });
+
+        if (actualizado.count !== 1) {
+            const error = new Error('El comprobante ya fue validado o procesado y no puede modificarse');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const pagoActualizado = await prisma.pago.findUnique({
+            where: { id_pago: pagoDigitalReenviable.id_pago }
+        });
+
+        const urlFirmada = await resolverUrlComprobante(pagoActualizado.voucher_url);
+        return {
+            success: true,
+            message: 'Captura enviada correctamente. Caja verificará tu pago.',
+            pago: {
+                ...pagoActualizado,
+                voucher_url: urlFirmada,
+                voucherUrl: urlFirmada,
+                codigoOperacion: pagoActualizado.codigo_operacion || ''
+            }
         };
     }
 
@@ -669,7 +1183,7 @@ class PedidosService {
                 estado_pedido: { notIn: ['Cancelado', 'Entregado'] },
                 pago: {
                     some: {
-                        estado_pago: { in: ['Pendiente', 'Observado'] },
+                        estado_pago: { in: ESTADOS_POR_VALIDAR },
                         metodo_pago: { in: METODOS_DIGITALES }
                     }
                 }
@@ -692,12 +1206,17 @@ class PedidosService {
                     include: { producto: true }
                 }
             },
-            orderBy: { fecha_emision: 'desc' }
+            orderBy: { fecha_emision: 'desc' },
+            take: 200
         });
 
+        const formateados = await resolverUrlsComprobantesEnPedidos(
+            pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ESTADOS_POR_VALIDAR)))
+        );
+
         return {
-            total: pedidos.length,
-            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ['Validado'])))
+            total: formateados.length,
+            pedidos: formateados
         };
     }
 
@@ -715,13 +1234,13 @@ class PedidosService {
             }
         };
 
-        // Filtro por fecha de validación/pago
+        // Filtro por fecha de validación/pago en jornada civil de Lima (UTC-5)
         if (fecha) {
-            const fechaInicio = new Date(`${fecha}T00:00:00.000Z`);
-            const fechaFin = new Date(`${fecha}T23:59:59.999Z`);
+            const fechaInicio = new Date(`${fecha}T05:00:00.000Z`);
+            const fechaFin = new Date(fechaInicio.getTime() + 86400000);
             whereConditions.pago.some.fecha_pago = {
                 gte: fechaInicio,
-                lte: fechaFin
+                lt: fechaFin
             };
         }
 
@@ -766,9 +1285,13 @@ class PedidosService {
             prisma.pedido.count({ where: whereConditions })
         ]);
 
+        const formateados = await resolverUrlsComprobantesEnPedidos(
+            pedidos.map(p => this.formatearPedidoParaCliente(colocarPagoPrimero(p, METODOS_DIGITALES, ['Validado'])))
+        );
+
         return {
             total,
-            pedidos: pedidos.map(p => this.formatearPedidoParaCliente(p))
+            pedidos: formateados
         };
     }
 
@@ -809,24 +1332,28 @@ class PedidosService {
             throw error;
         }
 
-        const pagoPrincipal = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ESTADOS_POR_VALIDAR);
+        let pagoPrincipal = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ESTADOS_POR_VALIDAR);
         if (!pagoPrincipal) {
+            const pagoValidado = pedido.pago.find(
+                p => METODOS_DIGITALES.includes(p.metodo_pago) && p.estado_pago === 'Validado'
+            );
+            const hayDigitalesPendientes = pedido.pago.some(
+                p => METODOS_DIGITALES.includes(p.metodo_pago) && ESTADOS_POR_VALIDAR.includes(p.estado_pago)
+            );
+            if (pagoValidado && !hayDigitalesPendientes) {
+                const error = new Error(`Validación duplicada: El pago del pedido #${pedido.codigo_pedido} ya fue validado previamente (Código OP: #${pagoValidado.codigo_operacion || 'S/N'}, Validador ID: ${pagoValidado.id_usuario_validador || 'N/A'})`);
+                error.statusCode = 409;
+                throw error;
+            }
+            const tieneMetodoDigital = pedido.pago.some(p => METODOS_DIGITALES.includes(p.metodo_pago));
+            if (!tieneMetodoDigital) {
+                const metodoActual = pedido.pago[0]?.metodo_pago || 'Desconocido';
+                const error = new Error(`El método de pago es '${metodoActual}'. La validación digital de comprobantes en caja aplica únicamente a pagos por Yape, Plin o Transferencia bancaria`);
+                error.statusCode = 400;
+                throw error;
+            }
             const error = new Error('No se identificó un único pago digital pendiente para este pedido. Actualiza la bandeja o revisa sus comprobantes.');
             error.statusCode = 409;
-            throw error;
-        }
-
-        // Prevención de validaciones duplicadas
-        if (pagoPrincipal.estado_pago === 'Validado') {
-            const error = new Error(`Validación duplicada: El pago del pedido #${pedido.codigo_pedido} ya fue validado previamente (Código OP: #${pagoPrincipal.codigo_operacion || 'S/N'}, Validador ID: ${pagoPrincipal.id_usuario_validador || 'N/A'})`);
-            error.statusCode = 409;
-            throw error;
-        }
-
-        // Validación del método de pago digital
-        if (!METODOS_DIGITALES.includes(pagoPrincipal.metodo_pago)) {
-            const error = new Error(`El método de pago es '${pagoPrincipal.metodo_pago}'. La validación digital de comprobantes en caja aplica únicamente a pagos por Yape, Plin o Transferencia bancaria`);
-            error.statusCode = 400;
             throw error;
         }
 
@@ -861,7 +1388,6 @@ class PedidosService {
             error.statusCode = 400;
             throw error;
         }
-        const montoValidado = Number(pagoPrincipal.monto_pagado);
 
         // Transacción atómica en Prisma
         const resultadoTx = await prisma.$transaction(async (tx) => {
@@ -887,18 +1413,32 @@ class PedidosService {
             }
             const pagoActualizado = await tx.pago.findUnique({ where: { id_pago: pagoPrincipal.id_pago } });
 
-            // 2. Transicionar el pedido a 'Aprobado' para autorizar la programación logística
+            // 2. Transicionar el pedido a 'Aprobado' solo si estaba 'Pendiente' (no retroceder 'En Ruta')
             const obsActualizada = observaciones?.trim()
                 ? (pedido.observaciones ? `${pedido.observaciones} | ${observaciones.trim()}` : observaciones.trim()).slice(0, 200)
                 : pedido.observaciones;
 
-            const pedidoActualizado = await tx.pedido.update({
-                where: { id_pedido: pedido.id_pedido },
+            const nuevoEstadoPedido = pedido.estado_pedido === 'Pendiente' ? 'Aprobado' : pedido.estado_pedido;
+
+            const pedidoAplicado = await tx.pedido.updateMany({
+                where: {
+                    id_pedido: pedido.id_pedido,
+                    estado_pedido: { notIn: ['Cancelado', 'Entregado'] }
+                },
                 data: {
-                    estado_pedido: 'Aprobado',
+                    estado_pedido: nuevoEstadoPedido,
                     observaciones: obsActualizada,
                     fecha_actualizacion: new Date()
-                },
+                }
+            });
+            if (pedidoAplicado.count !== 1) {
+                const error = new Error('El pedido fue cancelado o cerrado antes de completar la validación');
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const pedidoActualizado = await tx.pedido.findUnique({
+                where: { id_pedido: pedido.id_pedido },
                 include: {
                     cliente: { include: { usuario: true } },
                     direccion_entrega: true,
@@ -913,13 +1453,13 @@ class PedidosService {
                 }
             });
 
-            // 3. Si existe un turno abierto, acumular el importe al total_digital_validado
+            // 3. Si existe un turno abierto, acumular el importe al total_digital_validado usando Decimal exacto
             if (turnoActivo) {
                 await tx.caja_turno.update({
                     where: { id_caja_turno: turnoActivo.id_caja_turno },
                     data: {
                         total_digital_validado: {
-                            increment: montoValidado
+                            increment: pagoPrincipal.monto_pagado
                         }
                     }
                 });
@@ -983,7 +1523,7 @@ class PedidosService {
         }
 
         // Validación de estado del pedido
-        if (['Cancelado', 'Entregado'].includes(pedido.estado_pedido)) {
+        if (['Cancelado', 'Entregado', 'En Ruta'].includes(pedido.estado_pedido)) {
             const error = new Error(`No se puede rechazar el comprobante: El pedido #${pedido.codigo_pedido} ya se encuentra '${pedido.estado_pedido}'`);
             error.statusCode = 400;
             throw error;
@@ -997,14 +1537,25 @@ class PedidosService {
 
         const pagoPrincipal = seleccionarPagoDigital(pedido.pago, METODOS_DIGITALES, ESTADOS_POR_VALIDAR);
         if (!pagoPrincipal) {
+            const pagoValidado = pedido.pago.find(
+                p => METODOS_DIGITALES.includes(p.metodo_pago) && p.estado_pago === 'Validado'
+            );
+            const hayDigitalesPendientes = pedido.pago.some(
+                p => METODOS_DIGITALES.includes(p.metodo_pago) && ESTADOS_POR_VALIDAR.includes(p.estado_pago)
+            );
+            if (pagoValidado && !hayDigitalesPendientes) {
+                const error = new Error(`Operación inválida: El pago del pedido #${pedido.codigo_pedido} ya fue validado y acreditado`);
+                error.statusCode = 409;
+                throw error;
+            }
+            const tieneMetodoDigital = pedido.pago.some(p => METODOS_DIGITALES.includes(p.metodo_pago));
+            if (!tieneMetodoDigital) {
+                const metodoActual = pedido.pago[0]?.metodo_pago || 'Desconocido';
+                const error = new Error(`El método de pago es '${metodoActual}'. Solo se pueden rechazar comprobantes digitales (Yape, Plin o Transferencia).`);
+                error.statusCode = 400;
+                throw error;
+            }
             const error = new Error('No se identificó un único pago digital pendiente para este pedido. Actualiza la bandeja o revisa sus comprobantes.');
-            error.statusCode = 409;
-            throw error;
-        }
-
-        // No se puede rechazar si ya fue validado
-        if (pagoPrincipal.estado_pago === 'Validado') {
-            const error = new Error(`Operación inválida: El pago del pedido #${pedido.codigo_pedido} ya fue validado y acreditado`);
             error.statusCode = 409;
             throw error;
         }

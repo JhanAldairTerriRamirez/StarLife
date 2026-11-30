@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import pedidosController from './pedidos.controller.js';
 import { authenticate, requireRole } from '../../middlewares/auth.middleware.js';
 
@@ -27,6 +27,13 @@ router.get('/historial', pedidosController.getHistorial);
  * @access  Privado (Cliente B2B)
  */
 router.get('/mis-pedidos', pedidosController.getTodosMisPedidos);
+
+/**
+ * @route   GET /api/pedidos/resumen-panel
+ * @desc    Obtiene pedido activo, historial reciente, saldo de bonificaciones y tarifas en una sola consulta
+ * @access  Privado (Cliente B2B)
+ */
+router.get('/resumen-panel', pedidosController.getResumenPanel);
 
 /**
  * @route   GET /api/pedidos/contexto-cliente
@@ -84,6 +91,24 @@ router.post('/', pedidosController.crearPedido);
  * @access  Privado (Dueño del pedido)
  */
 router.patch('/:id/comprobante', pedidosController.registrarComprobante);
+
+/**
+ * @route   POST /api/pedidos/:id/comprobante/archivo
+ * @desc    El cliente sube la captura comprimida (WebP/JPEG/PNG <= 750 KB) a Supabase Storage
+ * @access  Privado (Dueño del pedido)
+ */
+router.post(
+    '/:id/comprobante/archivo',
+    express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '750kb' }),
+    pedidosController.subirArchivoComprobante
+);
+
+/**
+ * @route   PATCH /api/pedidos/:id/cancelar
+ * @desc    El cliente cancela un pedido propio que sigue en estado Pendiente y sin pago validado
+ * @access  Privado (Dueño del pedido)
+ */
+router.patch('/:id/cancelar', pedidosController.cancelarPedido);
 
 /**
  * @route   PATCH /api/pedidos/:id/validar-pago

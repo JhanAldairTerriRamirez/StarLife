@@ -25,6 +25,8 @@ export default function CajaPlantaView() {
         pedidos,
         gastos,
         choferes,
+        movimientos,
+        loadingMovimientos,
         tabActiva,
         setTabActiva,
         notificacion,
@@ -48,6 +50,7 @@ export default function CajaPlantaView() {
         rechazarPago,
         liquidarChofer,
         registrarNuevoGasto,
+        anularGastoExistente,
         cerrarTurnoConArqueo,
         loadingDigitales,
         loadingValidar,
@@ -237,14 +240,15 @@ export default function CajaPlantaView() {
                     gastos={gastos}
                     totalGastosTurno={totalGastosTurno}
                     onOpenModalGasto={() => {if (!loadingCaja && !errorCaja && turno.estado === 'ABIERTO') setModalGastoOpen(true); else setNotificacion({tipo:'alerta',titulo:'Caja sin turno',mensaje:'Es necesario abrir un turno real de caja antes de registrar un gasto.'});}}
+                    onAnularGasto={anularGastoExistente}
+                    guardando={guardandoCaja}
                 />
             )}
 
             {tabActiva === 'historial' && (
                 <HistorialMovimientosTab
-                    pedidos={pedidos}
-                    gastos={gastos}
-                    choferes={choferes}
+                    movimientos={movimientos}
+                    loadingMovimientos={loadingMovimientos}
                 />
             )}
 

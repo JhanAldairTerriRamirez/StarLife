@@ -87,9 +87,8 @@ export default function ResumenFinancieroHeader({
                             <button
                                 type="button"
                                 onClick={onOpenModalCierre}
-                                disabled
                                 className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
-                                title="Arqueo deshabilitado hasta integrar la liquidación real de choferes"
+                                title="Realizar arqueo físico y cierre del turno de caja"
                             >
                                 <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
                                 <span>Arqueo y Cierre</span>
@@ -107,6 +106,12 @@ export default function ResumenFinancieroHeader({
                     )}
                 </div>
             </div>
+
+            {isAbierto && turno.esDeDiaAnterior && (
+                <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
+                    Tienes un turno abierto de una fecha anterior ({turno.fechaApertura}). Realiza el arqueo y cierre antes de abrir la jornada de hoy.
+                </div>
+            )}
 
             {/* Las 3 Métricas Rectoras (The 3-Number Rule) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">

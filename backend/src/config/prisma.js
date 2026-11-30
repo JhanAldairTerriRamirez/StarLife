@@ -1,8 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import dotenv from 'dotenv';
-
-// Cargar variables de entorno del archivo .env
-dotenv.config();
+import './env.js';
 
 /**
  * ====================================================================

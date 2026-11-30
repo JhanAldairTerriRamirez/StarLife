@@ -1,9 +1,149 @@
 // Utilidades centrales para sanitización de cliente B2B, tarifas y estados semánticos de pedidos
 
 export const TARIFAS_STARLIFE = {
-    RECARGA_20L: 8.00,
-    ENVASE_NUEVO_20L: 25.00
+    RECARGA_20L: 4.00,
+    ENVASE_NUEVO_20L: 14.50,
+    moneda: 'PEN',
+    pedidoMinimo: 5,
+    precioEnvaseNuevo: 14.50,
+    tramosRecarga: [
+        { id: 'ESTANDAR', etiqueta: 'Estándar', minCantidad: 5, maxCantidad: 9, precioUnitario: 4.00, bonificacionRecargas: 0 },
+        { id: 'PROMO_10', etiqueta: 'Promo 10+', minCantidad: 10, maxCantidad: 19, precioUnitario: 4.00, bonificacionRecargas: 1 },
+        { id: 'PROMO_20', etiqueta: 'Promo 20+', minCantidad: 20, maxCantidad: 39, precioUnitario: 3.50, bonificacionRecargas: 2 },
+        { id: 'MAYORISTA', etiqueta: 'Mayorista 40+', minCantidad: 40, maxCantidad: null, precioUnitario: 2.50, bonificacionRecargas: 0 },
+    ],
 };
+
+function toCents(valor) {
+    return Math.round((Number(valor) || 0) * 100);
+}
+
+function fromCents(centimos) {
+    return Number((centimos / 100).toFixed(2));
+}
+
+export function normalizarTarifasBackend(tarifasApi) {
+    if (!tarifasApi || typeof tarifasApi !== 'object') {
+        return TARIFAS_STARLIFE;
+    }
+
+    const precioEnvase = Number.isFinite(Number(tarifasApi.precioEnvaseNuevo ?? tarifasApi.envaseNuevo20L))
+        ? Number(tarifasApi.precioEnvaseNuevo ?? tarifasApi.envaseNuevo20L)
+        : TARIFAS_STARLIFE.precioEnvaseNuevo;
+
+    const tramos = Array.isArray(tarifasApi.tramosRecarga) && tarifasApi.tramosRecarga.length > 0
+        ? tarifasApi.tramosRecarga
+        : TARIFAS_STARLIFE.tramosRecarga;
+
+    return {
+        ...TARIFAS_STARLIFE,
+        ...tarifasApi,
+        RECARGA_20L: tramos[0]?.precioUnitario ?? TARIFAS_STARLIFE.RECARGA_20L,
+        ENVASE_NUEVO_20L: precioEnvase,
+        precioEnvaseNuevo: precioEnvase,
+        tramosRecarga: tramos,
+    };
+}
+
+/**
+ * Espejo exacto del motor de tarifas y bonificaciones del backend.
+ */
+export function calcularCotizacionCliente(
+    {
+        cantidad = 0,
+        envasesNuevos = 0,
+        envasesVacios,
+        saldoBonificacionDisponible = 0,
+    },
+    tarifasApi
+) {
+    const config = normalizarTarifasBackend(tarifasApi);
+    const cantPagada = Math.max(0, Math.trunc(Number(cantidad) || 0));
+    const nuevos = Math.max(0, Math.trunc(Number(envasesNuevos) || 0));
+    const saldoPrevio = Math.max(0, Math.trunc(Number(saldoBonificacionDisponible) || 0));
+
+    const tramo = config.tramosRecarga.find(
+        (t) => cantPagada >= t.minCantidad && (t.maxCantidad === null || cantPagada <= t.maxCantidad)
+    ) || config.tramosRecarga[0];
+
+    const vaciosEfectivos = envasesVacios === undefined
+        ? cantPagada
+        : Math.max(0, Math.trunc(Number(envasesVacios) || 0));
+
+    const bonificacionGenerada = cantPagada >= config.pedidoMinimo ? (tramo?.bonificacionRecargas ?? 0) : 0;
+    const bonificacionTotalDisponible = bonificacionGenerada + saldoPrevio;
+
+    const capacidadEnvases = vaciosEfectivos + nuevos;
+    const capacidadParaExtras = Math.max(0, capacidadEnvases - cantPagada);
+    const bonificacionesEntregadasAhora = Math.min(bonificacionTotalDisponible, capacidadParaExtras);
+    const nuevoSaldoBonificacion = bonificacionTotalDisponible - bonificacionesEntregadasAhora;
+    const bidonesEntregadosLlenos = cantPagada + bonificacionesEntregadasAhora;
+    const envasesFaltantesParaBonificacion = Math.max(
+        0,
+        cantPagada + bonificacionTotalDisponible - capacidadEnvases
+    );
+
+    const precioRecargaCents = toCents(tramo?.precioUnitario ?? config.RECARGA_20L);
+    const precioEnvaseCents = toCents(config.precioEnvaseNuevo);
+    const subtotalRecargasCents = cantPagada * precioRecargaCents;
+    const subtotalEnvasesCents = nuevos * precioEnvaseCents;
+
+    return {
+        tramoId: tramo?.id || 'ESTANDAR',
+        tramoEtiqueta: tramo?.etiqueta || 'Estándar',
+        cantidadPagada: cantPagada,
+        envasesNuevos: nuevos,
+        envasesVacios: vaciosEfectivos,
+        precioRecargaUnitario: fromCents(precioRecargaCents),
+        precioEnvaseUnitario: fromCents(precioEnvaseCents),
+        subtotalRecargas: fromCents(subtotalRecargasCents),
+        subtotalEnvases: fromCents(subtotalEnvasesCents),
+        montoTotal: fromCents(subtotalRecargasCents + subtotalEnvasesCents),
+        bonificacionGenerada,
+        saldoBonificacionPrevio: saldoPrevio,
+        bonificacionTotalDisponible,
+        bonificacionesEntregadasAhora,
+        nuevoSaldoBonificacion,
+        bidonesEntregadosLlenos,
+        envasesFaltantesParaBonificacion,
+    };
+}
+
+/**
+ * Obtiene el desglose histórico congelado de recargas/envases desde pedido.items si existe.
+ */
+export function obtenerDesglosePedido(pedido, tarifasApi) {
+    const items = Array.isArray(pedido?.items) ? pedido.items : [];
+    const itemRecarga = items.find((d) => String(d.codigoProducto || '').includes('PUR')) || items[0];
+    const itemEnvase = items.find((d) => String(d.codigoProducto || '').includes('VACIO'));
+
+    if (itemRecarga) {
+        const precioRecarga = Number(itemRecarga.precioUnitario || 0);
+        const subtotalRecargas = Number(itemRecarga.subtotal ?? (itemRecarga.cantidad * precioRecarga));
+        const precioEnvase = itemEnvase ? Number(itemEnvase.precioUnitario || 0) : TARIFAS_STARLIFE.precioEnvaseNuevo;
+        const subtotalEnvases = itemEnvase ? Number(itemEnvase.subtotal ?? (itemEnvase.cantidad * precioEnvase)) : 0;
+        return {
+            precioRecarga,
+            subtotalRecargas,
+            precioEnvase,
+            subtotalEnvases,
+        };
+    }
+
+    const cot = calcularCotizacionCliente(
+        {
+            cantidad: pedido?.cantidad || 0,
+            envasesNuevos: pedido?.envasesComprados || 0,
+        },
+        tarifasApi
+    );
+    return {
+        precioRecarga: cot.precioRecargaUnitario,
+        subtotalRecargas: cot.subtotalRecargas,
+        precioEnvase: cot.precioEnvaseUnitario,
+        subtotalEnvases: cot.subtotalEnvases,
+    };
+}
 
 /**
  * Sanitiza los datos del usuario en localStorage para evitar mostrar números telefónicos
@@ -132,8 +272,8 @@ export function sanitizarUsuario(usuarioCrudo) {
 }
 
 /**
- * Clasifica de forma no ambigua el estado de pago del pedido.
- * Elimina la ambigüedad de la palabra "Cancelado" (en contabilidad = pagado vs anulado).
+ * Clasifica de forma no ambigua el estado de pago del pedido usando valores reales de PostgreSQL
+ * ('Yape', 'Plin', 'Transferencia...', 'Efectivo' y 'Pendiente', 'Validado', 'Observado', 'Rechazado').
  */
 export function clasificarEstadoPago(pedido) {
     if (!pedido) {
@@ -147,51 +287,87 @@ export function clasificarEstadoPago(pedido) {
         };
     }
 
-    const estPago = pedido.estadoPago || '';
-    const estEntrega = pedido.estado || '';
-    const metodo = pedido.metodoPago || '';
+    const estPago = String(pedido.estadoPago || 'Pendiente').trim();
+    const estEntrega = String(pedido.estado_pedido_db || pedido.estado || '').trim();
+    const metodoRaw = String(pedido.metodo_pago || pedido.metodoPago || '').trim();
+    const metodoLower = metodoRaw.toLowerCase();
+    const esEfectivo = metodoLower.includes('efectivo');
+    const esDigital = metodoLower.includes('yape')
+        || metodoLower.includes('plin')
+        || metodoLower.includes('transfer')
+        || metodoLower.includes('bcp')
+        || metodoLower.includes('interbank')
+        || metodoLower.includes('bbva');
+    const tieneComprobante = Boolean(pedido.voucherUrl || pedido.codigoOperacion);
 
-    // 1. Pedido rechazado / anulado
-    if (estPago === 'Rechazado' || estEntrega.includes('Sin Pago Yape') || estEntrega.includes('Cancelado')) {
+    // 1. Pedido cancelado / anulado o pago rechazado
+    if (estEntrega === 'Cancelado' || estEntrega.includes('Sin Pago Yape') || estEntrega.includes('Cancelado')) {
         return {
-            tipo: 'rechazado',
-            etiqueta: 'Rechazado',
-            detalle: 'Sin comprobante',
-            dot: 'bg-rose-500',
-            texto: 'text-rose-700 font-medium',
-            claseMonto: 'text-rose-700 font-bold line-through',
-            descripcion: pedido.motivoRechazo || 'Pedido no procesado por falta de comprobante válido.'
+            tipo: 'cancelado',
+            etiqueta: 'Cancelado',
+            detalle: 'Pedido anulado',
+            dot: 'bg-slate-400',
+            texto: 'text-slate-600 font-medium',
+            claseMonto: 'text-slate-500 font-bold line-through',
+            descripcion: 'Este pedido fue cancelado antes de completarse.'
         };
     }
 
-    // 2. Yape / Transferencia con pago validado
-    if (metodo === 'Yape / Transferencia') {
-        const esPagado = estPago === 'Cancelado' || estPago === 'Cancelado (Pagado)' || estPago === 'Pagado';
-        if (esPagado) {
+    if (estPago === 'Rechazado') {
+        return {
+            tipo: 'rechazado',
+            etiqueta: 'Comprobante rechazado',
+            detalle: 'Requiere nuevo envío',
+            dot: 'bg-rose-500',
+            texto: 'text-rose-700 font-medium',
+            claseMonto: 'text-rose-700 font-bold',
+            descripcion: pedido.motivoRechazo || 'Caja observó el comprobante anterior. Sube una nueva captura o código válido.'
+        };
+    }
+
+    // 2. Canal digital (Yape / Plin / Transferencia)
+    if (esDigital) {
+        const esValidado = estPago === 'Validado' || estPago === 'Pagado' || estPago === 'Cancelado (Pagado)';
+        if (esValidado) {
             return {
                 tipo: 'pagado',
-                etiqueta: 'Pagado',
+                etiqueta: 'Validado',
                 detalle: pedido.codigoOperacion ? `Op: #${pedido.codigoOperacion}` : 'Verificado',
                 dot: 'bg-emerald-500',
                 texto: 'text-emerald-700 font-medium',
                 claseMonto: 'text-emerald-700 font-bold',
-                descripcion: `Pago verificado por planta con Código de Operación #${pedido.codigoOperacion || 'S/N'}. Despacho autorizado.`
+                descripcion: pedido.codigoOperacion
+                    ? `Pago validado por Caja (Operación #${pedido.codigoOperacion}). Despacho autorizado.`
+                    : 'Pago validado por Caja. Despacho autorizado.'
             };
         }
+
+        if (tieneComprobante || estPago === 'Observado') {
+            return {
+                tipo: 'en_revision',
+                etiqueta: 'En revisión',
+                detalle: pedido.codigoOperacion ? `Op: #${pedido.codigoOperacion}` : 'Captura adjunta',
+                dot: 'bg-amber-500',
+                texto: 'text-amber-800 font-medium',
+                claseMonto: 'text-slate-900 font-bold',
+                descripcion: 'Recibimos tu comprobante. Caja verificará el abono para programar el reparto.'
+            };
+        }
+
         return {
             tipo: 'pendiente_voucher',
-            etiqueta: 'Pendiente de Voucher',
-            detalle: 'Enviar comprobante WhatsApp',
+            etiqueta: 'Pendiente de comprobante',
+            detalle: 'Subir captura o código',
             dot: 'bg-amber-500',
             texto: 'text-amber-800 font-medium',
             claseMonto: 'text-slate-900 font-bold',
-            descripcion: 'Esperando captura del comprobante por WhatsApp para autorizar el camión.'
+            descripcion: 'Falta subir tu captura o código de operación para que Caja valide el pago y programe la entrega.'
         };
     }
 
     // 3. Efectivo contra entrega
-    if (metodo === 'Efectivo contra entrega') {
-        if (estEntrega === 'Entregado') {
+    if (esEfectivo) {
+        if (estEntrega === 'Entregado' || estPago === 'Validado') {
             return {
                 tipo: 'pagado',
                 etiqueta: 'Pagado contra entrega',
@@ -204,23 +380,23 @@ export function clasificarEstadoPago(pedido) {
         }
         return {
             tipo: 'contra_entrega',
-            etiqueta: 'Contra Entrega',
-            detalle: 'Efectivo en mano',
+            etiqueta: 'Contra entrega',
+            detalle: 'Efectivo al recibir',
             dot: 'bg-slate-400',
             texto: 'text-slate-700 font-medium',
             claseMonto: 'text-slate-900 font-bold',
-            descripcion: 'Pago en efectivo al chofer al momento de recepcionar los bidones.'
+            descripcion: 'Pagarás en efectivo al repartidor al momento de recibir tus bidones.'
         };
     }
 
     return {
         tipo: 'desconocido',
         etiqueta: 'Por verificar',
-        detalle: metodo,
+        detalle: metodoRaw,
         dot: 'bg-slate-400',
         texto: 'text-slate-700 font-medium',
         claseMonto: 'text-slate-900 font-bold',
-        descripcion: 'Estado de pago en proceso.'
+        descripcion: 'Pago registrado en proceso de verificación.'
     };
 }
 

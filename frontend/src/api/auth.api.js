@@ -2,7 +2,12 @@
  * Cliente HTTP para comunicación con el módulo de Autenticación del Backend
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+import {
+    apiRequest,
+    getAccessToken,
+    refreshAccessToken,
+    setAccessToken,
+} from './apiClient';
 
 /**
  * Iniciar sesión con correo electrónico o número de celular
@@ -11,18 +16,16 @@ const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
  * @param {string} credentials.password
  */
 export async function loginApi({ identificador, password }) {
-    const response = await fetch(`${API_BASE}/auth/login`, {
+    const data = await apiRequest('/auth/login', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ identificador, password })
+        auth: false,
+        retryOn401: false,
+        body: JSON.stringify({ identificador, password }),
+        errorMessage: 'Error al iniciar sesión en el servidor',
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al iniciar sesión en el servidor');
+    if (data?.data?.token) {
+        setAccessToken(data.data.token);
     }
 
     return data;
@@ -35,18 +38,16 @@ export async function loginApi({ identificador, password }) {
  * @param {string} [param0.access_token] Token de acceso OAuth
  */
 export async function loginWithGoogleApi({ credential, access_token }) {
-    const response = await fetch(`${API_BASE}/auth/google`, {
+    const data = await apiRequest('/auth/google', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ credential, access_token })
+        auth: false,
+        retryOn401: false,
+        body: JSON.stringify({ credential, access_token }),
+        errorMessage: 'Error al autenticar con Google',
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al autenticar con Google');
+    if (data?.data?.token) {
+        setAccessToken(data.data.token);
     }
 
     return data;
@@ -57,18 +58,16 @@ export async function loginWithGoogleApi({ credential, access_token }) {
  * @param {Object} clienteData
  */
 export async function registerApi(clienteData) {
-    const response = await fetch(`${API_BASE}/auth/register`, {
+    const data = await apiRequest('/auth/register', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(clienteData)
+        auth: false,
+        retryOn401: false,
+        body: JSON.stringify(clienteData),
+        errorMessage: 'Error al procesar el registro comercial',
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || 'Error al procesar el registro comercial');
+    if (data?.data?.token) {
+        setAccessToken(data.data.token);
     }
 
     return data;
@@ -76,22 +75,68 @@ export async function registerApi(clienteData) {
 
 /**
  * Obtener perfil del usuario autenticado actual mediante su Token JWT
- * @param {string} token
+ * @param {string} [token]
  */
 export async function getMeApi(token) {
-    const response = await fetch(`${API_BASE}/auth/me`, {
+    return apiRequest('/auth/me', {
         method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
+        token: token ?? getAccessToken(),
+        cache: 'no-store',
+        errorMessage: 'Sesión inválida o expirada',
     });
+}
 
-    const data = await response.json();
+/**
+ * Renueva el Access Token en memoria usando la cookie HttpOnly (single-flight).
+ */
+export async function refreshApi() {
+    const { raw } = await refreshAccessToken();
+    return raw;
+}
 
-    if (!response.ok) {
-        throw new Error(data.message || 'Sesión inválida o expirada');
+/**
+ * Cierra la sesión actual revocando el Refresh Token y limpiando la cookie HttpOnly.
+ */
+export async function logoutApi() {
+    try {
+        return await apiRequest('/auth/logout', {
+            method: 'POST',
+            auth: false,
+            retryOn401: false,
+            errorMessage: 'Error al cerrar sesión',
+        });
+    } finally {
+        setAccessToken(null);
     }
+}
 
+/**
+ * Cierra todas las sesiones activas del usuario autenticado.
+ * @param {string} [token]
+ */
+export async function logoutAllApi(token) {
+    const data = await apiRequest('/auth/logout-all', {
+        method: 'POST',
+        token: token ?? getAccessToken(),
+        errorMessage: 'Error al cerrar todas las sesiones',
+    });
+    setAccessToken(null);
     return data;
+}
+
+/**
+ * Cambia la contraseña del usuario autenticado y revoca todas sus sesiones activas.
+ * @param {string} [token]
+ * @param {{ currentPassword: string, newPassword: string }} payload
+ */
+export async function changePasswordApi(token, payload) {
+    const tokenArg = typeof token === 'object' && token !== null ? undefined : token;
+    const bodyPayload = typeof token === 'object' && token !== null ? token : payload;
+
+    return apiRequest('/auth/password', {
+        method: 'PATCH',
+        token: tokenArg ?? getAccessToken(),
+        body: JSON.stringify(bodyPayload),
+        errorMessage: 'Error al actualizar la contraseña',
+    });
 }

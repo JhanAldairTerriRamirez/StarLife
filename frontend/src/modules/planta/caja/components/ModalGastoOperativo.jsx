@@ -31,14 +31,15 @@ export default function ModalGastoOperativo({
     const handleSubmit = async (e) => {
         e.preventDefault();
         const montoNum = parseFloat(monto);
-        if (isNaN(montoNum) || montoNum <= 0) return;
+        const descLimpia = descripcion.trim();
+        const compLimpio = comprobante.trim();
+        if (isNaN(montoNum) || montoNum <= 0 || descLimpia.length < 3) return;
 
         const ok = await onGuardarGasto({
             categoriaId,
-            monto: montoNum,
-            descripcion: descripcion.trim() || 'Gasto operativo de planta',
-            comprobante: comprobante.trim() || 'Vale Interno',
-            fecha: new Date().toLocaleDateString('es-PE')
+            monto: montoNum.toFixed(2),
+            descripcion: descLimpia.slice(0, 160),
+            comprobante: compLimpio ? compLimpio.slice(0, 35) : 'Vale Interno'
         });
 
         if (!ok) return;

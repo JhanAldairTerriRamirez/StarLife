@@ -33,6 +33,7 @@ import {
     Compass,
     Radio
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 // Pedidos predeterminados de la ruta del camión de reparto StarLife (Unidad 01 - Chimbote)
 const PEDIDOS_RUTA_INICIALES = [
@@ -191,6 +192,8 @@ const PEDIDOS_RUTA_INICIALES = [
 
 export default function RepartidorRuta() {
     const navigate = useNavigate();
+    const { user, token, logout } = useAuth();
+    const nombreChofer = user?.nombre_completo || 'Marcos B.';
 
     // Estado de pedidos en ruta con persistencia local
     const [pedidos, setPedidos] = useState(() => {
@@ -325,8 +328,8 @@ export default function RepartidorRuta() {
     };
 
     // Cerrar sesión
-    const handleCerrarSesion = () => {
-        localStorage.removeItem('starlife_usuario');
+    const handleCerrarSesion = async () => {
+        await logout();
         navigate('/login');
     };
 
@@ -334,7 +337,7 @@ export default function RepartidorRuta() {
     const handleCopiarLiquidacion = () => {
         const texto = `🚚 LIQUIDACIÓN DE RUTA - STARLIFE
 Unidad: Unidad 01 (Chimbote)
-Chofer: Marcos B. · Copiloto: Luis G.
+Chofer: ${nombreChofer} · Copiloto: Luis G.
 Fecha: ${new Date().toLocaleDateString('es-PE')}
 ---------------------------------
 📦 Entregas: ${entregasCompletadas} de ${totalEntregas} (${porcentajeProgreso}%)
@@ -1267,7 +1270,7 @@ Listos para descarga y cuadre en Planta Central.`;
                                     Hoja de Liquidación de Ruta
                                 </h3>
                                 <p className="text-xs text-slate-500">
-                                    Unidad 01 · Chofer: Marcos B. · {new Date().toLocaleDateString('es-PE')}
+                                    Unidad 01 · Chofer: {nombreChofer} · {new Date().toLocaleDateString('es-PE')}
                                 </p>
                             </div>
                             <button

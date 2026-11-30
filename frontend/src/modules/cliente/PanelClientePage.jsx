@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
-    X,
     Phone,
     MessageSquare,
     Clock,
@@ -11,19 +9,19 @@ import {
     HelpCircle,
     CheckCircle2,
     AlertCircle,
-    ArrowRight
+    ArrowRight,
+    Upload
 } from 'lucide-react';
-import { obtenerPedidos } from '../../utils/mockPedidos';
-import { getPedidoActivoApi, getHistorialPedidosApi, crearPedidoApi } from '../../api/pedidos.api';
+import { getResumenPanelApi } from '../../api/pedidos.api';
 import { useAuth } from '../../context/AuthContext';
+import { useClienteData } from '../../context/ClienteDataContext';
+import DetallePedidoDrawer from '../../components/DetallePedidoDrawer';
 import {
     sanitizarUsuario,
-    clasificarEstadoPago,
-    TARIFAS_STARLIFE
+    TARIFAS_STARLIFE,
+    normalizarTarifasBackend,
+    calcularCotizacionCliente
 } from '../../utils/clienteUtils';
-
-const PRECIO_RECARGA_20L = TARIFAS_STARLIFE.RECARGA_20L;
-const PRECIO_ENVASE_NUEVO = TARIFAS_STARLIFE.ENVASE_NUEVO_20L;
 
 const MESES_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -95,9 +93,19 @@ function formatearFechaTabla(fechaRaw) {
     return `${dia} ${mes} ${anio}`;
 }
 
+/* Formato gramatical correcto: "Registrado hoy", "Registrado ayer" o "Registrado el 29 nov" */
+function formatearFraseRegistro(fechaRaw) {
+    const fechaTexto = formatearFechaTabla(fechaRaw);
+    if (fechaTexto === 'Hoy' || fechaTexto === 'Ayer') {
+        return `Registrado ${fechaTexto.toLowerCase()}`;
+    }
+    if (fechaTexto === '—') return 'Fecha por confirmar';
+    return `Registrado el ${fechaTexto}`;
+}
+
 /* Formato descriptivo para la banda y cabeceras: "Hoy, 10:55", "Ayer, 16:30" o "10 sep, 10:00" */
 function formatearFechaBanda(fechaRaw) {
-    if (!fechaRaw) return 'Hoy, 10:55';
+    if (!fechaRaw) return 'reciente';
     const d = parsearFechaUniversal(fechaRaw);
     if (!d) return String(fechaRaw);
 
@@ -146,6 +154,9 @@ function normalizarEstado(estadoRaw) {
     }
     if (e === 'entregado' || e.includes('entregad')) {
         return 'entregado';
+    }
+    if (e === 'cancelado' || e.includes('cancelad')) {
+        return 'cancelado';
     }
     return 'pago_por_validar';
 }
@@ -274,8 +285,13 @@ function textoTitularEstado(estadoNorm, pedido) {
                 return 'Pedido registrado';
         }
     }
+    const estadoPagoBD = pedido?.estadoPago || 'Pendiente';
+    const tieneComprobante = Boolean(pedido?.voucherUrl || pedido?.codigoOperacion);
+
     switch (estadoNorm) {
         case 'pago_por_validar':
+            if (estadoPagoBD === 'Rechazado') return 'Comprobante rechazado';
+            if (tieneComprobante) return 'Validando tu pago';
             return metodoInfo.textoTitular;
         case 'por_coordinar':
             return 'Pago validado';
@@ -299,16 +315,27 @@ function textoExplicacionEstado(estadoNorm, pedido) {
             case 'programada':
                 return 'Tu pedido está agendado en la hoja de ruta. Pagarás en efectivo al chofer al momento de la entrega.';
             case 'en_camino':
-                return 'El repartidor está en ruta a tu local. Ten listo el efectivo y tus bidones vacíos.';
+                return 'El repartidor está en ruta a tu local. Ten listo el efectivo para recibir tu pedido.';
             default:
                 return null;
         }
     }
+    const estadoPagoBD = pedido?.estadoPago || 'Pendiente';
+    const tieneComprobante = Boolean(pedido?.voucherUrl || pedido?.codigoOperacion);
+
     switch (estadoNorm) {
         case 'pago_por_validar':
-            return metodoInfo.textoExplicacion;
+            if (estadoPagoBD === 'Rechazado') {
+                return 'Caja observó el comprobante anterior. Revisa el código o sube una nueva captura para programar tu reparto.';
+            }
+            if (tieneComprobante) {
+                return pedido?.codigoOperacion
+                    ? `Recibimos la operación #${pedido.codigoOperacion}. Caja verificará el abono para programar el despacho.`
+                    : 'Recibimos tu captura de pago. Caja verificará el abono para programar el despacho.';
+            }
+            return 'Sube tu captura o código de operación aquí para que Caja valide tu pago y programe la entrega.';
         case 'por_coordinar':
-            return 'La planta programará tu entrega (8:00 a 13:00 o 14:00 a 18:00) en su hoja de ruta diaria.';
+            return 'Tu pago ya fue acreditado. La planta programará tu entrega en su próxima hoja de ruta.';
         case 'programada':
         case 'en_camino':
         default:
@@ -318,146 +345,107 @@ function textoExplicacionEstado(estadoNorm, pedido) {
 
 export default function PanelClientePage() {
     const navigate = useNavigate();
-    const { token, user, login } = useAuth();
+    const location = useLocation();
+    const { token, user } = useAuth();
+    const clienteData = useClienteData();
+
+    const resumenCache = clienteData?.resumenPanel || null;
+    const pedidoRecienCreado = location.state?.pedidoRecienCreado || null;
 
     const [pedidos, setPedidos] = useState([]);
     const [pedidoSeleccionado, setPedidoSeleccionado] = useState(null);
-    const [drawerMounted, setDrawerMounted] = useState(false);
-    const [cantidadRecompra, setCantidadRecompra] = useState(5);
+    const [cantidadRecompraLocal, setCantidadRecompraLocal] = useState(null);
 
-    // Estado enlazado al backend / Supabase
-    const [cargandoApi, setCargandoApi] = useState(false);
-    const [pedidoActivoBackend, setPedidoActivoBackend] = useState(undefined);
-    const [otrosPedidosCountBackend, setOtrosPedidosCountBackend] = useState(0);
-    const [pedidosHistorialBackend, setPedidosHistorialBackend] = useState(null);
+    // Fallback local únicamente cuando se monte fuera de ClienteDataProvider
+    const [fallbackResumen, setFallbackResumen] = useState(null);
+    const [cargandoFallback, setCargandoFallback] = useState(false);
 
-    const [usuario, setUsuario] = useState(() => {
-        try {
-            const stored = localStorage.getItem('starlife_usuario');
-            return stored ? JSON.parse(stored) : null;
-        } catch (e) {
-            console.error(e);
-            return null;
+    const resumenActual = clienteData ? resumenCache : fallbackResumen;
+
+    // Si navegó desde FormularioPedidoPage con el pedido recién creado, hidratar al instante
+    useEffect(() => {
+        if (location.state?.pedidoRecienCreado) {
+            const creado = location.state.pedidoRecienCreado;
+            if (clienteData?.registrarPedidoCreadoLocal) {
+                clienteData.registrarPedidoCreadoLocal(creado);
+            } else {
+                setFallbackResumen((prev) => ({
+                    pedidoActivo: creado,
+                    otrosPedidosCount: prev?.otrosPedidosCount || 0,
+                    historial: prev?.historial || [],
+                    tarifas: prev?.tarifas || TARIFAS_STARLIFE,
+                    saldoBonificacion: prev?.saldoBonificacion ?? 0
+                }));
+            }
+            navigate(location.pathname, { replace: true, state: null });
         }
-    });
+    }, [location.state, location.pathname, navigate, clienteData]);
 
-    // Cargar datos reales desde la API REST
-    const cargarDesdeApi = async (tokenAuth) => {
+    const cargarDesdeApi = async (tokenAuth, { force = false } = {}) => {
         const t = tokenAuth || token;
         if (!t) return;
-        setCargandoApi(true);
+        if (clienteData?.cargarResumenPanel) {
+            await clienteData.cargarResumenPanel({ force });
+            return;
+        }
+        setCargandoFallback(true);
         try {
-            const [activoRes, histRes] = await Promise.all([
-                getPedidoActivoApi(t).catch((err) => {
-                    console.warn('[API Pedidos] Error pedido activo:', err.message);
-                    return { data: { pedidoActivo: null, otrosPedidosEnCursoCount: 0 } };
-                }),
-                getHistorialPedidosApi(t, { limit: 10 }).catch((err) => {
-                    console.warn('[API Pedidos] Error historial:', err.message);
-                    return { data: { pedidos: [] } };
-                })
-            ]);
-
-            if (activoRes?.data) {
-                setPedidoActivoBackend(activoRes.data.pedidoActivo || null);
-                setOtrosPedidosCountBackend(activoRes.data.otrosPedidosEnCursoCount || 0);
-            }
-            if (histRes?.data?.pedidos) {
-                setPedidosHistorialBackend(histRes.data.pedidos);
-                const entregado = histRes.data.pedidos.find((p) => normalizarEstado(p.estado) === 'entregado');
-                if (entregado && typeof entregado.cantidad === 'number') {
-                    setCantidadRecompra(entregado.cantidad);
-                }
+            const res = await getResumenPanelApi(t, { limit: 10 });
+            const d = res?.data;
+            if (d) {
+                setFallbackResumen({
+                    pedidoActivo: d.pedidoActivo || null,
+                    otrosPedidosCount: Number(d.otrosPedidosEnCursoCount || 0),
+                    historial: Array.isArray(d.historial) ? d.historial : [],
+                    tarifas: d.tarifas ? normalizarTarifasBackend(d.tarifas) : TARIFAS_STARLIFE,
+                    saldoBonificacion: Number(d.saldoRecargasBonificacion ?? 0)
+                });
             }
         } catch (error) {
-            console.error('[API Pedidos] Error cargando datos de Supabase:', error);
+            console.error('[API Pedidos] Error cargando resumen del panel:', error);
+            setFallbackResumen((prev) => prev || {
+                pedidoActivo: null,
+                otrosPedidosCount: 0,
+                historial: [],
+                tarifas: TARIFAS_STARLIFE,
+                saldoBonificacion: 0
+            });
         } finally {
-            setCargandoApi(false);
+            setCargandoFallback(false);
         }
     };
 
     useEffect(() => {
-        let activo = true;
-        const init = async () => {
-            const tokenGuardado = localStorage.getItem('starlife_token');
-            if (tokenGuardado) {
-                await cargarDesdeApi(tokenGuardado);
-            } else {
-                // Auto-login con cliente 1 (yape@starlife.pe) para experiencia inmediata
-                try {
-                    await login('yape@starlife.pe', '123456');
-                    const t = localStorage.getItem('starlife_token');
-                    if (activo && t) {
-                        await cargarDesdeApi(t);
-                    }
-                } catch (e) {
-                    console.warn('Auto-login inicial:', e);
-                }
-            }
-        };
-        init();
-
-        const storedUser = localStorage.getItem('starlife_usuario');
-        if (storedUser) {
-            try {
-                setUsuario((prev) => ({ ...prev, ...JSON.parse(storedUser) }));
-            } catch (e) {
-                console.error(e);
-            }
-        }
+        if (!token) return;
+        cargarDesdeApi(token);
+        if (clienteData?.cargarResumenPanel) return undefined;
 
         const handleActualizacion = () => {
-            const t = localStorage.getItem('starlife_token');
-            if (t) cargarDesdeApi(t);
+            if (token) cargarDesdeApi(token, { force: true });
         };
-
         window.addEventListener('starlife_pedidos_updated', handleActualizacion);
-        window.addEventListener('storage', handleActualizacion);
-        return () => {
-            activo = false;
-            window.removeEventListener('starlife_pedidos_updated', handleActualizacion);
-            window.removeEventListener('storage', handleActualizacion);
-        };
+        return () => window.removeEventListener('starlife_pedidos_updated', handleActualizacion);
     }, [token]);
 
-    // Cierre accesible con Escape
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && pedidoSeleccionado) {
-                cerrarDrawer();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [pedidoSeleccionado]);
+    const pedidoActivoBackend = pedidoRecienCreado || (resumenActual ? resumenActual.pedidoActivo : undefined);
+    const otrosPedidosCountBackend = resumenActual ? resumenActual.otrosPedidosCount : 0;
+    const pedidosHistorialBackend = resumenActual ? resumenActual.historial : (pedidoRecienCreado ? [] : null);
+    const tarifasBackend = resumenActual?.tarifas || TARIFAS_STARLIFE;
+    const saldoBonificacion = resumenActual
+        ? resumenActual.saldoBonificacion
+        : (clienteData?.saldoBonificacionCompartido ?? Number(user?.cliente?.saldo_recargas_bonificacion || 0));
 
-    // Bloqueo de scroll compensado al abrir el drawer
-    useEffect(() => {
-        if (pedidoSeleccionado) {
-            const scrollBarWidth = window.innerWidth - document.documentElement.clientWidth;
-            document.body.style.overflow = 'hidden';
-            if (scrollBarWidth > 0) {
-                document.body.style.paddingRight = `${scrollBarWidth}px`;
-            }
-            const raf = requestAnimationFrame(() => setDrawerMounted(true));
-            return () => cancelAnimationFrame(raf);
-        } else {
-            document.body.style.overflow = '';
-            document.body.style.paddingRight = '';
-            setDrawerMounted(false);
-        }
-        return () => {
-            document.body.style.overflow = '';
-            document.body.style.paddingRight = '';
-        };
-    }, [pedidoSeleccionado]);
+    const cantidadRecompra = useMemo(() => {
+        if (cantidadRecompraLocal !== null) return cantidadRecompraLocal;
+        const lista = pedidosHistorialBackend || [];
+        const entregado = lista.find((p) => normalizarEstado(p.estado) === 'entregado');
+        const ref = entregado || lista[0] || (pedidoActivoBackend !== undefined ? pedidoActivoBackend : null);
+        return ref && typeof ref.cantidad === 'number' && ref.cantidad >= 5 ? ref.cantidad : 5;
+    }, [cantidadRecompraLocal, pedidosHistorialBackend, pedidoActivoBackend]);
+    const setCantidadRecompra = setCantidadRecompraLocal;
+    const cargandoApi = clienteData ? clienteData.cargandoResumen : cargandoFallback;
 
-    const cerrarDrawer = () => {
-        setDrawerMounted(false);
-        setTimeout(() => setPedidoSeleccionado(null), 180);
-    };
-
-    const usuarioSanitizado = sanitizarUsuario(user || usuario);
+    const usuarioSanitizado = sanitizarUsuario(user);
 
     // Fallbacks para datos locales en caso de desconexión
     const pedidosEnCursoFallback = useMemo(() => {
@@ -488,20 +476,32 @@ export default function PanelClientePage() {
     const otrosPedidosEnCursoCount = pedidoActivoBackend !== undefined ? otrosPedidosCountBackend : otrosPedidosEnCursoCountFallback;
 
     const pedidosHistorialFallback = useMemo(() => {
-        const lista = pedidoActivo
-            ? pedidos.filter((p) => p.id !== pedidoActivo.id)
-            : [...pedidos];
-        return lista
+        return [...pedidos]
             .sort((a, b) => obtenerTimestampPedido(b) - obtenerTimestampPedido(a))
             .slice(0, 5);
-    }, [pedidos, pedidoActivo]);
+    }, [pedidos]);
 
-    // Resuelve historial de pedidos entregados desde API o fallback
-    const pedidosHistorial = pedidosHistorialBackend !== null ? pedidosHistorialBackend : pedidosHistorialFallback;
+    // Incluye tanto pedidos en curso (incluyendo el activo principal) como entregados recientes, sin duplicar
+    const pedidosHistorial = useMemo(() => {
+        if (pedidosHistorialBackend === null) return pedidosHistorialFallback;
+        const mapa = new Map();
+        if (pedidoActivo) {
+            mapa.set(pedidoActivo.id_pedido || pedidoActivo.id, pedidoActivo);
+        }
+        for (const p of pedidosHistorialBackend) {
+            const key = p.id_pedido || p.id;
+            if (!mapa.has(key)) mapa.set(key, p);
+        }
+        return Array.from(mapa.values())
+            .sort((a, b) => obtenerTimestampPedido(b) - obtenerTimestampPedido(a))
+            .slice(0, 5);
+    }, [pedidosHistorialBackend, pedidosHistorialFallback, pedidoActivo]);
+    const cargandoPanelInicial = Boolean(token) && pedidoActivoBackend === undefined && cargandoApi;
 
     const esClienteNuevo = useMemo(() => {
+        if (cargandoPanelInicial) return false;
         return !pedidoActivo && (!pedidosHistorial || pedidosHistorial.length === 0);
-    }, [pedidoActivo, pedidosHistorial]);
+    }, [cargandoPanelInicial, pedidoActivo, pedidosHistorial]);
 
 
     // Navegación de recompra
@@ -588,7 +588,7 @@ export default function PanelClientePage() {
     // Nombres y formato de la columna Estado en la tabla:
     // "Entregado" en --entregado, peso 400.
     // Estados en curso en --en-curso, peso 600, sin píldoras ni puntos.
-    const renderEstadoTabla = (estadoRaw) => {
+    const renderEstadoTabla = (estadoRaw, pedidoObj = null) => {
         const estadoNorm = normalizarEstado(estadoRaw);
         if (estadoNorm === 'entregado') {
             return (
@@ -597,8 +597,33 @@ export default function PanelClientePage() {
                 </span>
             );
         }
+        if (estadoNorm === 'cancelado') {
+            return (
+                <span className="text-[14px] text-[var(--texto-secundario)] font-normal whitespace-nowrap">
+                    Cancelado
+                </span>
+            );
+        }
+        if (estadoNorm === 'pago_por_validar' && pedidoObj && !detectarMetodoPagoExacto(pedidoObj).esEfectivo) {
+            if (pedidoObj.estadoPago === 'Rechazado') {
+                return (
+                    <span className="text-[14px] text-rose-700 font-semibold whitespace-nowrap">
+                        Comprobante rechazado
+                    </span>
+                );
+            }
+            if (pedidoObj.voucherUrl || pedidoObj.codigoOperacion) {
+                return (
+                    <span className="text-[14px] text-[var(--en-curso)] font-semibold whitespace-nowrap">
+                        En revisión
+                    </span>
+                );
+            }
+        }
         const nombres = {
-            pago_por_validar: 'Pago por validar',
+            pago_por_validar: pedidoObj && detectarMetodoPagoExacto(pedidoObj).esEfectivo
+                ? 'Coordinando entrega'
+                : 'Pago por validar',
             por_coordinar: 'Por coordinar',
             programada: 'Entrega programada',
             en_camino: 'En camino'
@@ -615,7 +640,15 @@ export default function PanelClientePage() {
     const renderPanelRecompra = (esNuevo = false) => {
         const cantNum = cantidadRecompra === '' ? NaN : Number(cantidadRecompra);
         const esInvalidoCantidad = isNaN(cantNum) || cantNum < 5 || cantNum > 200 || !Number.isInteger(cantNum);
-        const cantidadEfectiva = !isNaN(cantNum) && cantNum >= 5 && cantNum <= 200 ? Math.floor(cantNum) : 5;
+        const cantSegura = !isNaN(cantNum) && cantNum >= 5 && cantNum <= 200 ? Math.floor(cantNum) : 5;
+        const cotizacionRapida = calcularCotizacionCliente(
+            {
+                cantidad: cantSegura,
+                envasesNuevos: 0,
+                saldoBonificacionDisponible: saldoBonificacion,
+            },
+            tarifasBackend
+        );
 
         return (
             <div className="bg-[var(--superficie)] rounded-[16px] border border-slate-200/80 dark:border-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(15,23,42,0.03),0_10px_28px_-4px_rgba(15,23,42,0.06)] overflow-hidden p-6 flex flex-col justify-between h-full gap-5">
@@ -637,7 +670,7 @@ export default function PanelClientePage() {
                             {esNuevo ? 'Cantidad de bidones' : 'Recargas'}
                         </span>
                         <span className="text-[13px] font-normal text-[var(--texto-secundario)] tabular-nums">
-                            S/ 8.00 por bidón
+                            S/ {cotizacionRapida.precioRecargaUnitario.toFixed(2)} por bidón
                         </span>
                     </div>
 
@@ -722,12 +755,19 @@ export default function PanelClientePage() {
                             S/
                         </span>
                         <span className="text-[36px] font-extrabold text-[var(--texto)] tracking-[-0.03em] tabular-nums leading-none">
-                            {((!isNaN(cantNum) ? cantNum : 5) * 8).toFixed(2)}
+                            {cotizacionRapida.montoTotal.toFixed(2)}
                         </span>
                     </div>
                     <p className="text-[12px] text-[var(--texto-secundario)] font-normal mt-1.5 tabular-nums">
-                        {!isNaN(cantNum) ? cantNum : 5} recargas × S/ 8.00 · Flete gratis
+                        {cantSegura} recargas × S/ {cotizacionRapida.precioRecargaUnitario.toFixed(2)} · Flete gratis
                     </p>
+                    {(cotizacionRapida.bonificacionTotalDisponible > 0 || cantSegura >= 40) && (
+                        <p className={`text-[11.5px] font-medium mt-1 ${cotizacionRapida.bonificacionTotalDisponible > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                            {cotizacionRapida.bonificacionTotalDisponible > 0
+                                ? `+${cotizacionRapida.bonificacionTotalDisponible} ${cotizacionRapida.bonificacionTotalDisponible === 1 ? 'recarga extra gratis disponible' : 'recargas extra gratis disponibles'}${saldoBonificacion > 0 ? ` (incluye ${saldoBonificacion} guardada a favor)` : ''}`
+                                : 'Tarifa mayorista aplicada (sin recarga extra)'}
+                        </p>
+                    )}
                 </div>
 
                 {/* Botón primario de ancho completo y 52 px de alto + Explicación relevante */}
@@ -735,6 +775,8 @@ export default function PanelClientePage() {
                     <button
                         type="button"
                         disabled={esInvalidoCantidad}
+                        onMouseEnter={() => clienteData?.prefetchPorRuta?.('/cliente/nuevo-pedido')}
+                        onFocus={() => clienteData?.prefetchPorRuta?.('/cliente/nuevo-pedido')}
                         onClick={() => !esInvalidoCantidad && handleReordenar(cantNum)}
                         style={{
                             background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))'
@@ -750,7 +792,7 @@ export default function PanelClientePage() {
                     <p className="text-[12px] text-[var(--texto-secundario)] font-normal leading-relaxed">
                         {esNuevo
                             ? 'Canjeamos envases de cualquier marca. Si no tienes vacíos, puedes pedir bidones nuevos al continuar.'
-                            : 'Tarifa: S/ 8.00 por recarga de 20 L. Trae tus bidones vacíos para el canje.'}
+                            : 'Tarifa desde S/ 2.50 según volumen (estándar S/ 4.00). Trae tus bidones vacíos para el canje.'}
                     </p>
                 </div>
             </div>
@@ -852,6 +894,8 @@ export default function PanelClientePage() {
 
                 <button
                     type="button"
+                    onMouseEnter={() => clienteData?.prefetchPorRuta?.('/cliente/nuevo-pedido')}
+                    onFocus={() => clienteData?.prefetchPorRuta?.('/cliente/nuevo-pedido')}
                     onClick={() => navigate('/cliente/nuevo-pedido')}
                     className="group inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--azul-marca)] hover:underline whitespace-nowrap cursor-pointer self-start sm:self-auto shrink-0"
                 >
@@ -872,6 +916,8 @@ export default function PanelClientePage() {
                 </h2>
                 <Link
                     to="/cliente/historial"
+                    onMouseEnter={() => clienteData?.prefetchPorRuta?.('/cliente/historial')}
+                    onFocus={() => clienteData?.prefetchPorRuta?.('/cliente/historial')}
                     className="text-[14px] font-semibold text-[var(--azul-marca)] hover:underline"
                 >
                     Ver todo
@@ -882,12 +928,12 @@ export default function PanelClientePage() {
             <div className="hidden min-[900px]:block w-full">
                 <table className="w-full table-fixed border-collapse">
                     <colgroup>
-                        <col style={{ width: '18%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '22%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '12%' }} />
+                        <col style={{ width: '15%' }} />
+                        <col style={{ width: '11%' }} />
+                        <col style={{ width: '25%' }} />
+                        <col style={{ width: '14%' }} />
+                        <col style={{ width: '20%' }} />
+                        <col style={{ width: '15%' }} />
                     </colgroup>
                     <thead>
                         <tr className="bg-[var(--superficie-tenue)] border-t border-b border-[var(--borde)] text-[var(--texto-secundario)] text-[14px] font-semibold">
@@ -906,16 +952,15 @@ export default function PanelClientePage() {
                             <tr>
                                 <td colSpan={6} className="py-12 text-center text-[var(--texto-secundario)]">
                                     <Package className="w-8 h-8 mx-auto mb-2 opacity-40 text-[var(--azul-marca)]" />
-                                    <p className="text-[15px] font-semibold text-[var(--texto)]">No tienes pedidos anteriores</p>
-                                    <p className="text-[13px] mt-1 text-[var(--texto-secundario)]">Tus pedidos completados se mostrarán en esta lista.</p>
+                                    <p className="text-[15px] font-semibold text-[var(--texto)]">Sin otros pedidos por ahora</p>
+                                    <p className="text-[13px] mt-1 text-[var(--texto-secundario)]">Tus entregas completadas y pedidos adicionales aparecerán aquí.</p>
                                 </td>
                             </tr>
                         ) : (
                             pedidosHistorial.map((pedido) => (
                                 <tr
                                     key={pedido.id}
-                                    onClick={() => setPedidoSeleccionado(pedido)}
-                                    className="group h-[68px] border-b border-[var(--linea-fila)] last:border-b-0 hover:bg-[var(--superficie-tenue)] transition-colors cursor-pointer"
+                                    className="h-[68px] border-b border-[var(--linea-fila)] last:border-b-0 hover:bg-slate-50/70 transition-colors"
                                 >
                                     <td className="pl-6 pr-3 text-[14px] font-normal text-[var(--texto)] tabular-nums whitespace-nowrap">
                                         {pedido.codigo}
@@ -925,24 +970,22 @@ export default function PanelClientePage() {
                                     </td>
                                     <td className="px-3 text-[14px] text-[var(--texto)] font-normal whitespace-nowrap truncate">
                                         {pedido.cantidad} {pedido.cantidad === 1 ? 'bidón' : 'bidones'}
-                                        {pedido.envasesComprados > 0 && ` (+${pedido.envasesComprados})`}
+                                        {pedido.envasesComprados > 0 && ` + ${pedido.envasesComprados} env.`}
+                                        {pedido.bonificacionEntregada > 0 && ` (+${pedido.bonificacionEntregada} extra)`}
                                     </td>
                                     <td className="px-3 text-right text-[14px] font-semibold text-[var(--texto)] tabular-nums whitespace-nowrap">
                                         S/ {Number(pedido.total || 0).toFixed(2)}
                                     </td>
                                     <td className="px-3 text-left whitespace-nowrap">
-                                        {renderEstadoTabla(pedido.estado)}
+                                        {renderEstadoTabla(pedido.estado, pedido)}
                                     </td>
                                     <td className="pl-2 pr-6 text-right whitespace-nowrap">
                                         <button
                                             type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleReordenar(pedido.cantidad);
-                                            }}
-                                            className="inline-flex items-center justify-end font-semibold text-[14px] text-[var(--azul-marca)] group-hover:underline hover:underline bg-transparent border-0 cursor-pointer p-0 select-none"
+                                            onClick={() => setPedidoSeleccionado(pedido)}
+                                            className="text-[13.5px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer select-none"
                                         >
-                                            Repetir
+                                            Ver detalle
                                         </button>
                                     </td>
                                 </tr>
@@ -957,15 +1000,14 @@ export default function PanelClientePage() {
                 {pedidosHistorial.length === 0 ? (
                     <div className="p-8 text-center text-[var(--texto-secundario)]">
                         <Package className="w-8 h-8 mx-auto mb-2 opacity-40 text-[var(--azul-marca)]" />
-                        <p className="text-[14px] font-semibold text-[var(--texto)]">No tienes pedidos anteriores</p>
-                        <p className="text-[12px] mt-1 text-[var(--texto-secundario)]">Tus pedidos completados se mostrarán aquí.</p>
+                        <p className="text-[14px] font-semibold text-[var(--texto)]">Sin otros pedidos por ahora</p>
+                        <p className="text-[12px] mt-1 text-[var(--texto-secundario)]">Tus entregas completadas y pedidos adicionales aparecerán aquí.</p>
                     </div>
                 ) : (
                     pedidosHistorial.map((pedido) => (
                         <div
                             key={pedido.id}
-                            onClick={() => setPedidoSeleccionado(pedido)}
-                            className="p-4 sm:p-6 flex flex-col gap-2.5 cursor-pointer hover:bg-[var(--superficie-tenue)] transition-colors"
+                            className="p-4 sm:p-6 flex flex-col gap-2.5"
                         >
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
@@ -977,13 +1019,14 @@ export default function PanelClientePage() {
                                         {formatearFechaTabla(pedido.fecha)}
                                     </span>
                                 </div>
-                                {renderEstadoTabla(pedido.estado)}
+                                {renderEstadoTabla(pedido.estado, pedido)}
                             </div>
 
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-[14px] text-[var(--texto)] font-normal">
                                     {pedido.cantidad} {pedido.cantidad === 1 ? 'bidón' : 'bidones'}
-                                    {pedido.envasesComprados > 0 && ` (+${pedido.envasesComprados})`}
+                                    {pedido.envasesComprados > 0 && ` + ${pedido.envasesComprados} env.`}
+                                    {pedido.bonificacionEntregada > 0 && ` (+${pedido.bonificacionEntregada} extra)`}
                                 </span>
                                 <div className="flex items-center gap-3">
                                     <span className="text-[14px] font-semibold text-[var(--texto)] tabular-nums">
@@ -991,13 +1034,10 @@ export default function PanelClientePage() {
                                     </span>
                                     <button
                                         type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleReordenar(pedido.cantidad);
-                                        }}
-                                        className="inline-flex items-center justify-end min-h-[44px] font-semibold text-[14px] text-[var(--azul-marca)] hover:underline bg-transparent border-0 cursor-pointer p-0 select-none"
+                                        onClick={() => setPedidoSeleccionado(pedido)}
+                                        className="text-[13.5px] font-semibold text-[var(--azul-marca)] hover:underline cursor-pointer select-none py-1"
                                     >
-                                        Repetir
+                                        Ver detalle
                                     </button>
                                 </div>
                             </div>
@@ -1010,10 +1050,75 @@ export default function PanelClientePage() {
 
     return (
         <div className="w-full flex-1 flex flex-col justify-between font-sans min-h-[calc(100vh-64px)]">
-            {/* ============================================================== */}
-            {/* 1. BANNER COMPACTO / BIENVENIDA STARLIFE                       */}
-            {/* ============================================================== */}
-            {pedidoActivo ? (
+            {cargandoPanelInicial ? (
+                <>
+                    {/* ============================================================== */}
+                    {/* SKELETON SHIMMER DE CARGA REAL (evita parpadeo de cliente nuevo) */}
+                    {/* ============================================================== */}
+                    <section
+                        aria-busy="true"
+                        aria-label="Cargando tu panel de pedidos"
+                        className="w-full bg-[var(--azul-banda)] relative overflow-hidden text-white rounded-none shadow-none"
+                    >
+                        <div className="w-full max-w-[1200px] mx-auto px-8 pt-7 pb-8 relative z-10 space-y-6">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+                                <div className="md:col-span-8 space-y-3">
+                                    <div className="h-3.5 w-44 rounded-full starlife-shimmer-dark" />
+                                    <div className="h-10 w-80 max-w-full rounded-xl starlife-shimmer-dark" />
+                                    <div className="h-4 w-64 max-w-full rounded-full starlife-shimmer-dark" />
+                                </div>
+                                <div className="md:col-span-4 space-y-2.5">
+                                    <div className="h-[52px] w-full rounded-[14px] starlife-shimmer-dark" />
+                                    <div className="h-3.5 w-48 rounded-full starlife-shimmer-dark" />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-4 gap-4 pt-2">
+                                {[0, 1, 2, 3].map((stepIdx) => (
+                                    <div key={stepIdx} className="space-y-2">
+                                        <div className="h-2.5 w-full rounded-full starlife-shimmer-dark" />
+                                        <div className="h-3 w-20 max-w-full rounded-full starlife-shimmer-dark" />
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+
+                    <div className="w-full bg-[var(--fondo-cuerpo)] flex-1 pt-12 pb-[72px]">
+                        <div className="w-full max-w-[1200px] mx-auto px-8">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-stretch">
+                                <div className="md:col-span-8 bg-[var(--superficie)] rounded-[14px] border border-[var(--borde)] p-6 space-y-5">
+                                    <div className="flex items-center justify-between pb-4 border-b border-[var(--linea-fila)]">
+                                        <div className="h-6 w-44 rounded-lg starlife-shimmer" />
+                                        <div className="h-4 w-28 rounded-full starlife-shimmer" />
+                                    </div>
+                                    {[0, 1, 2, 3].map((rowIdx) => (
+                                        <div key={rowIdx} className="py-2 flex items-center gap-4">
+                                            <div className="h-4 w-28 shrink-0 rounded-full starlife-shimmer" />
+                                            <div className="h-4 flex-1 max-w-xs rounded-full starlife-shimmer" />
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="md:col-span-4 bg-[var(--superficie)] rounded-[14px] border border-[var(--borde)] p-6 space-y-5">
+                                    <div className="h-6 w-40 rounded-lg starlife-shimmer" />
+                                    <div className="space-y-4">
+                                        <div className="h-4 w-full rounded-full starlife-shimmer" />
+                                        <div className="h-4 w-5/6 rounded-full starlife-shimmer" />
+                                        <div className="h-8 w-2/3 rounded-lg starlife-shimmer" />
+                                    </div>
+                                    <div className="h-12 w-full rounded-[14px] starlife-shimmer" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </>
+            ) : (
+                <>
+                    {/* ============================================================== */}
+                    {/* 1. BANNER COMPACTO / BIENVENIDA STARLIFE                       */}
+                    {/* ============================================================== */}
+                    {pedidoActivo ? (
                 <section className="w-full bg-[var(--azul-banda)] relative overflow-hidden text-white rounded-none shadow-none">
                     <div
                         className="absolute inset-0 pointer-events-none"
@@ -1029,13 +1134,9 @@ export default function PanelClientePage() {
                             <div className="md:col-span-8 flex flex-col justify-center">
                                 <p className="text-[14px] leading-tight">
                                     <span className="font-semibold text-[var(--acento)]">
-                                        Paso {(() => {
-                                            const e = normalizarEstado(pedidoActivo.estado);
-                                            if (e === 'pago_por_validar') return 2;
-                                            if (e === 'por_coordinar') return 3;
-                                            if (e === 'programada' || e === 'en_camino') return 4;
-                                            return 2;
-                                        })()} de 4
+                                        {stepperConfig
+                                            ? `Paso ${Math.min(stepperConfig.ringIndex + 1, stepperConfig.pasos.length)} de ${stepperConfig.pasos.length}`
+                                            : 'Paso 2 de 4'}
                                     </span>
                                     <span className="text-[var(--texto-banda-suave)] font-normal">
                                         {' · Pedido '}{pedidoActivo.codigo}
@@ -1093,19 +1194,41 @@ export default function PanelClientePage() {
                                         const codigoLimpio = String(pedidoActivo.codigo || '').replace(/^#/, '');
                                         const textoWa = `Hola, envío la captura de mi pedido #${codigoLimpio} por S/ ${pedidoActivo.total.toFixed(2)}.`;
                                         const urlWa = `https://wa.me/51942909367?text=${encodeURIComponent(textoWa)}`;
+                                        const esRechazado = pedidoActivo.estadoPago === 'Rechazado';
+                                        const tieneComprobante = Boolean(pedidoActivo.voucherUrl || pedidoActivo.codigoOperacion);
+
                                         return (
                                             <div className="w-full flex flex-col items-start gap-2">
-                                                <a
-                                                    href={urlWa}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPedidoSeleccionado(pedidoActivo)}
                                                     className="w-full h-[52px] rounded-[14px] bg-white text-[var(--texto)] hover:bg-white/95 text-[15px] font-semibold transition-all duration-150 cursor-pointer select-none flex items-center justify-center gap-2.5 whitespace-nowrap shadow-sm"
                                                 >
-                                                    <WhatsAppIcon className="w-5 h-5 text-[var(--verde)] shrink-0" aria-hidden="true" />
-                                                    <span>Enviar captura por WhatsApp</span>
-                                                </a>
-                                                <p className="text-[14px] font-normal text-[var(--texto-banda-suave)]">
-                                                    {metodoInfo.textoAyuda || 'Si ya la enviaste, no tienes que hacer nada más.'}
+                                                    <Upload className="w-4 h-4 text-[var(--azul-marca)] shrink-0" aria-hidden="true" />
+                                                    <span>
+                                                        {esRechazado
+                                                            ? 'Subir nuevo comprobante'
+                                                            : tieneComprobante
+                                                                ? 'Ver comprobante enviado'
+                                                                : 'Subir comprobante de pago'}
+                                                    </span>
+                                                </button>
+                                                <p className="text-[13.5px] font-normal text-[var(--texto-banda-suave)] leading-snug">
+                                                    {tieneComprobante && !esRechazado ? (
+                                                        'Comprobante enviado · en revisión (no necesitas reenviarlo).'
+                                                    ) : (
+                                                        <>
+                                                            También puedes{' '}
+                                                            <a
+                                                                href={urlWa}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="text-white underline hover:text-white/90"
+                                                            >
+                                                                enviarlo por WhatsApp
+                                                            </a>.
+                                                        </>
+                                                    )}
                                                 </p>
                                             </div>
                                         );
@@ -1146,15 +1269,19 @@ export default function PanelClientePage() {
                                     }
 
                                     if (estadoNorm === 'en_camino') {
-                                        const franja = pedidoActivo.entrega?.franja || (pedidoActivo.turno || 'Mañana, 8:00 a 13:00');
+                                        const franja = pedidoActivo.entrega?.franja || pedidoActivo.turno || 'En horario coordinado';
+                                        const vaciosHero = pedidoActivo.intercambioEnvases?.diferenciaCanje
+                                            ?? Math.max(0, (pedidoActivo.totalBidonesEntregar ?? pedidoActivo.cantidad) - (pedidoActivo.envasesComprados || 0));
                                         return (
                                             <div className="w-full flex flex-col items-start">
                                                 <span className="text-[14px] font-normal text-[var(--texto-banda-suave)]">Llegada estimada</span>
-                                                <p className="text-[26px] font-semibold leading-tight mt-1 text-white">
-                                                    Hoy, {franja}
+                                                <p className="text-[24px] font-semibold leading-tight mt-1 text-white">
+                                                    {franja}
                                                 </p>
                                                 <p className="text-[14px] font-normal text-[var(--texto-banda-suave)] mt-1">
-                                                    Ten listos tus bidones vacíos para el canje.
+                                                    {vaciosHero > 0
+                                                        ? `Ten listos ${vaciosHero} ${vaciosHero === 1 ? 'bidón vacío' : 'bidones vacíos'} para el canje.`
+                                                        : 'Sin devolución de vacíos (envases nuevos).'}
                                                 </p>
                                             </div>
                                         );
@@ -1165,10 +1292,55 @@ export default function PanelClientePage() {
                             </div>
                         </div>
 
-                        {/* Stepper: 24 px entre Fila 1 y el stepper, pista continua y relleno de avance */}
+                        {/* Stepper responsivo: vertical compacto en móvil (<640 px) y horizontal en sm+ */}
                         {stepperConfig && (
                             <div className="w-full mt-6">
-                                <div className="relative w-full min-h-[64px]">
+                                {/* Vista móvil (< 640 px): línea de tiempo vertical legible sin superposición */}
+                                <ol className="sm:hidden flex flex-col" aria-label="Progreso del pedido">
+                                    {stepperConfig.pasos.map((paso, idx) => {
+                                        const isRing = idx === stepperConfig.ringIndex;
+                                        const isFilled = stepperConfig.filledIndices.includes(idx);
+                                        const esUltimo = idx === stepperConfig.pasos.length - 1;
+                                        return (
+                                            <li key={paso.titulo} className="flex items-stretch gap-3">
+                                                <div className="w-6 flex flex-col items-center shrink-0">
+                                                    <div className="h-5 flex items-center justify-center">
+                                                        {isRing ? (
+                                                            <div className="w-5 h-5 rounded-full border-2 border-[var(--acento)] bg-[var(--azul-banda)] flex items-center justify-center">
+                                                                <div className="w-2 h-2 rounded-full bg-[var(--acento)]" />
+                                                            </div>
+                                                        ) : isFilled ? (
+                                                            <div className="w-3 h-3 rounded-full bg-white" />
+                                                        ) : (
+                                                            <div className="w-3 h-3 rounded-full border-2 border-[var(--texto-banda-suave)] bg-[var(--azul-banda)]" />
+                                                        )}
+                                                    </div>
+                                                    {!esUltimo && (
+                                                        <div className={`w-[2px] flex-1 min-h-[16px] my-0.5 ${isFilled ? 'bg-white/80' : 'bg-[#7FB4D6]/70'}`} />
+                                                    )}
+                                                </div>
+                                                <div className={`flex-1 flex flex-wrap items-baseline justify-between gap-x-2 ${esUltimo ? 'pb-0' : 'pb-3'}`}>
+                                                    <span
+                                                        className={`text-[14px] leading-snug ${isRing
+                                                            ? 'text-[var(--acento)] font-semibold'
+                                                            : isFilled
+                                                                ? 'text-white font-semibold'
+                                                                : 'text-[var(--texto-banda-suave)] font-normal'
+                                                            }`}
+                                                    >
+                                                        {paso.titulo}
+                                                    </span>
+                                                    <span className="text-[12.5px] font-normal text-[var(--texto-banda-suave)]">
+                                                        {paso.actor}
+                                                    </span>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+
+                                {/* Vista escritorio/tablet (>= 640 px): barra horizontal */}
+                                <div className="hidden sm:block relative w-full min-h-[64px]">
                                     {/* Pista continua desde el centro del nodo 1 hasta el centro del nodo 4: 2 px de alto, color #7FB4D6 */}
                                     <div
                                         className="absolute top-[13px] -translate-y-1/2 h-[2px] bg-[#7FB4D6] z-0"
@@ -1316,6 +1488,8 @@ export default function PanelClientePage() {
                             <div className="md:col-span-4 w-full flex flex-col justify-center items-start text-left">
                                 <button
                                     type="button"
+                                    onMouseEnter={() => clienteData?.prefetchPorRuta?.('/cliente/nuevo-pedido')}
+                                    onFocus={() => clienteData?.prefetchPorRuta?.('/cliente/nuevo-pedido')}
                                     onClick={() => navigate('/cliente/nuevo-pedido')}
                                     className="w-full h-[52px] rounded-[14px] bg-white text-[var(--texto)] hover:bg-white/95 text-[15px] font-semibold transition-all duration-150 cursor-pointer select-none flex items-center justify-center gap-2.5 whitespace-nowrap shadow-sm"
                                 >
@@ -1367,29 +1541,54 @@ export default function PanelClientePage() {
                                                     Estado del pago
                                                 </span>
                                                 {(() => {
-                                                    const estadoNorm = normalizarEstado(pedidoActivo.estado);
-                                                    const esValidado = estadoNorm !== 'pago_por_validar';
-                                                    if (detectarMetodoPagoExacto(pedidoActivo).esEfectivo) {
+                                                    const metodoInfo = detectarMetodoPagoExacto(pedidoActivo);
+                                                    const estadoPagoBD = pedidoActivo.estadoPago || 'Pendiente';
+                                                    const tieneComp = Boolean(pedidoActivo.voucherUrl || pedidoActivo.codigoOperacion);
+
+                                                    if (metodoInfo.esEfectivo) {
                                                         return (
                                                             <span className="text-[14px] font-semibold text-[var(--texto-secundario)]">
-                                                                Contra entrega
+                                                                {estadoPagoBD === 'Validado' ? 'Pagado' : 'Contra entrega'}
                                                             </span>
                                                         );
                                                     }
-                                                    if (esValidado) {
+                                                    if (estadoPagoBD === 'Validado') {
                                                         return (
                                                             <span className="text-[14px] font-semibold text-[var(--verde)]">
                                                                 Validado
                                                             </span>
                                                         );
                                                     }
+                                                    if (estadoPagoBD === 'Rechazado') {
+                                                        return (
+                                                            <span className="text-[14px] font-semibold text-rose-700">
+                                                                Rechazado
+                                                            </span>
+                                                        );
+                                                    }
                                                     return (
                                                         <span className="text-[14px] font-semibold text-[var(--en-curso)]">
-                                                            Por validar
+                                                            {tieneComp ? 'En revisión' : 'Por validar'}
                                                         </span>
                                                     );
                                                 })()}
                                             </div>
+
+                                            {!detectarMetodoPagoExacto(pedidoActivo).esEfectivo &&
+                                                (pedidoActivo.codigoOperacion || pedidoActivo.voucherUrl) && (
+                                                    <div className="py-3.5 flex items-center justify-between gap-2">
+                                                        <span className="text-[14px] text-[var(--texto-secundario)] font-normal">
+                                                            Comprobante
+                                                        </span>
+                                                        <span className="text-[14px] font-medium text-[var(--texto)] truncate">
+                                                            {pedidoActivo.codigoOperacion ? (
+                                                                <span className="font-mono tabular-nums">#{pedidoActivo.codigoOperacion}</span>
+                                                            ) : (
+                                                                'Captura adjunta'
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                )}
 
                                             {/* Total a pagar */}
                                             <div className="py-3.5 flex items-center justify-between">
@@ -1454,6 +1653,9 @@ export default function PanelClientePage() {
                                                     <div className="flex flex-col min-w-0">
                                                         {(() => {
                                                             const estadoNorm = normalizarEstado(pedidoActivo.estado);
+                                                            const turnoReal = pedidoActivo.entrega?.fecha
+                                                                ? `${pedidoActivo.entrega.fecha}, ${pedidoActivo.entrega.franja}`
+                                                                : (pedidoActivo.turno || 'Por coordinar');
                                                             if (estadoNorm === 'pago_por_validar' || estadoNorm === 'por_coordinar') {
                                                                 return (
                                                                     <>
@@ -1461,16 +1663,14 @@ export default function PanelClientePage() {
                                                                             Por asignar
                                                                         </span>
                                                                         <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5">
-                                                                            Ventana estimada: mañana, 8:00 a 13:00
+                                                                            Turno solicitado: {turnoReal}
                                                                         </span>
                                                                     </>
                                                                 );
                                                             }
                                                             return (
                                                                 <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                                    {pedidoActivo.turno && pedidoActivo.turno.toLowerCase().includes('tarde')
-                                                                        ? 'Hoy, 14:00 a 18:00'
-                                                                        : 'Mañana, 8:00 a 13:00'}
+                                                                    {turnoReal}
                                                                 </span>
                                                             );
                                                         })()}
@@ -1492,12 +1692,14 @@ export default function PanelClientePage() {
                                                     Dirección
                                                 </span>
                                                 <div className="flex flex-col min-w-0">
-                                                    <span className="text-[16px] text-[var(--texto)] font-normal">
-                                                        {pedidoActivo.direccion || 'Av. Bolognesi 456, Chimbote'}
+                                                    <span className="text-[16px] text-[var(--texto)] font-normal break-words">
+                                                        {pedidoActivo.direccion || usuarioSanitizado.direccion || 'Dirección registrada'}
                                                     </span>
-                                                    <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5">
-                                                        {pedidoActivo.referencia ? `Ref: ${pedidoActivo.referencia}` : 'Ref: Frente al parque Bolognesi'}
-                                                    </span>
+                                                    {pedidoActivo.referencia && (
+                                                        <span className="text-[14px] text-[var(--texto-secundario)] font-normal mt-0.5 break-words">
+                                                            Ref: {pedidoActivo.referencia}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -1506,10 +1708,22 @@ export default function PanelClientePage() {
                                                 <span className="w-auto sm:w-[160px] shrink-0 text-[14px] text-[var(--texto-secundario)] font-normal">
                                                     Productos
                                                 </span>
-                                                <span className="text-[16px] text-[var(--texto)] font-normal">
-                                                    {pedidoActivo.cantidad} {pedidoActivo.cantidad === 1 ? 'bidón' : 'bidones'}
-                                                    {pedidoActivo.envasesComprados > 0 && ` (+${pedidoActivo.envasesComprados} envases nuevos)`}
-                                                </span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="text-[16px] text-[var(--texto)] font-normal">
+                                                        {pedidoActivo.cantidad} {pedidoActivo.cantidad === 1 ? 'bidón' : 'bidones'}
+                                                        {pedidoActivo.envasesComprados > 0 && ` · +${pedidoActivo.envasesComprados} ${pedidoActivo.envasesComprados === 1 ? 'envase nuevo' : 'envases nuevos'}`}
+                                                    </span>
+                                                    {pedidoActivo.bonificacionEntregada > 0 && (
+                                                        <span className="text-[13px] text-[var(--verde)] font-medium mt-0.5">
+                                                            Incluye +{pedidoActivo.bonificacionEntregada} {pedidoActivo.bonificacionEntregada === 1 ? 'recarga extra gratis' : 'recargas extra gratis'}
+                                                        </span>
+                                                    )}
+                                                    {pedidoActivo.bonificacionGuardada > 0 && (
+                                                        <span className="text-[13px] text-[var(--azul-marca)] font-medium mt-0.5">
+                                                            +{pedidoActivo.bonificacionGuardada} {pedidoActivo.bonificacionGuardada === 1 ? 'recarga extra guardada' : 'recargas extra guardadas'} para tu próximo pedido
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
 
                                             {/* Canje de envases */}
@@ -1518,7 +1732,14 @@ export default function PanelClientePage() {
                                                     Canje de envases
                                                 </span>
                                                 <span className="text-[16px] text-[var(--texto)] font-normal">
-                                                    Ten listos {pedidoActivo.cantidad} bidones vacíos al recibir.
+                                                    {(() => {
+                                                        const vaciosACanjear = pedidoActivo.intercambioEnvases?.diferenciaCanje
+                                                            ?? Math.max(0, (pedidoActivo.totalBidonesEntregar ?? pedidoActivo.cantidad) - (pedidoActivo.envasesComprados || 0));
+                                                        if (vaciosACanjear <= 0) {
+                                                            return 'Sin entrega de vacíos (todos son envases nuevos).';
+                                                        }
+                                                        return `Ten listos ${vaciosACanjear} ${vaciosACanjear === 1 ? 'bidón vacío' : 'bidones vacíos'} al recibir.`;
+                                                    })()}
                                                 </span>
                                             </div>
                                         </div>
@@ -1559,6 +1780,8 @@ export default function PanelClientePage() {
                     )}
                 </div>
             </div>
+                </>
+            )}
 
             {/* ============================================================== */}
             {/* 3. PIE DE PÁGINA: Compacto, sobrio y en armonía con el azul    */}
@@ -1600,167 +1823,17 @@ export default function PanelClientePage() {
                 </div>
             </footer>
 
-            {/* ============================================================== */}
-            {/* MODAL LATERAL / DRAWER DETALLE DE PEDIDO (Preservado)          */}
-            {/* ============================================================== */}
-            {typeof document !== 'undefined' && pedidoSeleccionado && createPortal(
-                <div
-                    className="fixed inset-0 z-50 overflow-hidden"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="drawer-titulo"
-                >
-                    <div
-                        className={`fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-200 ease-out ${drawerMounted ? 'opacity-100' : 'opacity-0'
-                            }`}
-                        onClick={cerrarDrawer}
-                        aria-hidden="true"
-                    />
-
-                    <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-                        <div
-                            className={`w-screen max-w-md bg-[var(--superficie)] border-l border-[var(--linea)] shadow-xl flex flex-col justify-between transition-transform duration-200 ease-drawer ${drawerMounted ? 'translate-x-0' : 'translate-x-full'
-                                }`}
-                        >
-                            {/* Cabecera del Drawer */}
-                            <div className="px-6 py-5 border-b border-[var(--linea)] flex items-start justify-between gap-4">
-                                <div>
-                                    <div className="flex items-center gap-3">
-                                        <h3 id="drawer-titulo" className="text-[20px] font-semibold text-[var(--texto)]">
-                                            {pedidoSeleccionado.codigo}
-                                        </h3>
-                                        {renderEstadoTabla(pedidoSeleccionado.estado)}
-                                    </div>
-                                    <p className="text-[14px] text-[var(--texto-secundario)] font-normal mt-1 tabular-nums">
-                                        Registrado el {formatearFechaTabla(pedidoSeleccionado.fecha)}
-                                    </p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    onClick={cerrarDrawer}
-                                    aria-label="Cerrar detalle"
-                                    className="p-1.5 -mr-1.5 rounded-lg text-[var(--texto-secundario)] hover:text-[var(--texto)] hover:bg-black/[0.04] transition-colors cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
-                                >
-                                    <X className="w-5 h-5" aria-hidden="true" />
-                                </button>
-                            </div>
-
-                            {/* Desglose Contable y Operativo */}
-                            <div className="p-6 overflow-y-auto flex-1 divide-y divide-[var(--linea)] text-[14px]">
-                                {/* Resumen del Pedido */}
-                                <div className="pb-5">
-                                    <h4 className="font-semibold text-[var(--texto)] mb-3 text-[16px]">
-                                        Resumen de tu compra
-                                    </h4>
-                                    <dl className="flex flex-col gap-2.5">
-                                        <div className="flex justify-between">
-                                            <dt className="text-[var(--texto-secundario)] font-normal">
-                                                Recargas 20L ({pedidoSeleccionado.cantidad} × S/ {PRECIO_RECARGA_20L.toFixed(2)})
-                                            </dt>
-                                            <dd className="font-semibold text-[var(--texto)] tabular-nums">
-                                                S/ {(pedidoSeleccionado.cantidad * PRECIO_RECARGA_20L).toFixed(2)}
-                                            </dd>
-                                        </div>
-
-                                        {pedidoSeleccionado.envasesComprados > 0 && (
-                                            <div className="flex justify-between">
-                                                <dt className="text-[var(--texto-secundario)] font-normal">
-                                                    Envases nuevos ({pedidoSeleccionado.envasesComprados} × S/ {PRECIO_ENVASE_NUEVO.toFixed(2)})
-                                                </dt>
-                                                <dd className="font-semibold text-[var(--texto)] tabular-nums">
-                                                    S/ {(pedidoSeleccionado.envasesComprados * PRECIO_ENVASE_NUEVO).toFixed(2)}
-                                                </dd>
-                                            </div>
-                                        )}
-
-                                        <div className="flex justify-between pt-3 mt-1 border-t border-[var(--linea)] text-[16px]">
-                                            <dt className="font-semibold text-[var(--texto)]">Monto total</dt>
-                                            <dd className="font-semibold text-[var(--texto)] tabular-nums">
-                                                S/ {pedidoSeleccionado.total.toFixed(2)}
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                </div>
-
-                                {/* Información de Pago */}
-                                <div className="py-5">
-                                    <h4 className="font-semibold text-[var(--texto)] mb-3 text-[16px]">
-                                        Forma de pago
-                                    </h4>
-                                    {(() => {
-                                        const pagoInfo = clasificarEstadoPago(pedidoSeleccionado);
-                                        return (
-                                            <div className="flex flex-col gap-2.5">
-                                                <dl className="flex flex-col gap-2">
-                                                    <div className="flex justify-between">
-                                                        <dt className="text-[var(--texto-secundario)] font-normal">Método</dt>
-                                                        <dd className="font-medium text-[var(--texto)]">{pedidoSeleccionado.metodoPago}</dd>
-                                                    </div>
-                                                    <div className="flex justify-between">
-                                                        <dt className="text-[var(--texto-secundario)] font-normal">Estado</dt>
-                                                        <dd className="font-medium text-[var(--texto)]">{pagoInfo.etiqueta}</dd>
-                                                    </div>
-                                                </dl>
-                                                <p className="text-[var(--texto-secundario)] font-normal leading-relaxed mt-1">
-                                                    {pagoInfo.descripcion}
-                                                </p>
-                                            </div>
-                                        );
-                                    })()}
-                                </div>
-
-                                {/* Datos de Entrega */}
-                                <div className="pt-5">
-                                    <h4 className="font-semibold text-[var(--texto)] mb-3 text-[16px]">
-                                        Lugar de entrega
-                                    </h4>
-                                    <dl className="flex flex-col gap-2">
-                                        <div className="flex justify-between gap-4">
-                                            <dt className="text-[var(--texto-secundario)] font-normal shrink-0">Dirección</dt>
-                                            <dd className="font-medium text-[var(--texto)] text-right">
-                                                {pedidoSeleccionado.direccion || usuarioSanitizado.direccion}
-                                            </dd>
-                                        </div>
-                                        <div className="flex justify-between gap-4">
-                                            <dt className="text-[var(--texto-secundario)] font-normal shrink-0">Turno de llegada</dt>
-                                            <dd className="font-medium text-[var(--texto)] text-right">
-                                                {pedidoSeleccionado.turno || 'Mañana: 8:00 AM – 1:00 PM'}
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                </div>
-                            </div>
-
-                            {/* Acciones del Drawer */}
-                            <div className="p-6 border-t border-[var(--linea)] flex items-center gap-3 bg-black/[0.02]">
-                                <button
-                                    type="button"
-                                    onClick={cerrarDrawer}
-                                    className="h-[52px] px-5 rounded-[14px] text-[15px] font-medium text-[var(--texto)] bg-white border border-[var(--borde)] hover:bg-black/[0.04] transition-colors cursor-pointer"
-                                >
-                                    Cerrar
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        cerrarDrawer();
-                                        handleReordenar(pedidoSeleccionado.cantidad);
-                                    }}
-                                    style={{
-                                        background: 'linear-gradient(100deg, var(--azul-boton-inicio), var(--azul-boton-fin))'
-                                    }}
-                                    className="flex-1 inline-flex items-center justify-center h-[52px] px-5 rounded-[14px] text-[15px] font-semibold text-white transition-all hover:brightness-[1.05] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--azul-marca)]/40 cursor-pointer"
-                                >
-                                    Volver a pedir ({pedidoSeleccionado.cantidad} bidones)
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>,
-                document.body
-            )}
+            {/* MODAL LATERAL / DRAWER DETALLE DE PEDIDO UNIFICADO */}
+            <DetallePedidoDrawer
+                pedido={pedidoSeleccionado}
+                token={token}
+                tarifas={tarifasBackend}
+                usuarioFallback={usuarioSanitizado}
+                origenCancelacion="panel"
+                onClose={() => setPedidoSeleccionado(null)}
+                onPedidoActualizado={() => cargarDesdeApi(token)}
+                onRepetir={(p) => handleReordenar(p.cantidad)}
+            />
         </div>
     );
 }

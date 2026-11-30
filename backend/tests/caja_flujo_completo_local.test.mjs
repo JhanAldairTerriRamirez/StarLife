@@ -300,13 +300,14 @@ test('integración REAL Caja y Yape: flujo completo, descuadres, concurrencia y 
     assert.equal(movimientos.filter(m => m.tipo === 'efectivo').length, 1);
     assert.equal(movimientos.filter(m => m.tipo === 'egreso').length, 1);
 
-    // 7. Cierre de turno: rechaza descuadre y permite cierre exacto (100 + 80 - 30 = 150)
+    // 7. Cierre de turno: rechaza descuadre sin observación y permite cierre exacto (100 + 80 - 30 = 150)
     await assert.rejects(
       cajaService.cerrarTurno(ids.cajero, { montoContado: '140.00' }),
-      err => err?.statusCode === 409
+      err => err?.statusCode === 400
     );
     const cierre = await cajaService.cerrarTurno(ids.cajero, { montoContado: '150.00' });
     assert.equal(cierre.estado, 'CERRADO');
+    assert.equal(cierre.estadoCajaDb, 'Cuadrada');
     assert.equal(cierre.efectivoTeorico, 150);
     assert.equal(cierre.diferencia, 0);
   } finally {

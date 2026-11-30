@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
+import { getJwtSecret } from '../config/env.js';
 
 /**
  * Middleware para validar el Token JWT y autenticar las peticiones
@@ -16,7 +17,7 @@ export async function authenticate(req, res, next) {
         }
 
         const token = authHeader.split(' ')[1];
-        const secret = process.env.JWT_SECRET || 'starlife_super_secret_jwt_key_2026_starlife';
+        const secret = getJwtSecret();
 
         let decoded;
         try {
@@ -34,10 +35,25 @@ export async function authenticate(req, res, next) {
             });
         }
 
-        // Obtener datos frescos del usuario desde la base de datos
+        if (!decoded || !Number.isInteger(decoded.id_usuario) || decoded.id_usuario <= 0) {
+            return res.status(401).json({
+                success: false,
+                message: 'Token de acceso inválido o alterado'
+            });
+        }
+
+        // Obtener datos frescos del usuario desde la base de datos sin seleccionar password_hash
         const usuario = await prisma.usuario.findUnique({
             where: { id_usuario: decoded.id_usuario },
-            include: {
+            select: {
+                id_usuario: true,
+                id_rol: true,
+                email: true,
+                telefono: true,
+                nombre_completo: true,
+                estado_activo: true,
+                fecha_registro: true,
+                fecha_actualizacion: true,
                 rol: true,
                 cliente: {
                     include: {
@@ -61,9 +77,8 @@ export async function authenticate(req, res, next) {
             });
         }
 
-        // Inyectar el usuario autenticado en la petición (sin exponer hash)
-        const { password_hash, ...usuarioSeguro } = usuario;
-        req.user = usuarioSeguro;
+        // Inyectar el usuario autenticado en la petición (password_hash nunca es consultado)
+        req.user = usuario;
 
         next();
     } catch (error) {

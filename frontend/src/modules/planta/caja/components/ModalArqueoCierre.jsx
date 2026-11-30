@@ -87,16 +87,19 @@ export default function ModalArqueoCierre({
         return totalFisicoContado - efectivoTeorico;
     }, [totalFisicoContado, efectivoTeorico]);
 
+    const hayDescuadre = Math.round(diferencia * 100) !== 0;
+    const observacionValida = observaciones.trim().length >= 5;
+
     if (!isOpen) return null;
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (guardando || Math.round(diferencia * 100) !== 0) return;
+        if (guardando || (hayDescuadre && !observacionValida)) return;
         onConfirmarCierre({
             totalContado: totalFisicoContado,
             diferencia,
             denominaciones: cantidades,
-            observaciones
+            observaciones: observaciones.trim()
         });
     };
 
@@ -276,7 +279,7 @@ export default function ModalArqueoCierre({
                     </div>
 
                     {/* Justificación obligatoria en caso de descuadre */}
-                    {Math.abs(diferencia) >= 0.01 && (
+                    {hayDescuadre && (
                         <div
                             className={`space-y-1.5 p-3.5 rounded-xl border text-xs ${
                                 diferencia < 0
@@ -286,25 +289,26 @@ export default function ModalArqueoCierre({
                         >
                             <label className="block font-bold">
                                 {diferencia < 0
-                                    ? 'Justificación Obligatoria de Faltante en Caja:'
-                                    : 'Aclaración de Sobrante en Caja:'}
+                                    ? 'Justificación Obligatoria de Faltante en Caja (mín. 5 caracteres):'
+                                    : 'Justificación Obligatoria de Sobrante en Caja (mín. 5 caracteres):'}
                             </label>
                             <textarea
                                 rows={2}
-                                placeholder="Escribe el motivo del descuadre para la administración de planta..."
+                                maxLength={255}
+                                placeholder="Escribe el motivo del descuadre para la auditoría de planta..."
                                 value={observaciones}
                                 onChange={(e) => setObservaciones(e.target.value)}
                                 className="w-full p-2.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                                required={diferencia < 0}
+                                required
                             />
+                            {!observacionValida && (
+                                <p className="text-[11px] font-semibold">
+                                    Al cerrar con descuadre el turno quedará registrado como Descuadrada con esta observación auditable.
+                                </p>
+                            )}
                         </div>
                     )}
 
-                    {Math.round(diferencia * 100) !== 0 && (
-                        <p role="alert" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                            Cierre con descuadre no disponible hasta habilitar el registro auditable de observaciones. Revisa el efectivo contado o solicita conciliación administrativa.
-                        </p>
-                    )}
                     {/* Botones de Acción (Fijos al final) */}
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
                         <button
@@ -317,11 +321,17 @@ export default function ModalArqueoCierre({
 
                         <button
                             type="submit"
-                            disabled={guardando || Math.round(diferencia * 100) !== 0}
-                            className="min-h-[44px] px-5 sm:px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center gap-2 cursor-pointer shadow-xs shrink-0"
+                            disabled={guardando || (hayDescuadre && !observacionValida)}
+                            className="min-h-[44px] px-5 sm:px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center gap-2 cursor-pointer shadow-xs shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
-                            <span>{guardando ? 'Cerrando turno...' : 'Confirmar Arqueo y Cerrar Turno'}</span>
+                            <span>
+                                {guardando
+                                    ? 'Cerrando turno...'
+                                    : hayDescuadre
+                                        ? 'Confirmar Cierre con Descuadre'
+                                        : 'Confirmar Arqueo y Cerrar Turno'}
+                            </span>
                         </button>
                     </div>
                 </form>

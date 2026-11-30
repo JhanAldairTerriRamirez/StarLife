@@ -9,7 +9,6 @@ import {
     Lock,
     Eye,
     EyeOff,
-    ArrowRight,
     ArrowLeft,
     AlertCircle,
     Phone,
@@ -29,10 +28,10 @@ export default function Auth({ modoInicial }) {
     const ir = (m) => navigate(m === 'registro' ? '/registro' : '/login');
 
     // ── LOGIN ──────────────────────────────────────────────────────────────
-    const [identificador, setIdentificador] = useState(() => localStorage.getItem('starlife_recordar_id') || '');
+    const [identificador, setIdentificador] = useState('');
     const [passLogin, setPassLogin] = useState('');
     const [verPassLogin, setVerPassLogin] = useState(false);
-    const [recordar, setRecordar] = useState(() => localStorage.getItem('starlife_recordarme') !== 'false');
+    const [recordar, setRecordar] = useState(false);
     const [loadingLogin, setLoadingLogin] = useState(false);
     const [loadingGoogle, setLoadingGoogle] = useState(false);
     const [errLogin, setErrLogin] = useState('');
@@ -90,6 +89,27 @@ export default function Auth({ modoInicial }) {
         return () => window.removeEventListener('keydown', h);
     }, [modalRecuperar, avisoGoogle]);
 
+    const resolverRutaDestino = (usuario) => {
+        const rol = usuario?.rol?.nombre_rol;
+        const fromPath = location.state?.from?.pathname;
+        if (fromPath) {
+            if (fromPath.startsWith('/planta') && ['ADMINISTRADOR', 'CAJERO', 'SUPERVISOR_PLANTA'].includes(rol)) {
+                return `${fromPath}${location.state?.from?.search || ''}`;
+            }
+            if (fromPath.startsWith('/reparto') && ['CHOFER', 'ADMINISTRADOR'].includes(rol)) {
+                return `${fromPath}${location.state?.from?.search || ''}`;
+            }
+            if (fromPath.startsWith('/cliente') && ['CLIENTE_B2B', 'ADMINISTRADOR'].includes(rol)) {
+                return `${fromPath}${location.state?.from?.search || ''}`;
+            }
+        }
+        if (rol === 'ADMINISTRADOR') return '/planta';
+        if (rol === 'SUPERVISOR_PLANTA') return '/planta/inventario';
+        if (rol === 'CAJERO') return '/planta/caja';
+        if (rol === 'CHOFER') return '/reparto';
+        return '/cliente';
+    };
+
     // ── SUBMIT LOGIN ───────────────────────────────────────────────────────
     const submitLogin = async (e) => {
         e.preventDefault();
@@ -110,12 +130,7 @@ export default function Auth({ modoInicial }) {
         setLoadingLogin(true);
         try {
             const u = await login(id, passLogin, recordar);
-            const rol = u.rol?.nombre_rol;
-            if (rol === 'ADMINISTRADOR') navigate('/planta');
-            else if (rol === 'SUPERVISOR_PLANTA') navigate('/planta/inventario');
-            else if (rol === 'CAJERO') navigate('/planta/caja');
-            else if (rol === 'CHOFER') navigate('/reparto');
-            else navigate('/cliente');
+            navigate(resolverRutaDestino(u), { replace: true });
         } catch (err) {
             setErrLogin(err.message || 'No se pudo iniciar sesión. Verifica tus datos.');
         } finally {
@@ -163,14 +178,10 @@ export default function Auth({ modoInicial }) {
                         }
                         try {
                             const user = await loginWithGoogle({ access_token: tokenResponse.access_token });
-                            const rol = user.rol?.nombre_rol;
-                            if (rol === 'ADMINISTRADOR') navigate('/planta');
-                            else if (rol === 'SUPERVISOR_PLANTA') navigate('/planta/inventario');
-                            else if (rol === 'CAJERO') navigate('/planta/caja');
-                            else if (rol === 'CHOFER') navigate('/reparto');
-                            else navigate('/cliente');
+                            navigate(resolverRutaDestino(user), { replace: true });
                         } catch (err) {
                             setErrorMsg(err.message || 'Error al autenticar con Google. Intente nuevamente.');
+                        } finally {
                             setLoadingGoogle(false);
                         }
                     }
@@ -215,8 +226,15 @@ export default function Auth({ modoInicial }) {
             }
         }
 
-        if (!passReg || passReg.length < 6) {
-            nuevosErrores.passReg = 'Mín. 6 caracteres';
+        const passBytes = new TextEncoder().encode(passReg).length;
+        if (!passReg || passReg.length < 8) {
+            nuevosErrores.passReg = 'Mín. 8 caracteres, con letra y número';
+        } else if (passReg.length > 72 || passBytes > 72) {
+            nuevosErrores.passReg = 'Máx. 72 caracteres';
+        } else if (!/[A-Za-z]/.test(passReg)) {
+            nuevosErrores.passReg = 'Debe incluir al menos 1 letra';
+        } else if (!/\d/.test(passReg)) {
+            nuevosErrores.passReg = 'Debe incluir al menos 1 número';
         }
         if (!passConfirm) {
             nuevosErrores.passConfirm = 'Confirma tu contraseña';
@@ -258,12 +276,22 @@ export default function Auth({ modoInicial }) {
         }
     };
 
-    // Indicador de fortaleza
+    // Indicador de fortaleza alineado con strongPasswordSchema del backend (>=8, letra + número, <=72)
     const fortaleza = (() => {
         if (!passReg) return null;
-        if (passReg.length < 4) return { w: '25%', color: 'bg-rose-500', label: 'Muy corta' };
-        if (passReg.length < 6) return { w: '50%', color: 'bg-amber-400', label: 'Corta' };
-        if (passReg.length < 9) return { w: '75%', color: 'bg-sky-500', label: 'Aceptable' };
+        const passBytes = new TextEncoder().encode(passReg).length;
+        if (passReg.length > 72 || passBytes > 72) {
+            return { w: '100%', color: 'bg-rose-500', label: 'Máx. 72 caracteres' };
+        }
+        if (passReg.length < 8) {
+            return { w: '25%', color: 'bg-rose-500', label: 'Mín. 8 caracteres' };
+        }
+        if (!/[A-Za-z]/.test(passReg) || !/\d/.test(passReg)) {
+            return { w: '50%', color: 'bg-amber-400', label: 'Falta letra o número' };
+        }
+        if (passReg.length < 10) {
+            return { w: '75%', color: 'bg-sky-500', label: 'Aceptable' };
+        }
         return { w: '100%', color: 'bg-emerald-500', label: 'Segura' };
     })();
 
@@ -442,7 +470,7 @@ export default function Auth({ modoInicial }) {
                                                 disabled={loadingLogin}
                                                 aria-invalid={Boolean(errLogin)}
                                                 aria-describedby={errLogin ? 'err-login' : undefined}
-                                                placeholder="943 000 000 o nombre@correo.com"
+                                                placeholder="Ingresa tu celular o correo"
                                                 className={`${inputBase} ${errLogin ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 required
                                             />
@@ -467,7 +495,7 @@ export default function Auth({ modoInicial }) {
                                                     if (errLogin) setErrLogin('');
                                                 }}
                                                 disabled={loadingLogin}
-                                                placeholder="Tu contraseña"
+                                                placeholder="Ingresa tu contraseña"
                                                 className={`${inputBase.replace('pr-4', 'pr-11')} ${errLogin ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 required
                                             />
@@ -522,10 +550,7 @@ export default function Auth({ modoInicial }) {
                                                 <span>Ingresando…</span>
                                             </>
                                         ) : (
-                                            <>
-                                                <span>Ingresar</span>
-                                                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                                            </>
+                                            <span>Ingresar</span>
                                         )}
                                     </button>
 
@@ -628,7 +653,7 @@ export default function Auth({ modoInicial }) {
                                                     limpiarErrorCampo('nombre');
                                                 }}
                                                 disabled={loadingReg}
-                                                placeholder="Ej. Bodega San Pedro o Juan Pérez"
+                                                placeholder="Nombre completo o razón social"
                                                 className={`${inputCompact} ${erroresReg.nombre ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                             />
                                         </div>
@@ -658,7 +683,7 @@ export default function Auth({ modoInicial }) {
                                                     limpiarErrorCampo('contacto');
                                                 }}
                                                 disabled={loadingReg}
-                                                placeholder="943 000 000 o nombre@correo.com"
+                                                placeholder="Ingresa tu celular o correo"
                                                 className={`${inputCompact} ${erroresReg.contacto ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                             />
                                         </div>
@@ -689,7 +714,8 @@ export default function Auth({ modoInicial }) {
                                                         limpiarErrorCampo('passReg');
                                                     }}
                                                     disabled={loadingReg}
-                                                    placeholder="Mín. 6 caracteres"
+                                                    maxLength={72}
+                                                    placeholder="••••••••"
                                                     className={`${inputCompact.replace('pr-4', 'pr-10')} ${erroresReg.passReg ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 />
                                                 <button
@@ -728,7 +754,8 @@ export default function Auth({ modoInicial }) {
                                                         limpiarErrorCampo('passConfirm');
                                                     }}
                                                     disabled={loadingReg}
-                                                    placeholder="Misma contraseña"
+                                                    maxLength={72}
+                                                    placeholder="••••••••"
                                                     className={`${inputCompact} ${erroresReg.passConfirm ? '!border-rose-500 focus:!border-rose-500' : ''}`}
                                                 />
                                             </div>
@@ -740,6 +767,10 @@ export default function Auth({ modoInicial }) {
                                             )}
                                         </div>
                                     </div>
+
+                                    <p className="text-[11.5px] text-slate-500 font-sans -mt-1.5">
+                                        Mínimo 8 caracteres, incluye letras y números.
+                                    </p>
 
                                     {/* Indicador de fortaleza */}
                                     {fortaleza && (
@@ -794,10 +825,7 @@ export default function Auth({ modoInicial }) {
                                                 <span>Creando cuenta…</span>
                                             </>
                                         ) : (
-                                            <>
-                                                <span>Crear cuenta comercial</span>
-                                                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                                            </>
+                                            <span>Crear cuenta</span>
                                         )}
                                     </button>
 

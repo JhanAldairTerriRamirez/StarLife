@@ -368,6 +368,19 @@ describe('Fase 1: Módulo de Validación de Pagos de Caja StarLife', () => {
             assert.match(body.message, /Validación duplicada/);
         });
 
+        it('debe impedir que el cliente reenvíe comprobante sobre un pedido ya Validado/Aprobado', async () => {
+            const res = await fetch(`${baseUrl}/pedidos/${testPedidoId}/comprobante`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${tokenCliente}`
+                },
+                body: JSON.stringify({ codigoOperacion: '999999' })
+            });
+
+            assert.equal(res.status, 409);
+        });
+
         it('debe rechazar con 400 si se intenta validar un pedido con método Efectivo', async () => {
             // Pedido 8 es de Efectivo
             const res = await fetch(`${baseUrl}/pedidos/8/validar-pago`, {

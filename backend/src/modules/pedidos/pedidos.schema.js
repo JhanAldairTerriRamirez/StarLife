@@ -21,7 +21,7 @@ export const crearPedidoSchema = z.object({
         .number({ invalid_type_error: 'Los envases vacíos deben ser un número' })
         .int('Los envases vacíos deben ser un número entero')
         .min(0, 'Los envases vacíos no pueden ser negativos')
-        .max(200, 'El número máximo de envases vacíos no puede exceder 200')
+        .max(250, 'El número máximo de envases vacíos no puede exceder 250')
         .optional(),
 
     metodoPago: z.enum(
@@ -69,7 +69,10 @@ export const crearPedidoSchema = z.object({
  * Esquema para guardar o actualizar dirección de entrega
  */
 export const guardarDireccionSchema = z.object({
-    idDireccion: z.coerce.number().int().positive().optional(),
+    idDireccion: z.preprocess(
+        (val) => (val === null || val === '' ? undefined : val),
+        z.coerce.number().int().positive().optional()
+    ),
     direccionTexto: z.string().trim().min(5, 'La dirección debe tener al menos 5 caracteres').max(255),
     referencia: z.string().trim().max(255).optional().nullable(),
     distrito: z.string().trim().max(100).default('Chimbote')
@@ -130,3 +133,14 @@ export const programarEntregaSchema = z.object({
     turnoEntrega: z.enum(['Mañana, 8:00 a 13:00', 'Tarde, 14:00 a 18:00']),
     estadoPedido: z.enum(['Aprobado', 'En Ruta', 'Entregado']).optional()
 });
+
+/**
+ * Esquema para cancelación de pedido pendiente por el cliente dueño
+ */
+export const cancelarPedidoSchema = z.object({
+    motivo: z.string()
+        .trim()
+        .min(3, 'El motivo debe tener al menos 3 caracteres')
+        .max(200, 'El motivo no debe exceder 200 caracteres')
+        .optional()
+}).default({});

@@ -36,9 +36,9 @@ test('validarLiquidacion rechaza observaciones que excedan 255 caracteres', () =
     );
 });
 
-test('validarCierre valida monto físico contado permitiendo cero', () => {
-    assert.deepEqual(validarCierre({ montoContado: '1250.00' }), { montoContado: 125000 });
-    assert.deepEqual(validarCierre({ montoContado: '0' }), { montoContado: 0 });
+test('validarCierre valida monto físico contado permitiendo cero y conserva observaciones', () => {
+    assert.deepEqual(validarCierre({ montoContado: '1250.00' }), { montoContado: 125000, observaciones: '' });
+    assert.deepEqual(validarCierre({ montoContado: '0', observaciones: '   Cierre sin saldo  ' }), { montoContado: 0, observaciones: 'Cierre sin saldo' });
     assert.throws(() => validarCierre({ montoContado: '-10' }));
 });
 

@@ -19,6 +19,8 @@ model caja_turno {
   total_efectivo_caja    Decimal            @default(0.00) @db.Decimal(10, 2)
   total_digital_validado Decimal            @default(0.00) @db.Decimal(10, 2)
   monto_cierre_real      Decimal?           @db.Decimal(10, 2)
+  diferencia_cierre      Decimal?           @db.Decimal(10, 2)
+  observaciones_cierre   String?            @db.VarChar(255)
   fecha_cierre           DateTime?          @db.Timestamptz(6)
   estado_caja            String             @default("Abierta") @db.VarChar(20)
   usuario                usuario            @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_caja_usuario")
@@ -37,9 +39,10 @@ model cliente {
   tipo_documento         String              @default("RUC") @db.VarChar(10)
   numero_documento       String              @unique @db.VarChar(15)
   razon_social           String              @db.VarChar(120)
-  contacto_encargado     String              @db.VarChar(80)
-  saldo_envases_custodia Int                 @default(0)
-  fecha_registro         DateTime            @default(now()) @db.Timestamptz(6)
+  contacto_encargado          String              @db.VarChar(80)
+  saldo_envases_custodia      Int                 @default(0)
+  saldo_recargas_bonificacion Int                 @default(0)
+  fecha_registro              DateTime            @default(now()) @db.Timestamptz(6)
   fecha_actualizacion    DateTime            @default(now()) @db.Timestamptz(6)
   usuario                usuario             @relation(fields: [id_usuario], references: [id_usuario], map: "fk_cliente_usuario")
   direccion_entrega      direccion_entrega[]
@@ -102,15 +105,21 @@ model direccion_entrega {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model gasto_operativo {
-  id_gasto           Int        @id @default(autoincrement())
-  id_caja_turno      Int
-  categoria_gasto    String     @db.VarChar(50)
-  descripcion_motivo String     @db.VarChar(200)
-  monto_gasto        Decimal    @db.Decimal(10, 2)
-  fecha_registro     DateTime   @default(now()) @db.Timestamptz(6)
-  caja_turno         caja_turno @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_gasto_caja")
+  id_gasto            Int        @id @default(autoincrement())
+  id_caja_turno       Int
+  categoria_gasto     String     @db.VarChar(50)
+  descripcion_motivo  String     @db.VarChar(200)
+  monto_gasto         Decimal    @db.Decimal(10, 2)
+  fecha_registro      DateTime   @default(now()) @db.Timestamptz(6)
+  anulado             Boolean    @default(false)
+  motivo_anulacion    String?    @db.VarChar(200)
+  fecha_anulacion     DateTime?  @db.Timestamptz(6)
+  id_usuario_anulador Int?
+  caja_turno          caja_turno @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_gasto_caja")
+  usuario_anulador    usuario?   @relation("gasto_anulador", fields: [id_usuario_anulador], references: [id_usuario], map: "gasto_operativo_id_usuario_anulador_fkey")
 
   @@index([id_caja_turno], map: "idx_gasto_caja")
+  @@index([id_usuario_anulador], map: "idx_gasto_anulador")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -143,9 +152,11 @@ model intercambio_envases {
   id_pedido                 Int      @unique
   bidones_entregados_llenos Int
   bidones_recibidos_vacios  Int      @default(0)
-  bidones_nuevos_comprados  Int      @default(0)
-  diferencia_canje          Int
-  fecha_registro            DateTime @default(now()) @db.Timestamptz(6)
+  bidones_nuevos_comprados           Int      @default(0)
+  diferencia_canje                   Int
+  bonificacion_recargas_entregadas   Int      @default(0)
+  bonificacion_recargas_guardadas    Int      @default(0)
+  fecha_registro                     DateTime @default(now()) @db.Timestamptz(6)
   pedido                    pedido   @relation(fields: [id_pedido], references: [id_pedido], onDelete: Cascade, map: "fk_intercambio_pedido")
 
   @@index([id_pedido], map: "idx_intercambio_pedido")
@@ -298,6 +309,7 @@ model usuario {
   password_hash            String                     @db.VarChar(255)
   nombre_completo          String                     @db.VarChar(100)
   estado_activo            Boolean                    @default(true)
+  ultimo_login             DateTime?                  @db.Timestamptz(6)
   fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)
   fecha_actualizacion      DateTime                   @default(now()) @db.Timestamptz(6)
   caja_turno               caja_turno[]
@@ -308,6 +320,8 @@ model usuario {
   liquidacion_ruta         liquidacion_ruta[]
   rol                      rol                        @relation(fields: [id_rol], references: [id_rol], map: "fk_usuario_rol")
   ajuste_parque_bidon      ajuste_parque_bidon[]
+  gastos_anulados          gasto_operativo[]          @relation("gasto_anulador")
+  sesion_usuario           sesion_usuario[]
 
   @@index([email], map: "idx_usuario_email")
   @@index([id_rol], map: "idx_usuario_rol")
@@ -367,4 +381,24 @@ model ajuste_parque_bidon {
 
   @@index([id_inventario, fecha_ajuste], map: "idx_ajuste_parque_inventario_fecha")
   @@index([id_usuario_responsable], map: "idx_ajuste_parque_responsable")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model sesion_usuario {
+  id_sesion       BigInt    @id @default(autoincrement())
+  id_usuario      Int
+  familia_id      String    @db.Uuid
+  token_hash      String    @unique @db.VarChar(64)
+  user_agent      String?   @db.VarChar(255)
+  ip_origen       String?   @db.VarChar(64)
+  expira_en       DateTime  @db.Timestamptz(6)
+  revocada_en     DateTime? @db.Timestamptz(6)
+  revocada_motivo String?   @db.VarChar(50)
+  ultimo_uso_en   DateTime? @db.Timestamptz(6)
+  fecha_creacion  DateTime  @default(now()) @db.Timestamptz(6)
+  usuario         usuario   @relation(fields: [id_usuario], references: [id_usuario], onUpdate: Cascade, onDelete: Cascade)
+
+  @@index([id_usuario], map: "idx_sesion_usuario_id_usuario")
+  @@index([familia_id], map: "idx_sesion_usuario_familia_id")
+  @@index([expira_en], map: "idx_sesion_usuario_expira_en")
 }

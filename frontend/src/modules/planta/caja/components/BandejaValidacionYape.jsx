@@ -331,19 +331,30 @@ export default function BandejaValidacionYape({
                                         <span>Ampliar imagen</span>
                                     </button>
 
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setVoucherFotoLocal((prev) => ({
-                                                ...prev,
-                                                [pedidoKey]: null
-                                            }))
-                                        }
-                                        className="min-h-[36px] px-2 text-rose-700 hover:text-rose-900 font-bold flex items-center gap-1 cursor-pointer"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Quitar</span>
-                                    </button>
+                                    {voucherFotoLocal[pedidoKey] ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setVoucherFotoLocal((prev) => ({
+                                                    ...prev,
+                                                    [pedidoKey]: null
+                                                }))
+                                            }
+                                            className="min-h-[36px] px-2 text-rose-700 hover:text-rose-900 font-bold flex items-center gap-1 cursor-pointer"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                            <span>Quitar</span>
+                                        </button>
+                                    ) : (
+                                        <a
+                                            href={fotoActual}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="min-h-[36px] px-2 text-slate-700 hover:text-slate-900 font-bold flex items-center gap-1"
+                                        >
+                                            <span>Abrir enlace</span>
+                                        </a>
+                                    )}
                                 </div>
                             </div>
                         ) : hasImgError ? (
@@ -398,7 +409,9 @@ export default function BandejaValidacionYape({
                         )}
 
                         <p className="text-[10px] text-slate-500 font-medium text-center border-t border-emerald-100 pt-1.5">
-                            Vista previa local: la imagen pegada NO se guarda en el servidor. Usa únicamente el comprobante ya registrado por el cliente para validar el pago.
+                            {pedidoSeleccionado.voucherUrl && !voucherFotoLocal[pedidoKey]
+                                ? 'Comprobante adjuntado por el cliente desde la web (enlace temporal seguro).'
+                                : 'Vista previa local: la imagen pegada NO se guarda en el servidor. Usa únicamente el comprobante ya registrado por el cliente para validar el pago.'}
                         </p>
                     </div>
 
@@ -738,7 +751,13 @@ export default function BandejaValidacionYape({
                                             ) : (
                                                 <span className="text-amber-800 font-bold flex items-center gap-1 text-[10px]">
                                                     <Clock className="w-3 h-3 text-amber-600" />
-                                                    <span>Por Validar</span>
+                                                    <span>
+                                                        {item.voucherUrl
+                                                            ? 'Con captura'
+                                                            : item.codigoOperacion
+                                                                ? `#${item.codigoOperacion}`
+                                                                : 'Por Validar'}
+                                                    </span>
                                                 </span>
                                             )}
                                             {/* Indicador táctil en móvil */}

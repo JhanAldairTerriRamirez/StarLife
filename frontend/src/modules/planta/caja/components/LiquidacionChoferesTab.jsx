@@ -1,13 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
     Truck,
     CheckCircle2,
     DollarSign,
-    Package,
-    Clock,
     AlertCircle,
     MapPin,
-    ShieldCheck,
     Loader2
 } from 'lucide-react';
 
@@ -19,6 +16,14 @@ export default function LiquidacionChoferesTab({
     onReintentar,
     loadingLiquidar = false,
 }) {
+    const [montosPorRuta, setMontosPorRuta] = useState({});
+    const [obsPorRuta, setObsPorRuta] = useState({});
+
+    const obtenerMontoInput = (ch) => {
+        if (montosPorRuta[ch.id] !== undefined) return montosPorRuta[ch.id];
+        return (Number(ch.efectivoRecaudado) || 0).toFixed(2);
+    };
+
     return (
         <div className="space-y-4 sm:space-y-5">
             {/* Cabecera del Tab */}
@@ -60,7 +65,7 @@ export default function LiquidacionChoferesTab({
                 </div>
             )}
 
-            {/* Estado Vacío (DEF-13 Empty State) */}
+            {/* Estado Vacío */}
             {!loadingRutas && !errorRutas && choferes.length === 0 ? (
                 <div className="bg-white rounded-xl border border-slate-200/90 p-8 sm:p-12 text-center space-y-3 shadow-2xs">
                     <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto border border-slate-200">
@@ -76,11 +81,15 @@ export default function LiquidacionChoferesTab({
                     </div>
                 </div>
             ) : (
-                /* Grid de Choferes / Unidades */
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                     {choferes.map((ch) => {
                         const isLiquidado = ch.estado === 'LIQUIDADO' || ch.liquidado;
                         const puedeLiquidar = ch.puedeLiquidar === true || ch.estadoRuta === 'Completada';
+                        const esperado = Number(ch.efectivoRecaudado) || 0;
+                        const montoStr = obtenerMontoInput(ch);
+                        const montoNum = Number(montoStr);
+                        const hayDiferencia = Number.isFinite(montoNum) && Math.round((montoNum - esperado) * 100) !== 0;
+                        const obsStr = obsPorRuta[ch.id] ?? '';
 
                         return (
                             <div
@@ -124,28 +133,26 @@ export default function LiquidacionChoferesTab({
                                     </span>
                                 </div>
 
-                                {/* Información de Ruta con Contención de Desbordamiento */}
+                                {/* Información de Ruta */}
                                 <div className="text-xs flex items-center gap-1.5 text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200/60 min-w-0">
                                     <MapPin className="w-4 h-4 text-slate-500 shrink-0" />
-                                    <span className="truncate font-medium">{ch.ruta}</span>
+                                    <span className="truncate font-medium">{ch.ruta} {ch.fecha ? `· ${ch.fecha}` : ''}</span>
                                 </div>
 
-                                {/* Matriz Dual: Efectivo a Entregar vs Balance de Envases */}
+                                {/* Matriz Dual */}
                                 <div className="grid grid-cols-2 gap-3 text-xs">
-                                    {/* Columna Dinero */}
                                     <div className="bg-slate-50/90 rounded-lg p-3 border border-slate-200/70 space-y-1">
                                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
-                                            Efectivo Recaudado
+                                            Efectivo Esperado
                                         </span>
                                         <span className="font-mono tabular-nums text-lg sm:text-xl font-black text-slate-900 block truncate">
-                                            S/ {(Number(ch.efectivoRecaudado) || 0).toFixed(2)}
+                                            S/ {esperado.toFixed(2)}
                                         </span>
                                         <span className="text-[11px] text-slate-600 font-medium block truncate">
-                                            {ch.pedidosEntregados} entregas en efectivo
+                                            {ch.pedidosEfectivoEntregados ?? ch.pedidosEntregados} entregas en efectivo
                                         </span>
                                     </div>
 
-                                    {/* Columna Envases Retornables 20L */}
                                     <div className="bg-slate-50/90 rounded-lg p-3 border border-slate-200/70 space-y-1">
                                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
                                             Balance Envases 20L
@@ -170,7 +177,41 @@ export default function LiquidacionChoferesTab({
                                     </div>
                                 </div>
 
-                                {/* Botón de Acción para el Cajero (Touch Target >= 44px) */}
+                                {!isLiquidado && puedeLiquidar && (
+                                    <div className="space-y-2.5 bg-slate-50/80 p-3 rounded-xl border border-slate-200/80 text-xs">
+                                        <div className="space-y-1">
+                                            <label className="block font-bold text-slate-800">
+                                                Efectivo físico entregado por el chofer (S/):
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                value={montoStr}
+                                                onChange={(e) => setMontosPorRuta(prev => ({ ...prev, [ch.id]: e.target.value }))}
+                                                className="min-h-[40px] w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono tabular-nums font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                                            />
+                                        </div>
+
+                                        {hayDiferencia && (
+                                            <div className="space-y-1">
+                                                <label className="block font-bold text-amber-900">
+                                                    Observación obligatoria de diferencia (mín. 5 caracteres):
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    maxLength={255}
+                                                    placeholder="Ej. Faltante de S/ 10 por vuelto pendiente del cliente"
+                                                    value={obsStr}
+                                                    onChange={(e) => setObsPorRuta(prev => ({ ...prev, [ch.id]: e.target.value }))}
+                                                    className="min-h-[40px] w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Botón de Acción para el Cajero */}
                                 <div className="pt-1">
                                     {isLiquidado ? (
                                         <div className="min-h-[44px] p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-900 font-bold">
@@ -179,14 +220,14 @@ export default function LiquidacionChoferesTab({
                                                 <span>Dinero ingresado a gaveta de planta</span>
                                             </div>
                                             <span className="font-mono tabular-nums text-emerald-950">
-                                                S/ {(Number(ch.efectivoRecaudado) || 0).toFixed(2)}
+                                                S/ {esperado.toFixed(2)}
                                             </span>
                                         </div>
                                     ) : (
                                         <button
                                             type="button"
                                             disabled={loadingLiquidar || !puedeLiquidar}
-                                            onClick={() => onLiquidarChofer(ch.id, ch.efectivoRecaudado)}
+                                            onClick={() => onLiquidarChofer(ch.id, montoStr, obsStr)}
                                             className="min-h-[48px] w-full py-3 px-4 rounded-xl font-bold text-xs text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             {loadingLiquidar ? (
@@ -199,7 +240,7 @@ export default function LiquidacionChoferesTab({
                                                     ? 'Registrando en Caja...'
                                                     : !puedeLiquidar
                                                         ? 'La ruta debe estar completada'
-                                                        : `Recibir Efectivo y Liquidar Chofer (S/ ${(Number(ch.efectivoRecaudado) || 0).toFixed(2)})`}
+                                                        : `Recibir Efectivo y Liquidar Chofer (S/ ${(Number.isFinite(montoNum) ? montoNum : esperado).toFixed(2)})`}
                                             </span>
                                         </button>
                                     )}

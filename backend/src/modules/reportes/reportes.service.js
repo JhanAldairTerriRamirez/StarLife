@@ -75,7 +75,7 @@ export function prepararReporte({ pagos, gastos, intercambios, pedidos, inventar
         })),
         notas: [
             'Ingresos: pagos con estado Validado agrupados por fecha_pago; no equivalen a ventas devengadas.',
-            'Egresos: gastos_operativo registrados; no incluyen todos los costos empresariales.',
+            'Egresos: gastos_operativo vigentes (no anulados); no incluyen todos los costos empresariales.',
             'Saldo operativo parcial: ingresos validados menos gastos de caja; NO es utilidad neta.',
             'Bidones: intercambios_envases registrados por fecha_registro, no producción total.',
             'Clientes: distintos clientes con pedidos emitidos en el periodo.',
@@ -84,39 +84,146 @@ export function prepararReporte({ pagos, gastos, intercambios, pedidos, inventar
     };
 }
 
-// Guardas de volumen: no mostrar indicadores incompletos si se excede el límite.
-async function listado(modelo, where, select, orderBy) {
-    const registros = await modelo.findMany({ where, select, orderBy, take: 10001 });
-    if (registros.length > 10000) {
-        const e = new Error('El periodo supera 10 000 registros por categoría; reduzca el periodo para obtener un reporte íntegro.');
-        e.statusCode = 422; throw e;
-    }
-    return registros;
-}
-
+// Agregaciones en PostgreSQL (sin límite en memoria) manteniendo exactamente el contrato de salida.
 export async function obtenerReporte(periodo) {
     const rango = rangoReporte(periodo);
-    const fechasPago = { gte: rango.desde, lt: rango.hasta };
-    const fechasGasto = { gte: rango.desde, lt: rango.hasta };
-    const fechasIntercambio = { gte: rango.desde, lt: rango.hasta };
-    const fechasPedido = { gte: rango.desde, lt: rango.hasta };
-    const fechasLiq = { gte: rango.desde, lt: rango.hasta };
-    const fechasTurno = { gte: rango.desde, lt: rango.hasta };
-    const [pagos, gastos, intercambios, pedidos, inventario, turnos] = await Promise.all([
-        listado(prisma.pago, { estado_pago: 'Validado', fecha_pago: fechasPago }, { monto_pagado: true, fecha_pago: true }, { fecha_pago: 'asc' }),
-        listado(prisma.gasto_operativo, { fecha_registro: fechasGasto }, { monto_gasto: true, fecha_registro: true }, { fecha_registro: 'asc' }),
-        listado(prisma.intercambio_envases, { fecha_registro: fechasIntercambio }, { bidones_entregados_llenos: true, fecha_registro: true }, { fecha_registro: 'asc' }),
-        listado(prisma.pedido, { fecha_emision: fechasPedido }, { id_cliente: true, fecha_emision: true }, { fecha_emision: 'asc' }),
-        prisma.inventario_bidon.findFirst({ orderBy: { fecha_balance: 'desc' }, select: { total_parque_empresa: true, stock_vacios_planta: true, stock_llenos_planta: true } }),
-        listado(prisma.caja_turno, { fecha_apertura: fechasTurno }, { id_caja_turno: true }, { fecha_apertura: 'asc' }),
+    const { desde, hasta } = rango;
+
+    const [
+        pagosDias,
+        gastosDias,
+        intercambiosDias,
+        pedidosDias,
+        pedidosResumen,
+        liquidacionesAgg,
+        turnosCount,
+        inventario,
+    ] = await Promise.all([
+        prisma.$queryRaw`
+            SELECT to_char((fecha_pago AT TIME ZONE 'America/Lima')::date, 'YYYY-MM-DD') AS dia,
+                   COALESCE(SUM(monto_pagado), 0)::text AS total_monto,
+                   COUNT(*)::int AS total_reg
+            FROM pago
+            WHERE estado_pago = 'Validado' AND fecha_pago >= ${desde} AND fecha_pago < ${hasta}
+            GROUP BY 1
+            ORDER BY 1 ASC
+        `,
+        prisma.$queryRaw`
+            SELECT to_char((fecha_registro AT TIME ZONE 'America/Lima')::date, 'YYYY-MM-DD') AS dia,
+                   COALESCE(SUM(monto_gasto), 0)::text AS total_monto
+            FROM gasto_operativo
+            WHERE anulado = FALSE AND fecha_registro >= ${desde} AND fecha_registro < ${hasta}
+            GROUP BY 1
+            ORDER BY 1 ASC
+        `,
+        prisma.$queryRaw`
+            SELECT to_char((fecha_registro AT TIME ZONE 'America/Lima')::date, 'YYYY-MM-DD') AS dia,
+                   COALESCE(SUM(bidones_entregados_llenos), 0)::int AS total_bidones
+            FROM intercambio_envases
+            WHERE fecha_registro >= ${desde} AND fecha_registro < ${hasta}
+            GROUP BY 1
+            ORDER BY 1 ASC
+        `,
+        prisma.$queryRaw`
+            SELECT to_char((fecha_emision AT TIME ZONE 'America/Lima')::date, 'YYYY-MM-DD') AS dia,
+                   COUNT(*)::int AS total_pedidos
+            FROM pedido
+            WHERE fecha_emision >= ${desde} AND fecha_emision < ${hasta}
+            GROUP BY 1
+            ORDER BY 1 ASC
+        `,
+        prisma.$queryRaw`
+            SELECT COUNT(*)::int AS total_pedidos,
+                   COUNT(DISTINCT id_cliente)::int AS clientes_distintos
+            FROM pedido
+            WHERE fecha_emision >= ${desde} AND fecha_emision < ${hasta}
+        `,
+        prisma.$queryRaw`
+            SELECT COUNT(*)::int AS total_reg,
+                   COALESCE(SUM(total_efectivo_rendido), 0)::text AS total_monto
+            FROM liquidacion_ruta
+            WHERE fecha_liquidacion >= ${desde} AND fecha_liquidacion < ${hasta}
+        `.catch((err) => {
+            if (err?.code === 'P2010' || err?.meta?.code === '42P01') return [{ total_reg: 0, total_monto: '0' }];
+            throw err;
+        }),
+        prisma.caja_turno.count({
+            where: { fecha_apertura: { gte: desde, lt: hasta } },
+        }),
+        prisma.inventario_bidon.findFirst({
+            orderBy: { fecha_balance: 'desc' },
+            select: { total_parque_empresa: true, stock_vacios_planta: true, stock_llenos_planta: true },
+        }),
     ]);
-    let liquidaciones = [];
-    if (prisma.liquidacion_ruta) {
-        try {
-            liquidaciones = await listado(prisma.liquidacion_ruta, { fecha_liquidacion: fechasLiq }, { total_efectivo_rendido: true, fecha_liquidacion: true }, { fecha_liquidacion: 'asc' });
-        } catch (err) {
-            if (err.code !== 'P2021') throw err;
-        }
+
+    const mapa = new Map();
+    const entrada = (dia) => {
+        if (!mapa.has(dia)) mapa.set(dia, { fecha: dia, ingresos: 0, gastos: 0, bidones: 0, pedidos: 0 });
+        return mapa.get(dia);
+    };
+
+    let ingresosCt = 0;
+    let totalPagos = 0;
+    for (const row of pagosDias) {
+        const ct = soles(row.total_monto);
+        ingresosCt += ct;
+        totalPagos += Number(row.total_reg || 0);
+        entrada(row.dia).ingresos += ct;
     }
-    return prepararReporte({ pagos, gastos, intercambios, pedidos, inventario, liquidaciones, turnos }, rango);
+
+    let gastosCt = 0;
+    for (const row of gastosDias) {
+        const ct = soles(row.total_monto);
+        gastosCt += ct;
+        entrada(row.dia).gastos += ct;
+    }
+
+    let bidones = 0;
+    for (const row of intercambiosDias) {
+        const qty = Number(row.total_bidones || 0);
+        bidones += qty;
+        entrada(row.dia).bidones += qty;
+    }
+
+    for (const row of pedidosDias) {
+        entrada(row.dia).pedidos += Number(row.total_pedidos || 0);
+    }
+
+    const totalPedidos = Number(pedidosResumen[0]?.total_pedidos || 0);
+    const clientesDistintos = Number(pedidosResumen[0]?.clientes_distintos || 0);
+    const liquidacionesRegistradas = Number(liquidacionesAgg[0]?.total_reg || 0);
+    const liquidadoCt = soles(liquidacionesAgg[0]?.total_monto || 0);
+
+    return {
+        periodo: rango.periodo,
+        desde: rango.inicio,
+        hastaExclusivo: rango.fin,
+        indicadores: {
+            ingresosValidados: ingresosCt / 100,
+            egresosCaja: gastosCt / 100,
+            saldoOperativoParcial: (ingresosCt - gastosCt) / 100,
+            bidonesEntregadosRegistrados: bidones,
+            pedidosEmitidos: totalPedidos,
+            clientesConPedidos: clientesDistintos,
+            ticketPorPago: totalPagos ? ingresosCt / 100 / totalPagos : 0,
+            totalPagos,
+            liquidacionesRegistradas,
+            efectivoLiquidadoRutas: liquidadoCt / 100,
+            turnosCaja: turnosCount,
+            parqueBidones: inventario ? Number(inventario.total_parque_empresa) : null,
+            stockVacios: inventario ? Number(inventario.stock_vacios_planta) : null,
+            stockLlenos: inventario ? Number(inventario.stock_llenos_planta) : null,
+        },
+        serie: Array.from(mapa.values()).sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => ({
+            ...x, ingresos: x.ingresos / 100, gastos: x.gastos / 100,
+        })),
+        notas: [
+            'Ingresos: pagos con estado Validado agrupados por fecha_pago; no equivalen a ventas devengadas.',
+            'Egresos: gastos_operativo vigentes (no anulados); no incluyen todos los costos empresariales.',
+            'Saldo operativo parcial: ingresos validados menos gastos de caja; NO es utilidad neta.',
+            'Bidones: intercambios_envases registrados por fecha_registro, no producción total.',
+            'Clientes: distintos clientes con pedidos emitidos en el periodo.',
+            'Liquidaciones de ruta: efectivo rendido por choferes en liquidacion_ruta (no se suma aparte a ingresos validados para evitar doble contabilización).',
+        ],
+    };
 }

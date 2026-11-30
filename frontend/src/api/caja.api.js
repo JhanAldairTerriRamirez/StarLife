@@ -1,31 +1,25 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+import { apiRequest, getAccessToken } from './apiClient';
 
 async function cajaRequest(token, path, options = {}) {
-    if (!token) throw new Error('Se requiere una sesión de cajero.');
-    const response = await fetch(`${API_BASE}/caja${path}`, {
+    const activeToken = token ?? getAccessToken();
+    if (!activeToken) throw new Error('Se requiere una sesión de cajero.');
+    const json = await apiRequest(`/caja${path}`, {
         ...options,
+        token: activeToken,
         cache: 'no-store',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
-            ...options.headers,
-        },
     });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        const error = new Error(json.message || `Error HTTP ${response.status}`);
-        error.status = response.status;
-        throw error;
-    }
     return json.data;
 }
 
 export const getTurnoActivoApi = token => cajaRequest(token, '/turno-activo');
+export const getHistorialTurnosApi = token => cajaRequest(token, '/turnos');
 export const abrirTurnoApi = (token, data) => cajaRequest(token, '/apertura', { method: 'POST', body: JSON.stringify(data) });
 export const registrarGastoApi = (token, data) => cajaRequest(token, '/gastos', { method: 'POST', body: JSON.stringify(data) });
+export const anularGastoApi = (token, idGasto, data) =>
+    cajaRequest(token, `/gastos/${idGasto}/anular`, { method: 'PATCH', body: JSON.stringify(data) });
 
 /**
- * Obtiene las hojas de ruta del día que aún no han sido liquidadas
+ * Obtiene las hojas de ruta listas para liquidarse
  * GET /api/caja/rutas-pendientes
  * @returns {{ turnoId: number|null, rutas: Array }}
  */
@@ -35,15 +29,15 @@ export const getRutasPendientesApi = token => cajaRequest(token, '/rutas-pendien
  * Liquida una hoja de ruta e ingresa el efectivo al turno de caja activo
  * POST /api/caja/rutas/:idHojaRuta/liquidar
  * @param {number|string} idHojaRuta
- * @param {{ efectivoRendido?: string }} data - monto en soles (string para evitar problemas de precisión)
+ * @param {{ efectivoRendido?: string, observaciones?: string }} data
  */
 export const liquidarRutaApi = (token, idHojaRuta, data = {}) =>
     cajaRequest(token, `/rutas/${idHojaRuta}/liquidar`, { method: 'POST', body: JSON.stringify(data) });
 
 /**
- * Cierra el turno de caja con el monto físicamente contado
+ * Cierra el turno de caja con el monto físicamente contado y observación si hay descuadre
  * POST /api/caja/cerrar
- * @param {{ montoContado: string }} data - monto contado en soles
+ * @param {{ montoContado: string, observaciones?: string }} data
  */
 export const cerrarTurnoApi = (token, data) =>
     cajaRequest(token, '/cerrar', { method: 'POST', body: JSON.stringify(data) });
