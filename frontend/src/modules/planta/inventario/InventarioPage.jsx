@@ -477,7 +477,7 @@ export default function InventarioPage() {
                 >
                     <Lock className="size-4 shrink-0 mt-0.5 text-[#0369a1]" aria-hidden="true" />
                     <span>
-                        <strong>Inventario conectado a BD (`inventario_bidon`, 5 stocks).</strong> Llenado rápido, declaración y anulación de mermas activos en vivo. <em>Cuadre diario</em> se habilitará tras completar liquidación y Caja.
+                        <strong>Inventario conectado a BD (`inventario_bidon`, 5 stocks).</strong> Llenado rápido, declaración/anulación de mermas y <em>Cuadre diario</em> activos en vivo.
                     </span>
                 </div>
             )}
@@ -552,7 +552,7 @@ export default function InventarioPage() {
                                 <tbody className="divide-y divide-slate-100">
                                     {mermasBackend.map((m) => (
                                         <tr key={m.idMerma}>
-                                            <td className="py-2 pr-3 font-mono text-slate-700">#{m.idMerma}</td>
+                                            <td className="py-2 pr-3 tabular-nums text-slate-700">#{m.idMerma}</td>
                                             <td className="py-2 pr-3">
                                                 <div className="font-semibold text-slate-900">{m.origenMerma}</div>
                                                 <div className="text-[11px] text-slate-500">

@@ -254,8 +254,8 @@ try {
             onLiquidarChofer: () => {}
         })
     );
-    assert(htmlChoferesEmpty.includes('No hay unidades de reparto en ruta'), 'LiquidacionChoferesTab shows clear empty state');
-    assert(htmlChoferesEmpty.includes('No se registran choferes pendientes de liquidación'), 'LiquidacionChoferesTab empty explanation is displayed');
+    assert(htmlChoferesEmpty.includes('No hay rutas completadas o liquidadas'), 'LiquidacionChoferesTab shows clear empty state');
+    assert(htmlChoferesEmpty.includes('Cuando un chofer finalice su reparto aparecerá aquí para liquidación.'), 'LiquidacionChoferesTab empty explanation is displayed');
 
     // 3.2 GastosCajaChicaTab with empty array []
     const htmlGastosEmpty = renderToStaticMarkup(
@@ -265,9 +265,9 @@ try {
             onOpenModalGasto: () => {}
         })
     );
-    assert(htmlGastosEmpty.includes('No hay egresos registrados en este turno'), 'GastosCajaChicaTab shows empty state table row');
-    assert(htmlGastosEmpty.includes('Sin egresos'), 'GastosCajaChicaTab shows "Sin egresos" card when no expenses');
-    assert(htmlGastosEmpty.includes('Gaveta física intacta'), 'GastosCajaChicaTab shows "Gaveta física intacta" subtitle');
+    assert(htmlGastosEmpty.includes('No hay gastos registrados en este turno'), 'GastosCajaChicaTab shows empty state table row');
+    assert(htmlGastosEmpty.includes('Sin gastos'), 'GastosCajaChicaTab shows "Sin gastos" empty heading when no expenses');
+    assert(htmlGastosEmpty.includes('Caja chica sin salidas.'), 'GastosCajaChicaTab shows "Caja chica sin salidas." subtitle');
 
     // 3.3 HistorialMovimientosTab with empty arrays []
     const htmlHistorialEmpty = renderToStaticMarkup(
