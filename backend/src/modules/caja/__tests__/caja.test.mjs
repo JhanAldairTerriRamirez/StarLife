@@ -5,6 +5,8 @@ import {
     validarApertura,
     validarGasto,
     validarAnulacionGasto,
+    validarLiquidacion,
+    validarResolucionIncidencia,
     dineroEnCentimos,
 } from '../caja.validation.js';
 import { CajaService } from '../caja.service.js';
@@ -170,4 +172,53 @@ test('CajaService garantiza apertura única global, gastos con requestId y anula
 
     const g2 = await service.registrarGasto(3, { categoriaId: 'otro', descripcion: 'Compra agua', monto: '90.00' });
     assert.equal(g2.gasto.monto, 90);
+});
+
+test('Parte 3 Liquidación y Resumen: separa esperados de llenos/vacíos, evita doble conteo de mermas y valida resoluciones', () => {
+    assert.throws(() => validarLiquidacion({ mermasAdicionales: 1, motivoMerma: 'abc' }));
+    assert.throws(() => validarResolucionIncidencia({ accionResolucion: 'Inventada', motivoResolucion: 'Valido' }));
+    assert.equal(
+        validarResolucionIncidencia({ accionResolucion: 'Baja por Pérdida', motivoResolucion: 'Envase perdido en ruta' }).accionResolucion,
+        'Baja por Pérdida'
+    );
+
+    const svc = new CajaService({});
+    const resumen = svc._resumirHojaRutaParaLiquidacion({
+        id_hoja_ruta: 10,
+        codigo_ruta: 'HR-TEST-10',
+        turno_despacho: 'Mañana',
+        fecha_despacho: new Date('2026-11-30T00:00:00.000Z'),
+        estado_ruta: 'Completada',
+        bidones_cargados_salida: 12,
+        usuario: { nombre_completo: 'Chofer Test' },
+        vehiculo: { placa_rodaje: 'H1-111', marca_modelo: 'Camioneta' },
+        registro_merma: [
+            { id_merma: 50, cantidad_deteriorada: 1, tipo_contenido: 'Lleno', estado_merma: 'Activa' },
+        ],
+        parada_ruta: [
+            {
+                id_parada: 101,
+                estado_visita: 'Visitado y Entregado',
+                cobranza_realizada: '80.00',
+                registro_merma: [
+                    { id_merma: 50, cantidad_deteriorada: 1, tipo_contenido: 'Lleno', estado_merma: 'Activa' },
+                    { id_merma: 51, cantidad_deteriorada: 2, tipo_contenido: 'Vacío', estado_merma: 'Activa' },
+                    { id_merma: 52, cantidad_deteriorada: 3, tipo_contenido: 'Vacío', estado_merma: 'Anulada' },
+                ],
+                pedido: {
+                    detalle_pedido: [{ cantidad: 8, producto: { codigo_producto: 'BID-20L-PUR', es_retornable: true } }],
+                    intercambio_envases: { bidones_entregados_llenos: 8, bidones_recibidos_vacios: 6 },
+                },
+            },
+        ],
+    });
+
+    assert.equal(resumen.mermasRutaLlenos, 1);
+    assert.equal(resumen.mermasRutaVacios, 2);
+    assert.equal(resumen.mermasRutaRegistradas, 3);
+    // 12 cargados - 8 entregados - 1 merma lleno = 3 llenos esperados
+    assert.equal(resumen.llenosDevueltosEsperados, 3);
+    // 6 vacíos recogidos - 2 merma vacía = 4 vacíos esperados
+    assert.equal(resumen.vaciosEsperados, 4);
+    assert.equal(resumen.efectivoRecaudado, 80);
 });

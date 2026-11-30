@@ -30,3 +30,14 @@ export const registrarGastoApi = (token, data) =>
 
 export const anularGastoApi = (token, idGasto, data) =>
     cajaRequest(token, `/gastos/${idGasto}/anular`, { method: 'POST', body: JSON.stringify(data) });
+
+export const getRutasPendientesApi = (token) => cajaRequest(token, '/rutas-pendientes');
+
+export const liquidarRutaApi = (token, idHojaRuta, data) =>
+    cajaRequest(token, `/rutas/${idHojaRuta}/liquidar`, { method: 'POST', body: JSON.stringify(data) });
+
+export const getIncidenciasApi = (token, estado) =>
+    cajaRequest(token, estado ? `/incidencias?estado=${encodeURIComponent(estado)}` : '/incidencias');
+
+export const resolverIncidenciaApi = (token, idIncidencia, data) =>
+    cajaRequest(token, `/incidencias/${idIncidencia}/resolver`, { method: 'POST', body: JSON.stringify(data) });

@@ -49,3 +49,49 @@ export async function anularGasto(req, res, next) {
         next(e);
     }
 }
+
+export async function rutasPendientes(req, res, next) {
+    try {
+        const data = await cajaService.obtenerRutasPendientes();
+        res.json({ success: true, data });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function liquidarRuta(req, res, next) {
+    try {
+        const data = await cajaService.liquidarRuta(req.user.id_usuario, req.params.idHojaRuta, req.body);
+        res.status(data.idempotente ? 200 : 201).json({
+            success: true,
+            message: data.idempotente
+                ? 'Liquidación ya registrada previamente (idempotente).'
+                : 'Ruta liquidada correctamente en Caja e Inventario.',
+            data,
+        });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function listarIncidencias(req, res, next) {
+    try {
+        const data = await cajaService.listarIncidencias({ estado: req.query.estado });
+        res.json({ success: true, data });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function resolverIncidencia(req, res, next) {
+    try {
+        const data = await cajaService.resolverIncidencia(req.user.id_usuario, req.params.idIncidencia, req.body);
+        res.json({
+            success: true,
+            message: 'Incidencia operativa resuelta y auditada.',
+            data,
+        });
+    } catch (e) {
+        next(e);
+    }
+}

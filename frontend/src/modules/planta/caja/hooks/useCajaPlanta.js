@@ -6,6 +6,10 @@ import {
     abrirTurnoApi,
     registrarGastoApi,
     anularGastoApi,
+    getRutasPendientesApi,
+    liquidarRutaApi,
+    getIncidenciasApi,
+    resolverIncidenciaApi,
 } from '../../../../api/caja.api';
 import {
     obtenerPedidos,
@@ -38,12 +42,16 @@ export function useCajaPlanta() {
     const [cargando, setCargando] = useState(false);
     const [guardando, setGuardando] = useState(false);
 
-    // 2. Pedidos / Choferes (Partes 3 y 4 conectarán sus endpoints reales)
+    // 2. Rutas e Incidencias reales (Parte 3) + Pagos (Parte 4)
     const [pedidos, setPedidos] = useState(() => obtenerPedidos());
     const [choferes, setChoferes] = useState([]);
+    const [incidencias, setIncidencias] = useState([]);
+
+    const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
+    const puedeResolverIncidencias = ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario);
 
     // 3. UI States
-    const [tabActiva, setTabActiva] = useState('gastos');
+    const [tabActiva, setTabActiva] = useState('choferes');
     const [busqueda, setBusqueda] = useState('');
     const [pedidoSeleccionadoId, setPedidoSeleccionadoId] = useState(null);
     const [notificacion, setNotificacion] = useState(null);
@@ -56,9 +64,15 @@ export function useCajaPlanta() {
         if (!token) return;
         setCargando(true);
         try {
-            const data = await getTurnoActivoApi(token);
-            setTurno(data?.turno || TURNO_CERRADO_VACIO);
-            setGastos(Array.isArray(data?.gastos) ? data.gastos : []);
+            const [dataTurno, dataRutas, dataInc] = await Promise.all([
+                getTurnoActivoApi(token),
+                getRutasPendientesApi(token).catch(() => ({ rutas: [] })),
+                getIncidenciasApi(token).catch(() => ({ incidencias: [] })),
+            ]);
+            setTurno(dataTurno?.turno || TURNO_CERRADO_VACIO);
+            setGastos(Array.isArray(dataTurno?.gastos) ? dataTurno.gastos : []);
+            setChoferes(Array.isArray(dataRutas?.rutas) ? dataRutas.rutas : []);
+            setIncidencias(Array.isArray(dataInc?.incidencias) ? dataInc.incidencias : []);
         } catch (err) {
             toast.error(err.message || 'No se pudo consultar el estado de Caja.');
         } finally {
@@ -199,9 +213,54 @@ export function useCajaPlanta() {
         setPedidos(obtenerPedidos());
     }, []);
 
-    const liquidarChofer = useCallback(() => {
-        toast.info('La liquidación de rutas en Caja se habilitará al completar la Parte 3.');
-    }, []);
+    const liquidarChofer = useCallback(
+        async (idHojaRuta, datosLiquidacion) => {
+            if (!token) return false;
+            setGuardando(true);
+            try {
+                const res = await liquidarRutaApi(token, idHojaRuta, datosLiquidacion);
+                await cargarEstadoCaja();
+                const ef = Number(res?.liquidacion?.total_efectivo_rendido ?? datosLiquidacion?.efectivoRendido ?? 0);
+                setNotificacion({
+                    tipo: (res?.incidencias?.length || 0) > 0 ? 'alerta' : 'exito',
+                    titulo: (res?.incidencias?.length || 0) > 0 ? 'Ruta Liquidada con Observaciones' : 'Ruta Liquidada Conforme',
+                    mensaje: `Efectivo ingresado a caja: S/ ${ef.toFixed(2)}.`,
+                });
+                toast.success(`Liquidación guardada: S/ ${ef.toFixed(2)}`);
+                return true;
+            } catch (err) {
+                toast.error(err.message || 'No se pudo liquidar la ruta.');
+                return false;
+            } finally {
+                setGuardando(false);
+            }
+        },
+        [token, cargarEstadoCaja]
+    );
+
+    const resolverIncidencia = useCallback(
+        async (idIncidencia, payload) => {
+            if (!token) return false;
+            setGuardando(true);
+            try {
+                await resolverIncidenciaApi(token, idIncidencia, payload);
+                await cargarEstadoCaja();
+                setNotificacion({
+                    tipo: 'exito',
+                    titulo: 'Incidencia Resuelta',
+                    mensaje: `Se aplicó "${payload.accionResolucion}" y se actualizó la auditoría.`,
+                });
+                toast.success('Incidencia resuelta correctamente.');
+                return true;
+            } catch (err) {
+                toast.error(err.message || 'No se pudo resolver la incidencia.');
+                return false;
+            } finally {
+                setGuardando(false);
+            }
+        },
+        [token, cargarEstadoCaja]
+    );
 
     const cerrarTurnoConArqueo = useCallback(() => {
         toast.info('El cierre de caja con arqueo en BD se habilitará en la Parte 4.');
@@ -209,10 +268,12 @@ export function useCajaPlanta() {
 
     return {
         cajeroNombre: user?.nombre_completo || user?.nombre || 'Cajero',
+        puedeResolverIncidencias,
         turno,
         pedidos,
         gastos,
         choferes,
+        incidencias,
         cargando,
         guardando,
         tabActiva,
@@ -240,6 +301,7 @@ export function useCajaPlanta() {
         validarPago,
         rechazarPago,
         liquidarChofer,
+        resolverIncidencia,
         registrarNuevoGasto,
         anularGasto,
         cerrarTurnoConArqueo,

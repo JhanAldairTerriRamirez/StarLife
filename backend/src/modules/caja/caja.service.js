@@ -3,6 +3,8 @@ import {
     validarApertura,
     validarGasto,
     validarAnulacionGasto,
+    validarLiquidacion,
+    validarResolucionIncidencia,
     centimos,
     formatoDinero,
     descomponerDescripcion,
@@ -268,6 +270,777 @@ export class CajaService {
                 });
 
                 return { gasto: transformarGasto(actualizado) };
+            },
+            { maxWait: 10000, timeout: 25000 }
+        );
+    }
+
+    /**
+     * Calcula los totales esperados y reales de una hoja_ruta sin compensar llenos con vacíos ni mermas duplicadas.
+     */
+    _resumirHojaRutaParaLiquidacion(r) {
+        const paradas = r.parada_ruta || [];
+        const paradasEntregadas = paradas.filter(
+            (p) => p.estado_visita === 'Visitado y Entregado' || p.estado_visita === 'Entregado'
+        );
+        const cobranzaEsperadaCent = paradasEntregadas.reduce((s, p) => s + centimos(p.cobranza_realizada), 0);
+
+        let llenosEntregados = 0;
+        let vaciosRecibidosRuta = 0;
+
+        for (const p of paradasEntregadas) {
+            const ped = p.pedido || {};
+            const dets = ped.detalle_pedido || [];
+            let recargas = 0;
+            for (const d of dets) {
+                const cod = d.producto?.codigo_producto || '';
+                if (cod.includes('PUR') || d.producto?.es_retornable) {
+                    recargas += Number(d.cantidad || 0);
+                }
+            }
+            if (recargas === 0 && ped.intercambio_envases) {
+                recargas = Number(ped.intercambio_envases.bidones_entregados_llenos || 0);
+            }
+            llenosEntregados += recargas;
+            vaciosRecibidosRuta += Number(ped.intercambio_envases?.bidones_recibidos_vacios || 0);
+        }
+
+        // Deduplicar mermas activas de ruta (por parada + directas de hoja_ruta)
+        const mermasMap = new Map();
+        for (const p of paradas) {
+            for (const m of p.registro_merma || []) {
+                if (m.estado_merma !== 'Anulada') mermasMap.set(m.id_merma, m);
+            }
+        }
+        for (const m of r.registro_merma || []) {
+            if (m.estado_merma !== 'Anulada') mermasMap.set(m.id_merma, m);
+        }
+
+        let mermasRutaLlenos = 0;
+        let mermasRutaVacios = 0;
+        for (const m of mermasMap.values()) {
+            const cant = Number(m.cantidad_deteriorada || 0);
+            if (m.tipo_contenido === 'Lleno') mermasRutaLlenos += cant;
+            else mermasRutaVacios += cant;
+        }
+        const mermasRutaRegistradas = mermasRutaLlenos + mermasRutaVacios;
+
+        const salida = Number(r.bidones_cargados_salida || 0);
+        const llenosDevueltosEsperados = Math.max(0, salida - llenosEntregados - mermasRutaLlenos);
+        const vaciosEsperados = Math.max(0, vaciosRecibidosRuta - mermasRutaVacios);
+
+        const liq = r.liquidacion_ruta || null;
+        return {
+            id: r.id_hoja_ruta,
+            idHojaRuta: r.id_hoja_ruta,
+            codigoRuta: r.codigo_ruta,
+            nombre: r.usuario?.nombre_completo || 'Chofer',
+            chofer: r.usuario?.nombre_completo || 'Chofer',
+            unidad: r.vehiculo ? `${r.vehiculo.placa_rodaje} · ${r.vehiculo.marca_modelo}` : 'Unidad asignada',
+            ruta: `${r.codigo_ruta} · Turno ${r.turno_despacho}`,
+            turno: r.turno_despacho,
+            fecha: fmtFecha(r.fecha_despacho),
+            estado: r.estado_ruta === 'Liquidada' ? 'LIQUIDADO' : 'EN_RUTA',
+            estadoRuta: r.estado_ruta,
+            puedeLiquidar: r.estado_ruta === 'Completada',
+            liquidado: r.estado_ruta === 'Liquidada',
+            pedidosTotal: paradas.length,
+            pedidosEntregados: paradasEntregadas.length,
+            bidonesCargadosSalida: salida,
+            llenosEntregados,
+            vaciosRecibidosRuta,
+            mermasRutaLlenos,
+            mermasRutaVacios,
+            mermasRutaRegistradas,
+            llenosDevueltosEsperados,
+            vaciosEsperados,
+            envasesEntregados: salida,
+            envasesRecogidos: vaciosEsperados,
+            envasesPendientes: llenosDevueltosEsperados,
+            efectivoRecaudado: cobranzaEsperadaCent / 100,
+            liquidacion: liq
+                ? {
+                      idLiquidacion: liq.id_liquidacion,
+                      estadoLiquidacion: liq.estado_liquidacion,
+                      totalCobranzaEsperada: Number(liq.total_cobranza_esperada),
+                      totalEfectivoRendido: Number(liq.total_efectivo_rendido),
+                      diferenciaEfectivo: Number(liq.diferencia_efectivo),
+                      llenosDevueltosEsperados: liq.llenos_devueltos_esperados,
+                      llenosDevueltos: liq.llenos_devueltos,
+                      diferenciaLlenos: liq.diferencia_llenos,
+                      vaciosEsperados: liq.vacios_esperados,
+                      bidonesRetorno: liq.bidones_retorno,
+                      diferenciaVacios: liq.diferencia_vacios,
+                      mermasRutaRegistradas: liq.mermas_ruta_registradas,
+                      mermasAdicionalesLiquidacion: liq.mermas_adicionales_liquidacion,
+                      observaciones: liq.observaciones || null,
+                      incidenciasPendientes: (liq.incidencia_operativa || []).filter((i) => i.estado === 'Pendiente').length,
+                  }
+                : null,
+        };
+    }
+
+    /**
+     * Lista rutas Completadas listas para liquidar y liquidadas recientes con sus cálculos separados.
+     */
+    async obtenerRutasPendientes() {
+        const [turno, rutas] = await Promise.all([
+            this.db.caja_turno.findFirst({
+                where: { estado_caja: 'Abierta' },
+                select: { id_caja_turno: true },
+            }),
+            this.db.hoja_ruta.findMany({
+                where: { estado_ruta: { in: ['Completada', 'Liquidada'] } },
+                include: {
+                    usuario: { select: { id_usuario: true, nombre_completo: true } },
+                    vehiculo: { select: { placa_rodaje: true, marca_modelo: true } },
+                    registro_merma: true,
+                    liquidacion_ruta: {
+                        include: { incidencia_operativa: true },
+                    },
+                    parada_ruta: {
+                        include: {
+                            registro_merma: true,
+                            pedido: {
+                                include: {
+                                    detalle_pedido: { include: { producto: true } },
+                                    intercambio_envases: true,
+                                    pago: true,
+                                },
+                            },
+                        },
+                    },
+                },
+                orderBy: [{ estado_ruta: 'asc' }, { fecha_despacho: 'desc' }, { id_hoja_ruta: 'desc' }],
+                take: 30,
+            }),
+        ]);
+
+        return {
+            turnoId: turno?.id_caja_turno || null,
+            rutas: rutas.map((r) => this._resumirHojaRutaParaLiquidacion(r)),
+        };
+    }
+
+    /**
+     * Liquida integralmente una ruta Completada contra caja abierta, guardando dinero, llenos, vacíos y mermas adicionales por separado.
+     */
+    async liquidarRuta(idUsuario, idHojaRuta, body) {
+        const idRuta = Number(idHojaRuta);
+        if (!Number.isInteger(idRuta) || idRuta <= 0) {
+            throw errorHTTP('ID de hoja de ruta inválido.', 400);
+        }
+        const datos = validarLiquidacion(body);
+
+        const ejecutar = async () =>
+            this.db.$transaction(
+                async (tx) => {
+                    await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, CAST(${idRuta} AS INTEGER))::text AS locked`;
+
+                    if (datos.requestId) {
+                        const prevLiq = await tx.liquidacion_ruta.findFirst({
+                            where: { request_id: datos.requestId },
+                            include: { incidencia_operativa: true },
+                        });
+                        if (prevLiq) {
+                            return { liquidacion: prevLiq, idempotente: true };
+                        }
+                    }
+
+                    const turnos = await tx.$queryRaw`
+                        SELECT id_caja_turno, id_usuario_cajero, total_efectivo_caja, estado_caja
+                        FROM caja_turno
+                        WHERE estado_caja = 'Abierta'
+                        ORDER BY fecha_apertura DESC
+                        LIMIT 1
+                        FOR UPDATE
+                    `;
+                    const turno = turnos?.[0] || null;
+                    if (!turno) {
+                        throw errorHTTP('No hay ningún turno de caja abierto. Abre la caja antes de liquidar rutas.', 403);
+                    }
+
+                    await tx.$queryRaw`
+                        SELECT id_hoja_ruta FROM hoja_ruta WHERE id_hoja_ruta = CAST(${idRuta} AS INTEGER) FOR UPDATE
+                    `;
+
+                    const ruta = await tx.hoja_ruta.findUnique({
+                        where: { id_hoja_ruta: idRuta },
+                        include: {
+                            usuario: { select: { id_usuario: true, nombre_completo: true } },
+                            vehiculo: true,
+                            registro_merma: true,
+                            parada_ruta: {
+                                include: {
+                                    registro_merma: true,
+                                    pedido: {
+                                        include: {
+                                            detalle_pedido: { include: { producto: true } },
+                                            intercambio_envases: true,
+                                            pago: true,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    });
+                    if (!ruta) throw errorHTTP(`Ruta #${idRuta} no encontrada.`, 404);
+                    if (ruta.estado_ruta === 'Liquidada') {
+                        throw errorHTTP(`La ruta ${ruta.codigo_ruta} ya fue liquidada previamente.`, 409);
+                    }
+                    if (ruta.estado_ruta !== 'Completada') {
+                        throw errorHTTP(`La ruta debe estar Completada para liquidar (estado actual: "${ruta.estado_ruta}").`, 409);
+                    }
+
+                    // Lock inventario_bidon
+                    await tx.$queryRaw`
+                        SELECT id_inventario FROM inventario_bidon ORDER BY id_inventario DESC LIMIT 1 FOR UPDATE
+                    `;
+                    const balance = await tx.inventario_bidon.findFirst({
+                        orderBy: { id_inventario: 'desc' },
+                    });
+                    if (!balance) {
+                        throw errorHTTP('No existe registro maestro inicial en inventario_bidon.', 404);
+                    }
+                    const sLlenos = Number(balance.stock_llenos_planta || 0);
+                    const sVacios = Number(balance.stock_vacios_planta || 0);
+                    const sEnRuta = Number(balance.stock_en_ruta || 0);
+                    const sCustodia = Number(balance.stock_clientes_custodia || 0);
+                    const sMermas = Number(balance.stock_mermas_bajas || 0);
+                    const sTotal = Number(balance.total_parque_empresa || 0);
+                    if (sLlenos + sVacios + sEnRuta + sCustodia + sMermas !== sTotal) {
+                        throw errorHTTP('Inconsistencia previa en balance patrimonial de inventario.', 409);
+                    }
+
+                    const resumen = this._resumirHojaRutaParaLiquidacion(ruta);
+                    const cobranzaEspCent = centimos(resumen.efectivoRecaudado);
+                    const efectivoFinalCent = datos.efectivoRendidoCent !== null ? datos.efectivoRendidoCent : cobranzaEspCent;
+                    const difEfectivoCent = efectivoFinalCent - cobranzaEspCent;
+
+                    const mermasAdic = datos.mermasAdicionales;
+                    const adicLleno = mermasAdic > 0 && datos.tipoContenidoMermaAdicional === 'Lleno' ? mermasAdic : 0;
+                    const adicVacio = mermasAdic > 0 && datos.tipoContenidoMermaAdicional !== 'Lleno' ? mermasAdic : 0;
+
+                    const llenosEsperados = Math.max(0, resumen.llenosDevueltosEsperados - adicLleno);
+                    const vaciosEsperados = Math.max(0, resumen.vaciosEsperados - adicVacio);
+
+                    const llenosContados = datos.llenosDevueltos !== null ? datos.llenosDevueltos : llenosEsperados;
+                    const vaciosContados = datos.vaciosDevueltos !== null ? datos.vaciosDevueltos : vaciosEsperados;
+
+                    const difLlenos = llenosContados - llenosEsperados;
+                    const difVacios = vaciosContados - vaciosEsperados;
+                    const difEnvases = difLlenos + difVacios;
+
+                    const hayDiferencia = difEfectivoCent !== 0 || difLlenos !== 0 || difVacios !== 0;
+                    if (hayDiferencia && (!datos.observaciones || datos.observaciones.length < 5)) {
+                        throw errorHTTP(
+                            'Existe una diferencia en efectivo, llenos o vacíos respecto a lo esperado. Ingresa una observación obligatoria (mínimo 5 caracteres).',
+                            400
+                        );
+                    }
+
+                    const retornarLlenos = Math.min(llenosContados, llenosEsperados);
+                    const retornarVacios = Math.min(vaciosContados, vaciosEsperados);
+                    const debitarDeEnRuta = retornarLlenos + retornarVacios + mermasAdic;
+
+                    if (debitarDeEnRuta > sEnRuta) {
+                        throw errorHTTP(
+                            `Stock en ruta insuficiente (${sEnRuta} bid.) para devolver ${debitarDeEnRuta} bidón(es). Verifica si esta ruta salió sin descuento previo de inventario.`,
+                            409
+                        );
+                    }
+
+                    const ahora = new Date();
+
+                    if (debitarDeEnRuta > 0) {
+                        await tx.inventario_bidon.update({
+                            where: { id_inventario: balance.id_inventario },
+                            data: {
+                                stock_llenos_planta: sLlenos + retornarLlenos,
+                                stock_vacios_planta: sVacios + retornarVacios,
+                                stock_en_ruta: sEnRuta - debitarDeEnRuta,
+                                stock_mermas_bajas: sMermas + mermasAdic,
+                                fecha_balance: ahora,
+                            },
+                        });
+                    }
+
+                    if (retornarLlenos > 0) {
+                        await tx.movimiento_inventario.create({
+                            data: {
+                                id_inventario: balance.id_inventario,
+                                tipo_movimiento: 'Devolución de Llenos desde Ruta',
+                                cantidad_bidones: retornarLlenos,
+                                origen_ubicacion: 'Unidades en Reparto',
+                                destino_ubicacion: 'Almacén Llenos Planta',
+                                id_usuario: idUsuario,
+                                id_hoja_ruta: idRuta,
+                            },
+                        });
+                    }
+
+                    if (retornarVacios > 0) {
+                        await tx.movimiento_inventario.create({
+                            data: {
+                                id_inventario: balance.id_inventario,
+                                tipo_movimiento: 'Retorno de Vacíos desde Ruta',
+                                cantidad_bidones: retornarVacios,
+                                origen_ubicacion: 'Unidades en Reparto',
+                                destino_ubicacion: 'Patio de Vacíos Planta',
+                                id_usuario: idUsuario,
+                                id_hoja_ruta: idRuta,
+                            },
+                        });
+                    }
+
+                    if (mermasAdic > 0) {
+                        const movMerma = await tx.movimiento_inventario.create({
+                            data: {
+                                id_inventario: balance.id_inventario,
+                                tipo_movimiento: 'Baja Definitiva por Merma',
+                                cantidad_bidones: mermasAdic,
+                                origen_ubicacion: 'Unidades en Reparto',
+                                destino_ubicacion: 'Almacén Mermas',
+                                id_usuario: idUsuario,
+                                id_hoja_ruta: idRuta,
+                            },
+                        });
+                        await tx.registro_merma.create({
+                            data: {
+                                id_parada: null,
+                                id_hoja_ruta: idRuta,
+                                origen_merma: 'Ruta Reparto',
+                                stock_origen: 'En Ruta',
+                                tipo_contenido: datos.tipoContenidoMermaAdicional,
+                                cantidad_deteriorada: mermasAdic,
+                                tipo_falla_rotura: datos.tipoFallaMerma,
+                                motivo_baja: datos.motivoMerma,
+                                estado_merma: 'Activa',
+                                id_usuario_responsable: idUsuario,
+                                id_movimiento: movMerma.id_movimiento,
+                            },
+                        });
+                    }
+
+                    await tx.hoja_ruta.update({
+                        where: { id_hoja_ruta: idRuta },
+                        data: {
+                            estado_ruta: 'Liquidada',
+                            bidones_retornados_vacios: vaciosContados,
+                            total_efectivo_rendido: formatoDinero(efectivoFinalCent),
+                        },
+                    });
+
+                    const nuevoTotalEfectivoCaja = centimos(turno.total_efectivo_caja) + efectivoFinalCent;
+                    await tx.caja_turno.update({
+                        where: { id_caja_turno: turno.id_caja_turno },
+                        data: { total_efectivo_caja: formatoDinero(nuevoTotalEfectivoCaja) },
+                    });
+
+                    const liq = await tx.liquidacion_ruta.create({
+                        data: {
+                            id_hoja_ruta: idRuta,
+                            id_caja_turno: turno.id_caja_turno,
+                            id_usuario_cajero: idUsuario,
+                            fecha_liquidacion: ahora,
+                            total_cobranza_esperada: formatoDinero(cobranzaEspCent),
+                            total_efectivo_rendido: formatoDinero(efectivoFinalCent),
+                            diferencia_efectivo: formatoDinero(difEfectivoCent),
+                            bidones_salida: resumen.bidonesCargadosSalida,
+                            bidones_retorno: vaciosContados,
+                            diferencia_envases: difEnvases,
+                            llenos_devueltos_esperados: llenosEsperados,
+                            llenos_devueltos: llenosContados,
+                            diferencia_llenos: difLlenos,
+                            vacios_esperados: vaciosEsperados,
+                            diferencia_vacios: difVacios,
+                            mermas_ruta_registradas: resumen.mermasRutaRegistradas,
+                            mermas_adicionales_liquidacion: mermasAdic,
+                            observaciones: datos.observaciones || null,
+                            estado_liquidacion: hayDiferencia ? 'Observada' : 'Conforme',
+                            ...(datos.requestId ? { request_id: datos.requestId } : {}),
+                        },
+                    });
+
+                    const incidenciasCreadas = [];
+                    if (difEfectivoCent !== 0) {
+                        incidenciasCreadas.push(
+                            await tx.incidencia_operativa.create({
+                                data: {
+                                    origen: 'Liquidación Ruta',
+                                    id_liquidacion: liq.id_liquidacion,
+                                    tipo_diferencia: 'Dinero',
+                                    valor_diferencia: formatoDinero(difEfectivoCent),
+                                    motivo: datos.observaciones,
+                                    estado: 'Pendiente',
+                                },
+                            })
+                        );
+                    }
+                    if (difLlenos !== 0) {
+                        incidenciasCreadas.push(
+                            await tx.incidencia_operativa.create({
+                                data: {
+                                    origen: 'Liquidación Ruta',
+                                    id_liquidacion: liq.id_liquidacion,
+                                    tipo_diferencia: 'Llenos',
+                                    valor_diferencia: String(difLlenos),
+                                    motivo: datos.observaciones,
+                                    estado: 'Pendiente',
+                                },
+                            })
+                        );
+                    }
+                    if (difVacios !== 0) {
+                        incidenciasCreadas.push(
+                            await tx.incidencia_operativa.create({
+                                data: {
+                                    origen: 'Liquidación Ruta',
+                                    id_liquidacion: liq.id_liquidacion,
+                                    tipo_diferencia: 'Vacíos',
+                                    valor_diferencia: String(difVacios),
+                                    motivo: datos.observaciones,
+                                    estado: 'Pendiente',
+                                },
+                            })
+                        );
+                    }
+
+                    // Vincular pagos en efectivo de entregas conformes si aplica
+                    if (difEfectivoCent === 0) {
+                        for (const p of ruta.parada_ruta || []) {
+                            if (p.estado_visita !== 'Visitado y Entregado') continue;
+                            const pg = (p.pedido?.pago || [])[0];
+                            if (pg && pg.metodo_pago === 'Efectivo' && pg.estado_pago === 'Pendiente') {
+                                await tx.pago.update({
+                                    where: { id_pago: pg.id_pago },
+                                    data: {
+                                        estado_pago: 'Validado',
+                                        id_caja_turno: turno.id_caja_turno,
+                                        id_usuario_validador: idUsuario,
+                                    },
+                                });
+                            }
+                        }
+                    }
+
+                    return {
+                        liquidacion: liq,
+                        incidencias: incidenciasCreadas,
+                        idempotente: false,
+                    };
+                },
+                { maxWait: 10000, timeout: 25000 }
+            );
+
+        try {
+            return await ejecutar();
+        } catch (err) {
+            if (err?.code === 'P2002' && datos.requestId) {
+                const prevLiq = await this.db.liquidacion_ruta.findFirst({
+                    where: { request_id: datos.requestId },
+                    include: { incidencia_operativa: true },
+                });
+                if (prevLiq) return { liquidacion: prevLiq, idempotente: true };
+            }
+            throw err;
+        }
+    }
+
+    /**
+     * Lista incidencias operativas (Liquidación Ruta, Entrega Ruta, Cierre Caja, Cuadre Inventario).
+     */
+    async listarIncidencias({ estado } = {}) {
+        const where = estado ? { estado } : {};
+        const items = await this.db.incidencia_operativa.findMany({
+            where,
+            include: {
+                usuario: { select: { id_usuario: true, nombre_completo: true } },
+                liquidacion_ruta: {
+                    select: { id_hoja_ruta: true, hoja_ruta: { select: { codigo_ruta: true } } },
+                },
+                parada_ruta: {
+                    select: {
+                        id_parada: true,
+                        pedido: { select: { codigo_pedido: true } },
+                    },
+                },
+            },
+            orderBy: [{ estado: 'desc' }, { fecha_registro: 'desc' }, { id_incidencia: 'desc' }],
+            take: 100,
+        });
+
+        return {
+            incidencias: items.map((inc) => ({
+                idIncidencia: inc.id_incidencia,
+                origen: inc.origen,
+                idLiquidacion: inc.id_liquidacion,
+                idParada: inc.id_parada,
+                idCajaTurno: inc.id_caja_turno,
+                idCuadreInv: inc.id_cuadre_inv,
+                codigoReferencia:
+                    inc.liquidacion_ruta?.hoja_ruta?.codigo_ruta ||
+                    inc.parada_ruta?.pedido?.codigo_pedido ||
+                    (inc.id_caja_turno ? `Caja #${inc.id_caja_turno}` : inc.id_cuadre_inv ? `Cuadre #${inc.id_cuadre_inv}` : ''),
+                tipoDiferencia: inc.tipo_diferencia,
+                valorDiferencia: Number(inc.valor_diferencia),
+                motivo: inc.motivo,
+                estado: inc.estado,
+                accionResolucion: inc.accion_resolucion || null,
+                idMovimiento: inc.id_movimiento || null,
+                motivoResolucion: inc.motivo_resolucion || null,
+                autorizador: inc.usuario?.nombre_completo || null,
+                fechaRegistro: inc.fecha_registro,
+                fechaResolucion: inc.fecha_resolucion || null,
+            })),
+        };
+    }
+
+    /**
+     * Resuelve una incidencia operativa bajo autorización de Supervisor o Administrador, aplicando el movimiento exacto sin doble alta.
+     */
+    async resolverIncidencia(idUsuario, idIncidencia, body) {
+        const incId = Number(idIncidencia);
+        if (!Number.isInteger(incId) || incId <= 0) {
+            throw errorHTTP('ID de incidencia inválido.', 400);
+        }
+        const { accionResolucion, motivoResolucion, estadoFinal } = validarResolucionIncidencia(body);
+
+        return this.db.$transaction(
+            async (tx) => {
+                await tx.$queryRaw`
+                    SELECT id_incidencia FROM incidencia_operativa WHERE id_incidencia = CAST(${incId} AS INTEGER) FOR UPDATE
+                `;
+                const inc = await tx.incidencia_operativa.findUnique({
+                    where: { id_incidencia: incId },
+                });
+                if (!inc) throw errorHTTP('Incidencia operativa no encontrada.', 404);
+                if (inc.estado !== 'Pendiente') {
+                    throw errorHTTP(`Esta incidencia ya fue resuelta (${inc.estado}).`, 409);
+                }
+
+                const valor = Number(inc.valor_diferencia);
+                const ahora = new Date();
+                let idMovimiento = null;
+
+                if (estadoFinal === 'Rechazada' && !['Conciliado sin Ajuste Stock', 'Ajuste Dinero'].includes(accionResolucion)) {
+                    throw errorHTTP('Una incidencia rechazada no puede ejecutar movimientos de inventario.', 400);
+                }
+
+                if (inc.tipo_diferencia === 'Dinero') {
+                    if (!['Ajuste Dinero', 'Conciliado sin Ajuste Stock'].includes(accionResolucion)) {
+                        throw errorHTTP('Una incidencia de Dinero solo admite "Ajuste Dinero" o "Conciliado sin Ajuste Stock".', 400);
+                    }
+                } else {
+                    const cant = Math.round(Math.abs(valor));
+                    await tx.$queryRaw`SELECT id_inventario FROM inventario_bidon ORDER BY id_inventario DESC LIMIT 1 FOR UPDATE`;
+                    const balance = await tx.inventario_bidon.findFirst({ orderBy: { id_inventario: 'desc' } });
+                    if (!balance) throw errorHTTP('No existe registro maestro en inventario_bidon.', 404);
+
+                    const sL = Number(balance.stock_llenos_planta || 0);
+                    const sV = Number(balance.stock_vacios_planta || 0);
+                    const sR = Number(balance.stock_en_ruta || 0);
+                    const sC = Number(balance.stock_clientes_custodia || 0);
+                    const sM = Number(balance.stock_mermas_bajas || 0);
+                    const sT = Number(balance.total_parque_empresa || 0);
+                    if (sL + sV + sR + sC + sM !== sT) {
+                        throw errorHTTP('El balance patrimonial previo está descuadrado.', 409);
+                    }
+
+                    if (valor < 0) {
+                        // Faltante
+                        if (!['Recuperado a Llenos', 'Recuperado a Vacíos', 'Baja por Pérdida', 'Conciliado sin Ajuste Stock'].includes(accionResolucion)) {
+                            throw errorHTTP(`Acción "${accionResolucion}" incompatible con un faltante de ${inc.tipo_diferencia}.`, 400);
+                        }
+
+                        if (accionResolucion === 'Recuperado a Llenos') {
+                            if (inc.origen !== 'Liquidación Ruta') {
+                                throw errorHTTP('La recuperación desde ruta solo aplica a incidencias de Liquidación Ruta.', 400);
+                            }
+                            if (sR < cant) throw errorHTTP(`Stock en ruta insuficiente (${sR}) para recuperar ${cant}.`, 409);
+                            await tx.inventario_bidon.update({
+                                where: { id_inventario: balance.id_inventario },
+                                data: { stock_en_ruta: sR - cant, stock_llenos_planta: sL + cant, fecha_balance: ahora },
+                            });
+                            const mov = await tx.movimiento_inventario.create({
+                                data: {
+                                    id_inventario: balance.id_inventario,
+                                    tipo_movimiento: 'Devolución de Llenos desde Ruta',
+                                    cantidad_bidones: cant,
+                                    origen_ubicacion: 'Unidades en Reparto',
+                                    destino_ubicacion: 'Almacén Llenos Planta',
+                                    id_usuario: idUsuario,
+                                },
+                            });
+                            idMovimiento = mov.id_movimiento;
+                        } else if (accionResolucion === 'Recuperado a Vacíos') {
+                            if (inc.origen !== 'Liquidación Ruta') {
+                                throw errorHTTP('La recuperación desde ruta solo aplica a incidencias de Liquidación Ruta.', 400);
+                            }
+                            if (sR < cant) throw errorHTTP(`Stock en ruta insuficiente (${sR}) para recuperar ${cant}.`, 409);
+                            await tx.inventario_bidon.update({
+                                where: { id_inventario: balance.id_inventario },
+                                data: { stock_en_ruta: sR - cant, stock_vacios_planta: sV + cant, fecha_balance: ahora },
+                            });
+                            const mov = await tx.movimiento_inventario.create({
+                                data: {
+                                    id_inventario: balance.id_inventario,
+                                    tipo_movimiento: 'Retorno de Vacíos desde Ruta',
+                                    cantidad_bidones: cant,
+                                    origen_ubicacion: 'Unidades en Reparto',
+                                    destino_ubicacion: 'Patio de Vacíos Planta',
+                                    id_usuario: idUsuario,
+                                },
+                            });
+                            idMovimiento = mov.id_movimiento;
+                        } else if (accionResolucion === 'Baja por Pérdida') {
+                            if (inc.origen === 'Cuadre Inventario') {
+                                const desdeLlenos = inc.tipo_diferencia === 'Llenos';
+                                const disp = desdeLlenos ? sL : sV;
+                                if (disp < cant) throw errorHTTP(`Stock insuficiente en planta (${disp}) para dar de baja ${cant}.`, 409);
+                                await tx.inventario_bidon.update({
+                                    where: { id_inventario: balance.id_inventario },
+                                    data: {
+                                        ...(desdeLlenos ? { stock_llenos_planta: sL - cant } : { stock_vacios_planta: sV - cant }),
+                                        total_parque_empresa: sT - cant,
+                                        fecha_balance: ahora,
+                                    },
+                                });
+                                const mov = await tx.movimiento_inventario.create({
+                                    data: {
+                                        id_inventario: balance.id_inventario,
+                                        tipo_movimiento: 'Baja por Pérdida',
+                                        cantidad_bidones: cant,
+                                        origen_ubicacion: desdeLlenos ? 'Almacén Llenos Planta' : 'Patio de Vacíos Planta',
+                                        destino_ubicacion: 'Baja Patrimonial',
+                                        id_usuario: idUsuario,
+                                    },
+                                });
+                                idMovimiento = mov.id_movimiento;
+                            } else {
+                                if (sR < cant) throw errorHTTP(`Stock en ruta insuficiente (${sR}) para dar de baja ${cant}.`, 409);
+                                await tx.inventario_bidon.update({
+                                    where: { id_inventario: balance.id_inventario },
+                                    data: { stock_en_ruta: sR - cant, total_parque_empresa: sT - cant, fecha_balance: ahora },
+                                });
+                                const mov = await tx.movimiento_inventario.create({
+                                    data: {
+                                        id_inventario: balance.id_inventario,
+                                        tipo_movimiento: 'Baja por Pérdida',
+                                        cantidad_bidones: cant,
+                                        origen_ubicacion: 'Unidades en Reparto',
+                                        destino_ubicacion: 'Baja Patrimonial',
+                                        id_usuario: idUsuario,
+                                    },
+                                });
+                                idMovimiento = mov.id_movimiento;
+                            }
+                        }
+                    } else {
+                        // Sobrante (valor > 0)
+                        if (inc.origen === 'Entrega Ruta') {
+                            if (!['Devolución a Cliente', 'Conciliado sin Ajuste Stock'].includes(accionResolucion)) {
+                                throw errorHTTP('Un excedente de Entrega Ruta solo admite "Devolución a Cliente" o "Conciliado sin Ajuste Stock" (ya ingresó al parque en ruta).', 400);
+                            }
+                            if (accionResolucion === 'Devolución a Cliente') {
+                                if (sV < cant) {
+                                    throw errorHTTP(`No hay suficientes vacíos en planta (${sV}) para devolver ${cant} envase(s) al cliente.`, 409);
+                                }
+                                await tx.inventario_bidon.update({
+                                    where: { id_inventario: balance.id_inventario },
+                                    data: {
+                                        stock_vacios_planta: sV - cant,
+                                        total_parque_empresa: sT - cant,
+                                        fecha_balance: ahora,
+                                    },
+                                });
+                                const mov = await tx.movimiento_inventario.create({
+                                    data: {
+                                        id_inventario: balance.id_inventario,
+                                        tipo_movimiento: 'Devolución de Excedente a Cliente',
+                                        cantidad_bidones: cant,
+                                        origen_ubicacion: 'Patio de Vacíos Planta',
+                                        destino_ubicacion: 'Cliente Excedente',
+                                        id_usuario: idUsuario,
+                                    },
+                                });
+                                idMovimiento = mov.id_movimiento;
+                            }
+                        } else {
+                            if (!['Alta a Vacíos', 'Alta a Llenos', 'Conciliado sin Ajuste Stock'].includes(accionResolucion)) {
+                                throw errorHTTP(`Acción "${accionResolucion}" incompatible con un sobrante de ${inc.tipo_diferencia}.`, 400);
+                            }
+                            if (accionResolucion === 'Alta a Vacíos') {
+                                await tx.inventario_bidon.update({
+                                    where: { id_inventario: balance.id_inventario },
+                                    data: { stock_vacios_planta: sV + cant, total_parque_empresa: sT + cant, fecha_balance: ahora },
+                                });
+                                const mov = await tx.movimiento_inventario.create({
+                                    data: {
+                                        id_inventario: balance.id_inventario,
+                                        tipo_movimiento: 'Alta por Sobrante Confirmado',
+                                        cantidad_bidones: cant,
+                                        origen_ubicacion: 'Sobrante Verificado',
+                                        destino_ubicacion: 'Patio de Vacíos Planta',
+                                        id_usuario: idUsuario,
+                                    },
+                                });
+                                idMovimiento = mov.id_movimiento;
+                            } else if (accionResolucion === 'Alta a Llenos') {
+                                await tx.inventario_bidon.update({
+                                    where: { id_inventario: balance.id_inventario },
+                                    data: { stock_llenos_planta: sL + cant, total_parque_empresa: sT + cant, fecha_balance: ahora },
+                                });
+                                const mov = await tx.movimiento_inventario.create({
+                                    data: {
+                                        id_inventario: balance.id_inventario,
+                                        tipo_movimiento: 'Alta por Sobrante Confirmado',
+                                        cantidad_bidones: cant,
+                                        origen_ubicacion: 'Sobrante Verificado',
+                                        destino_ubicacion: 'Almacén Llenos Planta',
+                                        id_usuario: idUsuario,
+                                    },
+                                });
+                                idMovimiento = mov.id_movimiento;
+                            }
+                        }
+                    }
+                }
+
+                const incActualizada = await tx.incidencia_operativa.update({
+                    where: { id_incidencia: incId },
+                    data: {
+                        estado: estadoFinal,
+                        id_usuario_autorizador: idUsuario,
+                        accion_resolucion: accionResolucion,
+                        id_movimiento: idMovimiento,
+                        motivo_resolucion: motivoResolucion,
+                        fecha_resolucion: ahora,
+                    },
+                    include: { usuario: { select: { nombre_completo: true } } },
+                });
+
+                if (inc.id_liquidacion) {
+                    const pendientes = await tx.incidencia_operativa.count({
+                        where: { id_liquidacion: inc.id_liquidacion, estado: 'Pendiente' },
+                    });
+                    if (pendientes === 0) {
+                        await tx.liquidacion_ruta.update({
+                            where: { id_liquidacion: inc.id_liquidacion },
+                            data: { estado_liquidacion: 'Ajustada' },
+                        });
+                    }
+                }
+
+                return {
+                    incidencia: {
+                        idIncidencia: incActualizada.id_incidencia,
+                        estado: incActualizada.estado,
+                        accionResolucion: incActualizada.accion_resolucion,
+                        idMovimiento: incActualizada.id_movimiento,
+                        autorizador: incActualizada.usuario?.nombre_completo || null,
+                    },
+                };
             },
             { maxWait: 10000, timeout: 25000 }
         );

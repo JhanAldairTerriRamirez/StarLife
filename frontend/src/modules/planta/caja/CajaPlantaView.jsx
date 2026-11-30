@@ -14,10 +14,12 @@ import { FIGMA_ICONS } from '../../../assets/figma';
 export default function CajaPlantaView() {
     const {
         cajeroNombre,
+        puedeResolverIncidencias,
         turno,
         pedidos,
         gastos,
         choferes,
+        incidencias,
         guardando,
         tabActiva,
         setTabActiva,
@@ -41,11 +43,13 @@ export default function CajaPlantaView() {
         validarPago,
         rechazarPago,
         liquidarChofer,
+        resolverIncidencia,
         registrarNuevoGasto,
         anularGasto,
         cerrarTurnoConArqueo
     } = useCajaPlanta();
 
+    const rutasPorLiquidarCount = choferes.filter((c) => c.puedeLiquidar).length;
     const tabs = [
         {
             id: 'digitales',
@@ -57,7 +61,7 @@ export default function CajaPlantaView() {
             id: 'choferes',
             label: 'Liquidación de choferes',
             iconSrc: FIGMA_ICONS.tabChoferes,
-            badge: 0
+            badge: rutasPorLiquidarCount
         },
         {
             id: 'gastos',
@@ -188,7 +192,12 @@ export default function CajaPlantaView() {
             {tabActiva === 'choferes' && (
                 <LiquidacionChoferesTab
                     choferes={choferes}
+                    incidencias={incidencias}
+                    turnoAbierto={turno.estado === 'ABIERTO'}
+                    puedeResolverIncidencias={puedeResolverIncidencias}
                     onLiquidarChofer={liquidarChofer}
+                    onResolverIncidencia={resolverIncidencia}
+                    guardando={guardando}
                 />
             )}
 

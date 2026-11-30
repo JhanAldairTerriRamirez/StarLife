@@ -10,6 +10,7 @@ import { formatearSoles, formatearFechaCorta } from '../../../utils/formatters';
 import { FIGMA_ICONS } from '../../../assets/figma';
 import { useAuth } from '../../../context/AuthContext';
 import { getDespachoContextoApi, crearRutaDespachoApi } from '../../../api/logistica.api';
+import { liquidarRutaApi } from '../../../api/caja.api';
 import { normalizarRutaDespacho } from './utils/despachoHelpers';
 
 const STORAGE_RUTAS_KEY = 'starlife_despacho_rutas';
@@ -223,7 +224,24 @@ export default function DespachoPage() {
     );
 
     const handleConfirmarLiquidacion = useCallback(
-        (datos) => {
+        async (datos) => {
+            if (tieneRolDespacho && token) {
+                if (operacionActivaRef.current) return;
+                operacionActivaRef.current = true;
+                setGuardandoRuta(true);
+                try {
+                    const resp = await liquidarRutaApi(token, datos.rutaId, datos.payload);
+                    toast.success('Ruta liquidada correctamente en Caja e Inventario.');
+                    await cargarDespachoBackend();
+                    return resp;
+                } catch (err) {
+                    toast.error(err?.message || 'No se pudo liquidar la ruta.');
+                } finally {
+                    operacionActivaRef.current = false;
+                    setGuardandoRuta(false);
+                }
+                return;
+            }
             if (token) return;
             setRutasLocal((prev) =>
                 prev.map((r) => {
@@ -245,7 +263,7 @@ export default function DespachoPage() {
                 `Vista previa: Ruta liquidada localmente (${formatearSoles(datos.efectivoRendido)} y ${datos.vaciosRecogidos} vacíos).`
             );
         },
-        [token]
+        [tieneRolDespacho, token, cargarDespachoBackend]
     );
 
     const handleDescargarHojaRuta = (ruta) => {
@@ -507,6 +525,7 @@ export default function DespachoPage() {
                                                     <td colSpan={8} className="p-0 border-t border-[#e2e8f0]">
                                                         <SubpanelLiquidacionRuta
                                                             ruta={ruta}
+                                                            guardando={guardandoRuta}
                                                             onConfirmarLiquidacion={handleConfirmarLiquidacion}
                                                         />
                                                     </td>

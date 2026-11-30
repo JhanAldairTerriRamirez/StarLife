@@ -76,6 +76,99 @@ export function validarAnulacionGasto(body = {}) {
     return { motivoAnulacion: motivo };
 }
 
+export const TIPOS_FALLA_ROTURA = new Set([
+    'Fisura Cuerpo',
+    'Golpe Base',
+    'Rotura Boca/Asa',
+    'Contaminación Química/Olor',
+    'Desgaste Térmico/Luz',
+]);
+
+export function validarEnteroNoNegativo(valor, nombreCampo, max = 5000) {
+    if (valor === undefined || valor === null || String(valor).trim() === '') return null;
+    const n = Number(valor);
+    if (!Number.isInteger(n) || n < 0 || n > max) {
+        throw Object.assign(new Error(`${nombreCampo} debe ser un entero entre 0 y ${max}.`), { statusCode: 400 });
+    }
+    return n;
+}
+
+export function validarLiquidacion(body = {}) {
+    const seguro = body || {};
+    const efectivoRendidoCent =
+        seguro.efectivoRendido !== undefined &&
+        seguro.efectivoRendido !== null &&
+        String(seguro.efectivoRendido).trim() !== ''
+            ? dineroEnCentimos(seguro.efectivoRendido, { permitirCero: true })
+            : null;
+
+    const llenosDevueltos = validarEnteroNoNegativo(seguro.llenosDevueltos, 'Llenos devueltos');
+    const vaciosDevueltos = validarEnteroNoNegativo(seguro.vaciosDevueltos, 'Vacíos devueltos');
+    const mermasAdicionales = validarEnteroNoNegativo(seguro.mermasAdicionales ?? 0, 'Mermas adicionales') ?? 0;
+
+    const tipoContenidoMermaAdicional = seguro.tipoContenidoMermaAdicional || 'Vacío';
+    if (!['Lleno', 'Vacío'].includes(tipoContenidoMermaAdicional)) {
+        throw Object.assign(new Error('tipoContenidoMermaAdicional debe ser Lleno o Vacío.'), { statusCode: 400 });
+    }
+
+    let tipoFallaMerma = seguro.tipoFallaMerma || 'Golpe Base';
+    let motivoMerma = String(seguro.motivoMerma || '').trim();
+    if (mermasAdicionales > 0) {
+        if (!TIPOS_FALLA_ROTURA.has(tipoFallaMerma)) {
+            throw Object.assign(new Error('Selecciona un tipo de falla válido para las mermas adicionales.'), { statusCode: 400 });
+        }
+        if (motivoMerma.length < 5 || motivoMerma.length > 150) {
+            throw Object.assign(
+                new Error('Ingresa el motivo de las mermas adicionales detectadas en descarga (5 a 150 caracteres).'),
+                { statusCode: 400 }
+            );
+        }
+    } else {
+        motivoMerma = '';
+    }
+
+    const observaciones = seguro.observaciones != null ? String(seguro.observaciones).trim() : '';
+    if (observaciones.length > 255) {
+        throw Object.assign(new Error('Las observaciones no pueden exceder 255 caracteres.'), { statusCode: 400 });
+    }
+
+    return {
+        efectivoRendidoCent,
+        llenosDevueltos,
+        vaciosDevueltos,
+        mermasAdicionales,
+        tipoContenidoMermaAdicional,
+        tipoFallaMerma,
+        motivoMerma,
+        observaciones,
+        requestId: validarRequestId(seguro.requestId),
+    };
+}
+
+export const ACCIONES_RESOLUCION_INCIDENCIA = new Set([
+    'Recuperado a Llenos',
+    'Recuperado a Vacíos',
+    'Baja por Pérdida',
+    'Alta a Vacíos',
+    'Alta a Llenos',
+    'Devolución a Cliente',
+    'Conciliado sin Ajuste Stock',
+    'Ajuste Dinero',
+]);
+
+export function validarResolucionIncidencia(body = {}) {
+    const accionResolucion = String(body?.accionResolucion || '').trim();
+    const motivoResolucion = String(body?.motivoResolucion || '').trim();
+    if (!ACCIONES_RESOLUCION_INCIDENCIA.has(accionResolucion)) {
+        throw Object.assign(new Error('Acción de resolución no válida para incidencia operativa.'), { statusCode: 400 });
+    }
+    if (motivoResolucion.length < 5 || motivoResolucion.length > 255) {
+        throw Object.assign(new Error('El motivo de resolución debe tener entre 5 y 255 caracteres.'), { statusCode: 400 });
+    }
+    const estadoFinal = body?.estado === 'Rechazada' ? 'Rechazada' : 'Aprobada';
+    return { accionResolucion, motivoResolucion, estadoFinal };
+}
+
 export function calcularArqueo({ montoApertura, totalEfectivoCaja, egresos, montoContado }) {
     const teorico =
         dineroEnCentimos(montoApertura, { permitirCero: true }) +

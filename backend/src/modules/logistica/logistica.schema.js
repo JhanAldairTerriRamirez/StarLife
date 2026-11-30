@@ -92,6 +92,12 @@ const mermaRutaSchema = z.object({
     tipoFallaRotura: z.enum(TIPOS_FALLA_ROTURA, {
         errorMap: () => ({ message: 'Seleccione un tipo de falla válido según catálogo' }),
     }),
+    tipoContenido: z
+        .enum(['Lleno', 'Vacío'], {
+            errorMap: () => ({ message: 'El contenido de merma debe ser Lleno o Vacío' }),
+        })
+        .optional()
+        .default('Vacío'),
     motivoBaja: z
         .string()
         .trim()

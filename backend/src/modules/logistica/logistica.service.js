@@ -225,14 +225,19 @@ function formatearParada(parada) {
                   diferenciaCanje: pedido.intercambio_envases.diferencia_canje,
               }
             : null,
-        mermas: (parada.registro_merma || []).map((m) => ({
-            idMerma: m.id_merma,
-            origenMerma: m.origen_merma,
-            cantidadDeteriorada: m.cantidad_deteriorada,
-            tipoFallaRotura: m.tipo_falla_rotura,
-            motivoBaja: m.motivo_baja,
-            fechaRegistro: m.fecha_registro,
-        })),
+        mermas: (parada.registro_merma || [])
+            .filter((m) => m.estado_merma !== 'Anulada')
+            .map((m) => ({
+                idMerma: m.id_merma,
+                origenMerma: m.origen_merma,
+                stockOrigen: m.stock_origen || null,
+                tipoContenido: m.tipo_contenido || null,
+                estadoMerma: m.estado_merma || 'Activa',
+                cantidadDeteriorada: m.cantidad_deteriorada,
+                tipoFallaRotura: m.tipo_falla_rotura,
+                motivoBaja: m.motivo_baja,
+                fechaRegistro: m.fecha_registro,
+            })),
     };
 }
 
@@ -485,6 +490,36 @@ async function bloquearCadenaParadaCliente(tx, paradaId) {
     }
 
     return refParada;
+}
+
+async function bloquearInventarioBidon(tx, mensajeSinRegistro = 'No existe registro maestro inicial en inventario_bidon') {
+    await tx.$queryRaw`
+        SELECT "id_inventario"
+        FROM "inventario_bidon"
+        ORDER BY "id_inventario" DESC
+        LIMIT 1
+        FOR UPDATE
+    `;
+    const balance = await tx.inventario_bidon.findFirst({
+        orderBy: { id_inventario: 'desc' },
+    });
+    if (!balance) {
+        throw crearError(mensajeSinRegistro, 404);
+    }
+    const llenos = Number(balance.stock_llenos_planta || 0);
+    const vacios = Number(balance.stock_vacios_planta || 0);
+    const enRuta = Number(balance.stock_en_ruta || 0);
+    const custodia = Number(balance.stock_clientes_custodia || 0);
+    const mermas = Number(balance.stock_mermas_bajas || 0);
+    const totalParque = Number(balance.total_parque_empresa || 0);
+    const suma = llenos + vacios + enRuta + custodia + mermas;
+    if (suma !== totalParque) {
+        throw crearError(
+            `El balance de inventario (${suma}) no coincide con total_parque_empresa (${totalParque})`,
+            409
+        );
+    }
+    return { balance, stocks: { llenos, vacios, enRuta, custodia, mermas, totalParque } };
 }
 
 function validarPermisoChofer(ruta, idUsuario, rolUsuario) {
@@ -846,7 +881,43 @@ export class LogisticaService {
                 );
             }
 
+            const cargaSalida = Number(ruta.bidones_cargados_salida || 0);
+            const { balance, stocks } = await bloquearInventarioBidon(
+                tx,
+                'No existe registro maestro inicial en inventario_bidon para despachar la ruta'
+            );
+            if (stocks.llenos < cargaSalida) {
+                throw crearError(
+                    `Stock insuficiente de llenos en planta: hay ${stocks.llenos} disponible(s) y la ruta requiere ${cargaSalida} bidón(es)`,
+                    409
+                );
+            }
+
             const ahora = new Date();
+
+            if (cargaSalida > 0) {
+                await tx.inventario_bidon.update({
+                    where: { id_inventario: balance.id_inventario },
+                    data: {
+                        stock_llenos_planta: stocks.llenos - cargaSalida,
+                        stock_en_ruta: stocks.enRuta + cargaSalida,
+                        fecha_balance: ahora,
+                    },
+                });
+
+                await tx.movimiento_inventario.create({
+                    data: {
+                        id_inventario: balance.id_inventario,
+                        tipo_movimiento: 'Salida a Ruta de Despacho',
+                        cantidad_bidones: cargaSalida,
+                        origen_ubicacion: 'Almacén Llenos Planta',
+                        destino_ubicacion: 'Unidades en Reparto',
+                        id_usuario: idUsuario,
+                        id_hoja_ruta: idRuta,
+                        request_id: `salida-ruta-${idRuta}`,
+                    },
+                });
+            }
 
             await tx.hoja_ruta.update({
                 where: { id_hoja_ruta: idRuta },
@@ -926,9 +997,10 @@ export class LogisticaService {
                 );
             }
 
-            const cantidadMermasExistentes = Array.isArray(parada.registro_merma)
-                ? parada.registro_merma.length
-                : 0;
+            const mermasActivasPrevias = (Array.isArray(parada.registro_merma) ? parada.registro_merma : []).filter(
+                (m) => m.estado_merma !== 'Anulada'
+            );
+            const cantidadMermasExistentes = mermasActivasPrevias.length;
             const tieneMultiplesMermas = cantidadMermasExistentes > 1;
             if (tieneMultiplesMermas && payload.merma !== null && payload.merma !== undefined) {
                 throw crearError(
@@ -948,11 +1020,39 @@ export class LogisticaService {
                 pedido.intercambio_envases
             );
 
-            // Custodia ya aplicada si la parada ya estaba marcada como entregada en este mismo turno
-            const custodiaAplicadaPrevia =
-                parada.estado_visita === 'Visitado y Entregado'
-                    ? Number(pedido.intercambio_envases?.diferencia_canje ?? 0)
-                    : 0;
+            const { balance, stocks } = await bloquearInventarioBidon(
+                tx,
+                'No existe registro maestro inicial en inventario_bidon para sincronizar entrega en ruta'
+            );
+
+            const incEntregaPrevia =
+                typeof tx.incidencia_operativa?.findFirst === 'function'
+                    ? await tx.incidencia_operativa.findFirst({
+                          where: { id_parada: paradaId, origen: 'Entrega Ruta' },
+                          orderBy: { id_incidencia: 'desc' },
+                      })
+                    : null;
+
+            const estabaEntregadaPrevia = parada.estado_visita === 'Visitado y Entregado';
+            const prevLlenosDeliv = estabaEntregadaPrevia ? llenosRecargas : 0;
+            const prevNuevosSold = estabaEntregadaPrevia
+                ? Number(pedido.intercambio_envases?.bidones_nuevos_comprados ?? envasesNuevosComprados)
+                : 0;
+            const prevVaciosRecv = estabaEntregadaPrevia
+                ? Number(pedido.intercambio_envases?.bidones_recibidos_vacios ?? 0)
+                : 0;
+            const prevExcedente = incEntregaPrevia ? Math.round(Number(incEntregaPrevia.valor_diferencia || 0)) : 0;
+            const prevCustodiaDelta = estabaEntregadaPrevia
+                ? prevLlenosDeliv - (prevVaciosRecv + prevNuevosSold) + prevExcedente
+                : 0;
+            const saldoActualCliente = Number(cliente.saldo_envases_custodia || 0);
+            const saldoSinParada = Math.max(0, saldoActualCliente - prevCustodiaDelta);
+
+            let nuevoSaldoCliente = saldoSinParada;
+            let nuevoExcedente = 0;
+            let newLlenosDeliv = 0;
+            let newNuevosSold = 0;
+            let newVaciosRecv = 0;
 
             if (payload.estadoVisita === 'Visitado y Entregado') {
                 if (pagoPrincipal?.estado_pago === 'Rechazado') {
@@ -982,25 +1082,235 @@ export class LogisticaService {
                     nuevosComprados: envasesNuevosComprados,
                 });
 
-                const deltaCustodia = nuevaDiferenciaCanje - custodiaAplicadaPrevia;
-                const nuevoSaldoCustodia = Number(cliente.saldo_envases_custodia || 0) + deltaCustodia;
+                const saldoDeseado = saldoSinParada + nuevaDiferenciaCanje;
+                nuevoSaldoCliente = Math.max(0, saldoDeseado);
+                nuevoExcedente = saldoDeseado < 0 ? Math.abs(saldoDeseado) : 0;
+                newLlenosDeliv = llenosRecargas;
+                newNuevosSold = envasesNuevosComprados;
+                newVaciosRecv = vaciosRecibidos;
+            }
 
-                if (nuevoSaldoCustodia < 0) {
-                    throw crearError(
-                        `No puedes recibir ${vaciosRecibidos} vacíos: excede los llenos entregados (${llenosRecargas}) más el saldo en custodia del cliente (${cliente.saldo_envases_custodia}).`,
-                        400
-                    );
+            if (incEntregaPrevia && incEntregaPrevia.estado !== 'Pendiente' && nuevoExcedente !== prevExcedente) {
+                throw crearError(
+                    `La incidencia de excedente en esta parada ya fue ${incEntregaPrevia.estado} en Planta; no puedes alterar los vacíos recibidos.`,
+                    409
+                );
+            }
+
+            // Calcular impacto de mermas en inventario antes de persistir
+            let deltaMermaNeta = 0; // positivo = más mermas (resta de stock_en_ruta)
+            const prevMermaUnica = !tieneMultiplesMermas ? mermasActivasPrevias[0] || null : null;
+            const nuevaMermaPayload =
+                !tieneMultiplesMermas && payload.estadoVisita === 'Visitado y Entregado' && payload.merma && Number(payload.merma.cantidadDeteriorada) > 0
+                    ? {
+                          cantidadDeteriorada: Number(payload.merma.cantidadDeteriorada),
+                          tipoFallaRotura: payload.merma.tipoFallaRotura,
+                          tipoContenido: payload.merma.tipoContenido || 'Vacío',
+                          motivoBaja: payload.merma.motivoBaja,
+                      }
+                    : null;
+
+            const mermaCambio = !tieneMultiplesMermas && (
+                Boolean(prevMermaUnica) !== Boolean(nuevaMermaPayload) ||
+                (prevMermaUnica &&
+                    nuevaMermaPayload &&
+                    (Number(prevMermaUnica.cantidad_deteriorada) !== nuevaMermaPayload.cantidadDeteriorada ||
+                        prevMermaUnica.tipo_falla_rotura !== nuevaMermaPayload.tipoFallaRotura ||
+                        (prevMermaUnica.tipo_contenido || 'Vacío') !== nuevaMermaPayload.tipoContenido ||
+                        prevMermaUnica.motivo_baja !== nuevaMermaPayload.motivoBaja))
+            );
+
+            if (mermaCambio) {
+                if (prevMermaUnica) deltaMermaNeta -= Number(prevMermaUnica.cantidad_deteriorada || 0);
+                if (nuevaMermaPayload) deltaMermaNeta += nuevaMermaPayload.cantidadDeteriorada;
+            }
+
+            const deltaCustodiaParque = nuevoSaldoCliente - saldoActualCliente;
+            const deltaVentaNuevos = newNuevosSold - prevNuevosSold;
+            const deltaExcedente = nuevoExcedente - prevExcedente;
+            const deltaEnRutaEntrega = newVaciosRecv - newLlenosDeliv - (prevVaciosRecv - prevLlenosDeliv);
+
+            const enRutaFinal = stocks.enRuta + deltaEnRutaEntrega - deltaMermaNeta;
+            const custodiaFinal = stocks.custodia + deltaCustodiaParque;
+            const mermasFinal = stocks.mermas + deltaMermaNeta;
+            const totalParqueFinal = stocks.totalParque - deltaVentaNuevos + deltaExcedente;
+
+            if (enRutaFinal < 0) {
+                throw crearError(
+                    `Stock insuficiente en ruta (${stocks.enRuta} bid.) para cubrir la entrega y mermas declaradas`,
+                    409
+                );
+            }
+            if (custodiaFinal < 0 || mermasFinal < 0 || totalParqueFinal < 0) {
+                throw crearError('Inconsistencia en el balance patrimonial de envases al sincronizar la entrega', 409);
+            }
+
+            // Actualizar inventario_bidon de forma atómica con el cambio de cliente y parada
+            if (
+                deltaEnRutaEntrega !== 0 ||
+                deltaMermaNeta !== 0 ||
+                deltaCustodiaParque !== 0 ||
+                deltaVentaNuevos !== 0 ||
+                deltaExcedente !== 0
+            ) {
+                await tx.inventario_bidon.update({
+                    where: { id_inventario: balance.id_inventario },
+                    data: {
+                        stock_en_ruta: enRutaFinal,
+                        stock_clientes_custodia: custodiaFinal,
+                        stock_mermas_bajas: mermasFinal,
+                        total_parque_empresa: totalParqueFinal,
+                        fecha_balance: ahora,
+                    },
+                });
+            }
+
+            if (deltaVentaNuevos !== 0) {
+                await tx.movimiento_inventario.create({
+                    data: {
+                        id_inventario: balance.id_inventario,
+                        tipo_movimiento: 'Ajuste por Venta de Envase Nuevo',
+                        cantidad_bidones: Math.abs(deltaVentaNuevos),
+                        origen_ubicacion: deltaVentaNuevos > 0 ? 'Unidades en Reparto' : 'Venta Cliente',
+                        destino_ubicacion: deltaVentaNuevos > 0 ? 'Venta Cliente' : 'Unidades en Reparto',
+                        id_usuario: idUsuario,
+                        id_hoja_ruta: parada.id_hoja_ruta,
+                    },
+                });
+            }
+
+            let movExcedente = null;
+            if (deltaExcedente > 0) {
+                movExcedente = await tx.movimiento_inventario.create({
+                    data: {
+                        id_inventario: balance.id_inventario,
+                        tipo_movimiento: 'Ingreso por Excedente de Cliente en Ruta',
+                        cantidad_bidones: deltaExcedente,
+                        origen_ubicacion: 'Cliente Excedente',
+                        destino_ubicacion: 'Unidades en Reparto',
+                        id_usuario: idUsuario,
+                        id_hoja_ruta: parada.id_hoja_ruta,
+                    },
+                });
+            } else if (deltaExcedente < 0) {
+                await tx.movimiento_inventario.create({
+                    data: {
+                        id_inventario: balance.id_inventario,
+                        tipo_movimiento: 'Devolución de Excedente a Cliente',
+                        cantidad_bidones: Math.abs(deltaExcedente),
+                        origen_ubicacion: 'Unidades en Reparto',
+                        destino_ubicacion: 'Cliente Excedente',
+                        id_usuario: idUsuario,
+                        id_hoja_ruta: parada.id_hoja_ruta,
+                    },
+                });
+            }
+
+            if (typeof tx.incidencia_operativa?.findFirst === 'function') {
+                if (nuevoExcedente > 0) {
+                    const motivoInc = `Excedente de ${nuevoExcedente} envase(s) vacío(s) devuelto(s) sobre deuda en ${pedido.codigo_pedido} (${cliente.razon_social})`;
+                    if (incEntregaPrevia) {
+                        await tx.incidencia_operativa.update({
+                            where: { id_incidencia: incEntregaPrevia.id_incidencia },
+                            data: {
+                                valor_diferencia: nuevoExcedente,
+                                motivo: motivoInc,
+                                ...(movExcedente ? { id_movimiento: movExcedente.id_movimiento } : {}),
+                            },
+                        });
+                    } else {
+                        await tx.incidencia_operativa.create({
+                            data: {
+                                origen: 'Entrega Ruta',
+                                id_parada: paradaId,
+                                tipo_diferencia: 'Vacíos',
+                                valor_diferencia: nuevoExcedente,
+                                motivo: motivoInc,
+                                estado: 'Pendiente',
+                                ...(movExcedente ? { id_movimiento: movExcedente.id_movimiento } : {}),
+                            },
+                        });
+                    }
+                } else if (incEntregaPrevia && incEntregaPrevia.estado === 'Pendiente') {
+                    await tx.incidencia_operativa.delete({
+                        where: { id_incidencia: incEntregaPrevia.id_incidencia },
+                    });
+                }
+            }
+
+            if (mermaCambio) {
+                if (prevMermaUnica) {
+                    const cantRev = Number(prevMermaUnica.cantidad_deteriorada || 0);
+                    const movRev = await tx.movimiento_inventario.create({
+                        data: {
+                            id_inventario: balance.id_inventario,
+                            tipo_movimiento: 'Corrección/Anulación de Merma',
+                            cantidad_bidones: cantRev,
+                            origen_ubicacion: 'Almacén Mermas',
+                            destino_ubicacion: 'Unidades en Reparto',
+                            id_usuario: idUsuario,
+                            id_hoja_ruta: parada.id_hoja_ruta,
+                        },
+                    });
+                    await tx.registro_merma.update({
+                        where: { id_merma: prevMermaUnica.id_merma },
+                        data: {
+                            estado_merma: 'Anulada',
+                            id_usuario_anulador: idUsuario,
+                            stock_destino_anulacion: 'En Ruta',
+                            id_movimiento_anulacion: movRev.id_movimiento,
+                            motivo_anulacion: 'Actualizada al editar resultado de parada en despacho',
+                            fecha_anulacion: ahora,
+                        },
+                    });
                 }
 
+                if (nuevaMermaPayload) {
+                    const movMerma = await tx.movimiento_inventario.create({
+                        data: {
+                            id_inventario: balance.id_inventario,
+                            tipo_movimiento: 'Baja Definitiva por Merma',
+                            cantidad_bidones: nuevaMermaPayload.cantidadDeteriorada,
+                            origen_ubicacion: 'Unidades en Reparto',
+                            destino_ubicacion: 'Almacén Mermas',
+                            id_usuario: idUsuario,
+                            id_hoja_ruta: parada.id_hoja_ruta,
+                        },
+                    });
+                    await tx.registro_merma.create({
+                        data: {
+                            id_parada: paradaId,
+                            id_hoja_ruta: parada.id_hoja_ruta,
+                            origen_merma: 'Ruta Reparto',
+                            stock_origen: 'En Ruta',
+                            tipo_contenido: nuevaMermaPayload.tipoContenido,
+                            cantidad_deteriorada: nuevaMermaPayload.cantidadDeteriorada,
+                            tipo_falla_rotura: nuevaMermaPayload.tipoFallaRotura,
+                            motivo_baja: nuevaMermaPayload.motivoBaja,
+                            estado_merma: 'Activa',
+                            id_usuario_responsable: idUsuario,
+                            id_movimiento: movMerma.id_movimiento,
+                        },
+                    });
+                }
+            }
+
+            if (payload.estadoVisita === 'Visitado y Entregado') {
+                const vaciosRecibidos = Number(payload.vaciosRecibidos || 0);
+                const nuevaDiferenciaCanje = calcularDiferenciaCanje({
+                    llenosEntregados: llenosRecargas,
+                    vaciosRecibidos,
+                    nuevosComprados: envasesNuevosComprados,
+                });
                 const cobranzaEfectiva = esMetodoEfectivo(metodoPago)
                     ? redondearDosDecimales(payload.cobranzaRealizada)
                     : 0;
 
-                if (deltaCustodia !== 0) {
+                if (nuevoSaldoCliente !== saldoActualCliente) {
                     await tx.cliente.update({
                         where: { id_cliente: cliente.id_cliente },
                         data: {
-                            saldo_envases_custodia: nuevoSaldoCustodia,
+                            saldo_envases_custodia: nuevoSaldoCliente,
                             fecha_actualizacion: ahora,
                         },
                     });
@@ -1024,25 +1334,6 @@ export class LogisticaService {
                     },
                 });
 
-                if (!tieneMultiplesMermas) {
-                    // Reemplazar merma previa de esta misma parada solo cuando tiene 0 o 1 merma
-                    await tx.registro_merma.deleteMany({
-                        where: { id_parada: paradaId },
-                    });
-
-                    if (payload.merma && Number(payload.merma.cantidadDeteriorada) > 0) {
-                        await tx.registro_merma.create({
-                            data: {
-                                id_parada: paradaId,
-                                origen_merma: 'Ruta Reparto',
-                                cantidad_deteriorada: Number(payload.merma.cantidadDeteriorada),
-                                tipo_falla_rotura: payload.merma.tipoFallaRotura,
-                                motivo_baja: payload.merma.motivoBaja,
-                            },
-                        });
-                    }
-                }
-
                 await tx.pedido.update({
                     where: { id_pedido: pedido.id_pedido },
                     data: {
@@ -1061,15 +1352,11 @@ export class LogisticaService {
                 });
             } else {
                 // Cliente Ausente | Reprogramado | Cancelado
-                if (custodiaAplicadaPrevia !== 0) {
-                    const saldoRestaurado = Math.max(
-                        0,
-                        Number(cliente.saldo_envases_custodia || 0) - custodiaAplicadaPrevia
-                    );
+                if (nuevoSaldoCliente !== saldoActualCliente) {
                     await tx.cliente.update({
                         where: { id_cliente: cliente.id_cliente },
                         data: {
-                            saldo_envases_custodia: saldoRestaurado,
+                            saldo_envases_custodia: nuevoSaldoCliente,
                             fecha_actualizacion: ahora,
                         },
                     });
@@ -1083,12 +1370,6 @@ export class LogisticaService {
                             diferencia_canje: Math.max(0, llenosRecargas - envasesNuevosComprados),
                             fecha_registro: ahora,
                         },
-                    });
-                }
-
-                if (!tieneMultiplesMermas) {
-                    await tx.registro_merma.deleteMany({
-                        where: { id_parada: paradaId },
                     });
                 }
 

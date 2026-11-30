@@ -366,7 +366,25 @@ test('formatearHojaRuta y construirResumenRuta consolidan envases, cobranza y zo
 function crearMockDbConcurrencia(seedEstado, { retrasoMs = 5, onTxAttempt = null } = {}) {
     const waitTick = (ms = retrasoMs) => new Promise((resolve) => setTimeout(resolve, ms));
 
-    const committed = structuredClone(seedEstado);
+    const committed = structuredClone({
+        inventario_bidon: [
+            {
+                id_inventario: 1,
+                stock_llenos_planta: 100,
+                stock_vacios_planta: 50,
+                stock_en_ruta: 50,
+                stock_clientes_custodia: 20,
+                stock_mermas_bajas: 0,
+                total_parque_empresa: 220,
+                fecha_balance: new Date('2026-11-28T00:00:00.000Z'),
+            },
+        ],
+        movimiento_inventario: [],
+        incidencia_operativa: [],
+        nextMovId: 1,
+        nextIncId: 1,
+        ...seedEstado,
+    });
     const lockTails = new Map();
     const lockTrace = [];
     const writeTrace = [];
@@ -548,6 +566,10 @@ function crearMockDbConcurrencia(seedEstado, { retrasoMs = 5, onTxAttempt = null
                 parada_ruta: new Map(),
                 pedido: new Map(),
                 cliente: new Map(),
+                inventario_bidon: new Map(),
+                movimiento_inventario: new Map(),
+                incidencia_operativa: new Map(),
+                deletedIncidencias: new Set(),
                 intercambio_byPedido: new Map(),
                 mermas_replacedParadas: new Map(), // id_parada -> array
             };
@@ -672,6 +694,11 @@ function crearMockDbConcurrencia(seedEstado, { retrasoMs = 5, onTxAttempt = null
                         heldReleases.push(await acquireRowMutex(`pedido:${id}`, txId));
                         const ped = getRow('pedido', 'id_pedido', id);
                         return ped ? [{ id_pedido: ped.id_pedido }] : [];
+                    }
+                    if (sql.includes('FROM "inventario_bidon"')) {
+                        heldReleases.push(await acquireRowMutex('inventario_bidon:latest', txId));
+                        const inv = getAll('inventario_bidon', 'id_inventario').sort((a, b) => b.id_inventario - a.id_inventario)[0];
+                        return inv ? [{ id_inventario: inv.id_inventario }] : [];
                     }
                     throw new Error(`Consulta $queryRaw no reconocida en mock: ${sql}`);
                 },
@@ -871,10 +898,92 @@ function crearMockDbConcurrencia(seedEstado, { retrasoMs = 5, onTxAttempt = null
                         const nuevo = {
                             id_merma: committed.nextMermaId++,
                             fecha_registro: new Date(),
+                            estado_merma: 'Activa',
                             ...data,
                         };
                         dirty.mermas_replacedParadas.set(data.id_parada, [...list, nuevo]);
                         return structuredClone(nuevo);
+                    },
+                    async update({ where, data }) {
+                        await waitTick();
+                        const found = (committed.registro_merma || []).find((m) => m.id_merma === where.id_merma);
+                        if (found) {
+                            const list = getMermasByParada(found.id_parada).map((m) =>
+                                m.id_merma === where.id_merma ? { ...m, ...data } : m
+                            );
+                            dirty.mermas_replacedParadas.set(found.id_parada, list);
+                            return structuredClone(list.find((m) => m.id_merma === where.id_merma));
+                        }
+                        for (const [idParada, list] of dirty.mermas_replacedParadas.entries()) {
+                            const idx = list.findIndex((m) => m.id_merma === where.id_merma);
+                            if (idx >= 0) {
+                                list[idx] = { ...list[idx], ...data };
+                                return structuredClone(list[idx]);
+                            }
+                        }
+                        throw new Error('Merma no encontrada en mock');
+                    },
+                },
+                inventario_bidon: {
+                    async findFirst() {
+                        await waitTick();
+                        const all = getAll('inventario_bidon', 'id_inventario').sort(
+                            (a, b) => b.id_inventario - a.id_inventario
+                        );
+                        return all[0] ? structuredClone(all[0]) : null;
+                    },
+                    async update({ where, data }) {
+                        await waitTick();
+                        const actual = getRow('inventario_bidon', 'id_inventario', where.id_inventario);
+                        const actualizado = { ...actual, ...data };
+                        dirty.inventario_bidon.set(where.id_inventario, actualizado);
+                        writeTrace.push({ txId, tabla: 'inventario_bidon', id: where.id_inventario, op: 'update' });
+                        return structuredClone(actualizado);
+                    },
+                },
+                movimiento_inventario: {
+                    async create({ data }) {
+                        await waitTick();
+                        const idMov = committed.nextMovId++;
+                        const nuevo = { id_movimiento: idMov, fecha_movimiento: new Date(), ...data };
+                        dirty.movimiento_inventario.set(idMov, nuevo);
+                        writeTrace.push({ txId, tabla: 'movimiento_inventario', id: idMov, op: 'create' });
+                        return structuredClone(nuevo);
+                    },
+                },
+                incidencia_operativa: {
+                    async findFirst({ where } = {}) {
+                        await waitTick();
+                        const all = getAll('incidencia_operativa', 'id_incidencia')
+                            .filter((i) => !dirty.deletedIncidencias.has(i.id_incidencia))
+                            .filter(
+                                (i) =>
+                                    (!where?.id_parada || i.id_parada === where.id_parada) &&
+                                    (!where?.origen || i.origen === where.origen)
+                            )
+                            .sort((a, b) => b.id_incidencia - a.id_incidencia);
+                        return all[0] ? structuredClone(all[0]) : null;
+                    },
+                    async create({ data }) {
+                        await waitTick();
+                        const idInc = committed.nextIncId++;
+                        const nuevo = { id_incidencia: idInc, fecha_registro: new Date(), ...data };
+                        dirty.incidencia_operativa.set(idInc, nuevo);
+                        writeTrace.push({ txId, tabla: 'incidencia_operativa', id: idInc, op: 'create' });
+                        return structuredClone(nuevo);
+                    },
+                    async update({ where, data }) {
+                        await waitTick();
+                        const actual = getRow('incidencia_operativa', 'id_incidencia', where.id_incidencia);
+                        const act = { ...actual, ...data };
+                        dirty.incidencia_operativa.set(where.id_incidencia, act);
+                        return structuredClone(act);
+                    },
+                    async delete({ where }) {
+                        await waitTick();
+                        dirty.deletedIncidencias.add(where.id_incidencia);
+                        dirty.incidencia_operativa.delete(where.id_incidencia);
+                        return {};
                     },
                 },
             };
@@ -910,6 +1019,14 @@ function crearMockDbConcurrencia(seedEstado, { retrasoMs = 5, onTxAttempt = null
                 aplicarTabla('parada_ruta', 'id_parada');
                 aplicarTabla('pedido', 'id_pedido');
                 aplicarTabla('cliente', 'id_cliente');
+                aplicarTabla('inventario_bidon', 'id_inventario');
+                aplicarTabla('movimiento_inventario', 'id_movimiento');
+                aplicarTabla('incidencia_operativa', 'id_incidencia');
+                if (dirty.deletedIncidencias.size > 0) {
+                    committed.incidencia_operativa = committed.incidencia_operativa.filter(
+                        (i) => !dirty.deletedIncidencias.has(i.id_incidencia)
+                    );
+                }
 
                 for (const [idPedido, row] of dirty.intercambio_byPedido.entries()) {
                     const idx = committed.intercambio_envases.findIndex((r) => r.id_pedido === idPedido);
@@ -1055,10 +1172,10 @@ test('Simulación aislamiento: doble iniciarRuta simultáneo es idempotente y re
     assert.equal(final.vehiculo[0].estado_operativo, 'En Ruta');
     assert.equal(final.pedido.find((p) => p.id_pedido === 103).estado_pedido, 'En Ruta');
 
-    // Cada transacción adquiere primero hoja_ruta:8 y luego vehiculo:3
+    // Cada transacción adquiere primero hoja_ruta:8 -> vehiculo:3 -> (si Planificada) inventario_bidon:latest
     assert.deepEqual(
         db.lockTrace.map((l) => l.key),
-        ['hoja_ruta:8', 'vehiculo:3', 'hoja_ruta:8', 'vehiculo:3']
+        ['hoja_ruta:8', 'vehiculo:3', 'inventario_bidon:latest', 'hoja_ruta:8', 'vehiculo:3']
     );
 });
 
@@ -1144,11 +1261,11 @@ test('Simulación aislamiento: paradas simultáneas del MISMO cliente en RUTAS D
     // 10 + 4 + 4 = 18 (sin bloqueo FOR UPDATE sobre cliente:7 habría perdido uno y quedado en 14)
     assert.equal(final.cliente.find((c) => c.id_cliente === 7).saldo_envases_custodia, 18);
 
-    // Orden determinista por cadena: hoja_ruta -> parada_ruta -> cliente
+    // Orden determinista por cadena: hoja_ruta -> parada_ruta -> cliente -> inventario_bidon
     const keysTx1 = db.lockTrace.filter((l) => l.txId === 1).map((l) => l.key);
     const keysTx2 = db.lockTrace.filter((l) => l.txId === 2).map((l) => l.key);
-    assert.deepEqual(keysTx1, ['hoja_ruta:7', 'parada_ruta:12', 'cliente:7']);
-    assert.deepEqual(keysTx2, ['hoja_ruta:8', 'parada_ruta:21', 'cliente:7']);
+    assert.deepEqual(keysTx1, ['hoja_ruta:7', 'parada_ruta:12', 'cliente:7', 'inventario_bidon:latest']);
+    assert.deepEqual(keysTx2, ['hoja_ruta:8', 'parada_ruta:21', 'cliente:7', 'inventario_bidon:latest']);
 });
 
 test('Simulación aislamiento: completarRuta vs registrarResultadoParada y doble completarRuta nunca dejan estado inconsistente', async () => {
@@ -1698,4 +1815,84 @@ test('Concurrencia Despacho: dos rutas paralelas en distinto vehículo y distint
 
     const codigos = [rutaA.codigoRuta, rutaB.codigoRuta].sort();
     assert.deepEqual(codigos, ['HR-20261128-01', 'HR-20261128-02']);
+});
+
+test('Parte 3 Logística: iniciarRuta descuenta llenos -> en_ruta, entrega con excedente sube a en_ruta una vez con incidencia y edita limpiamente', async () => {
+    const seed = crearSeedBaseConcurrencia();
+    seed.inventario_bidon = [
+        {
+            id_inventario: 1,
+            stock_llenos_planta: 35,
+            stock_vacios_planta: 10,
+            stock_en_ruta: 40,
+            stock_clientes_custodia: 14,
+            stock_mermas_bajas: 0,
+            total_parque_empresa: 99,
+            fecha_balance: new Date('2026-11-28T00:00:00.000Z'),
+        },
+    ];
+    const db = crearMockDbConcurrencia(seed);
+    const service = new LogisticaService(db);
+
+    // 1. Ruta 8 requiere 30 llenos: 35 -> 5 llenos, 40 -> 70 en_ruta
+    await service.iniciarRuta({ idHojaRuta: 8, idUsuario: 4, rolUsuario: 'CHOFER' });
+    let b = db.getCommitted().inventario_bidon[0];
+    assert.equal(b.stock_llenos_planta, 5);
+    assert.equal(b.stock_en_ruta, 70);
+    assert.equal(b.total_parque_empresa, 99);
+
+    // 2. Parada 11 (Cliente 5 con custodia=4, pedido=5 recargas) devuelve 12 vacíos => excedente = 3, custodia -> 0
+    await service.registrarResultadoParada({
+        idParada: 11,
+        idUsuario: 4,
+        rolUsuario: 'CHOFER',
+        payload: {
+            estadoVisita: 'Visitado y Entregado',
+            vaciosRecibidos: 12,
+            cobranzaRealizada: 60,
+            confirmarEntregaDigitalPendiente: false,
+            merma: {
+                cantidadDeteriorada: 1,
+                tipoFallaRotura: 'Golpe Base',
+                tipoContenido: 'Vacío',
+                motivoBaja: 'Envase dañado en entrega',
+            },
+        },
+    });
+
+    let committed = db.getCommitted();
+    b = committed.inventario_bidon[0];
+    assert.equal(committed.cliente.find((c) => c.id_cliente === 5).saldo_envases_custodia, 0);
+    // en_ruta: 70 - 5 (llenos) + 12 (todos los vacíos) - 1 (merma) = 76
+    assert.equal(b.stock_en_ruta, 76);
+    // custodia: 14 - 4 = 10; mermas: 0 + 1 = 1; total: 99 + 3 (excedente) = 102
+    assert.equal(b.stock_clientes_custodia, 10);
+    assert.equal(b.stock_mermas_bajas, 1);
+    assert.equal(b.total_parque_empresa, 102);
+    assert.equal(b.stock_llenos_planta + b.stock_vacios_planta + b.stock_en_ruta + b.stock_clientes_custodia + b.stock_mermas_bajas, b.total_parque_empresa);
+    assert.equal(committed.incidencia_operativa.length, 1);
+    assert.equal(committed.incidencia_operativa[0].origen, 'Entrega Ruta');
+    assert.equal(committed.incidencia_operativa[0].valor_diferencia, 3);
+
+    // 3. Editar parada 11 a canje exacto (5 vacíos, sin merma) debe limpiar incidencia y restaurar balance exacto
+    await service.registrarResultadoParada({
+        idParada: 11,
+        idUsuario: 4,
+        rolUsuario: 'CHOFER',
+        payload: {
+            estadoVisita: 'Visitado y Entregado',
+            vaciosRecibidos: 5,
+            cobranzaRealizada: 60,
+            confirmarEntregaDigitalPendiente: false,
+            merma: null,
+        },
+    });
+    committed = db.getCommitted();
+    b = committed.inventario_bidon[0];
+    assert.equal(committed.cliente.find((c) => c.id_cliente === 5).saldo_envases_custodia, 4);
+    assert.equal(b.stock_clientes_custodia, 14);
+    assert.equal(b.stock_en_ruta, 70);
+    assert.equal(b.stock_mermas_bajas, 0);
+    assert.equal(b.total_parque_empresa, 99);
+    assert.equal(committed.incidencia_operativa.length, 0);
 });

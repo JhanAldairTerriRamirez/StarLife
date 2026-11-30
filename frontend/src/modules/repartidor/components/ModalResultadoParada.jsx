@@ -36,6 +36,7 @@ export default function ModalResultadoParada({
     const [tieneMerma, setTieneMerma] = useState(false);
     const [cantidadDeteriorada, setCantidadDeteriorada] = useState('1');
     const [tipoFallaRotura, setTipoFallaRotura] = useState(TIPOS_FALLA_ROTURA[0]);
+    const [tipoContenidoMerma, setTipoContenidoMerma] = useState('Vacío');
     const [motivoBaja, setMotivoBaja] = useState('');
     const [errorEnvio, setErrorEnvio] = useState(null);
     const enviandoRef = useRef(false);
@@ -74,12 +75,14 @@ export default function ModalResultadoParada({
             setTieneMerma(true);
             setCantidadDeteriorada(String(mermaPrevia.cantidadDeteriorada));
             setTipoFallaRotura(mermaPrevia.tipoFallaRotura || TIPOS_FALLA_ROTURA[0]);
+            setTipoContenidoMerma(mermaPrevia.tipoContenido || 'Vacío');
             setMotivoBaja(mermaPrevia.motivoBaja || '');
         } else {
             // Si hay 0 o más de 1 merma, nunca pre-cargar la primera como si fuera única
             setTieneMerma(false);
             setCantidadDeteriorada('1');
             setTipoFallaRotura(TIPOS_FALLA_ROTURA[0]);
+            setTipoContenidoMerma('Vacío');
             setMotivoBaja('');
         }
     }, [
@@ -109,8 +112,10 @@ export default function ModalResultadoParada({
         parada.estadoVisita === 'Visitado y Entregado'
             ? parada.intercambioEnvases?.diferenciaCanje ?? 0
             : 0;
-    const saldoCustodiaFinal = cliente.saldoEnvasesCustodia + (diferenciaCanje - custodiaPreviaAplicada);
-    const custodiaNegativa = saldoCustodiaFinal < 0;
+    const saldoBruto = cliente.saldoEnvasesCustodia + (diferenciaCanje - custodiaPreviaAplicada);
+    const saldoCustodiaFinal = Math.max(0, saldoBruto);
+    const excedenteEnvases = saldoBruto < 0 ? Math.abs(saldoBruto) : 0;
+    const custodiaNegativa = false;
 
     const montoCobrarNum = parseFloat(cobranzaRealizada) || 0;
     const totalPedidoNum = Number(pedido?.montoTotal || 0);
@@ -182,6 +187,7 @@ export default function ModalResultadoParada({
                               ? {
                                     cantidadDeteriorada: parseInt(cantidadDeteriorada, 10) || 1,
                                     tipoFallaRotura,
+                                    tipoContenido: tipoContenidoMerma,
                                     motivoBaja: motivoBaja.trim(),
                                 }
                               : null,
@@ -441,15 +447,15 @@ export default function ModalResultadoParada({
                                 </span>
                                 <span className="text-slate-600">
                                     Nueva custodia cliente:{' '}
-                                    <strong className={custodiaNegativa ? 'text-rose-700' : 'text-slate-900'}>
+                                    <strong className={excedenteEnvases > 0 ? 'text-amber-700' : 'text-slate-900'}>
                                         {saldoCustodiaFinal} bidones
                                     </strong>
                                 </span>
                             </div>
 
-                            {custodiaNegativa && (
-                                <p className="text-xs font-medium text-rose-700">
-                                    La cantidad de vacíos ingresada supera los llenos entregados más su custodia actual.
+                            {excedenteEnvases > 0 && (
+                                <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-[8px] px-2.5 py-2">
+                                    Excedente de cliente: +{excedenteEnvases} envase(s) adicional(es) subirá(n) al vehículo (custodia queda en 0) y generará incidencia para verificación en Planta.
                                 </p>
                             )}
                         </div>
@@ -637,6 +643,21 @@ export default function ModalResultadoParada({
                                                     {t}
                                                 </option>
                                             ))}
+                                        </select>
+                                    </div>
+                                    <div className="sm:col-span-2 space-y-1">
+                                        <label htmlFor="tipo-contenido-merma" className="block text-xs font-semibold text-slate-700">
+                                            Estado del envase dañado
+                                        </label>
+                                        <select
+                                            id="tipo-contenido-merma"
+                                            value={tipoContenidoMerma}
+                                            disabled={guardando}
+                                            onChange={(e) => setTipoContenidoMerma(e.target.value)}
+                                            className="block w-full min-h-[40px] rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-700 disabled:bg-slate-50 disabled:text-slate-500"
+                                        >
+                                            <option value="Vacío">Vacío (envase vacío recogido o dañado)</option>
+                                            <option value="Lleno">Lleno (bidón lleno dañado con pérdida de agua)</option>
                                         </select>
                                     </div>
                                     <div className="sm:col-span-2">
