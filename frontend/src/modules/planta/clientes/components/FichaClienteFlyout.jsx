@@ -1,31 +1,15 @@
-import React, { useState } from 'react';
-import { CheckCircle2, AlertOctagon } from 'lucide-react';
+import React from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { formatearSoles } from '../../../../utils/formatters';
-import Button from '../../../../components/ui/Button';
 import StatusBadge from '../../../../components/ui/StatusBadge';
 import { FIGMA_ICONS } from '../../../../assets/figma';
 
-export default function FichaClienteFlyout({
-    cliente,
-    onClose,
-    onRegistrarDevolucion
-}) {
-    const [cantDevolucion, setCantDevolucion] = useState('5');
-    const [mostrarDevolucionForm, setMostrarDevolucionForm] = useState(false);
-
+export default function FichaClienteFlyout({ cliente, onClose }) {
     if (!cliente) return null;
 
-    const cupoMax = cliente.cupoMaximo || 30;
-    const custodia = cliente.envasesCustodia || 0;
-    const porcentaje = Math.min(100, Math.round((custodia / cupoMax) * 100));
-
-    const handleConfirmarDevolucion = (e) => {
-        e.preventDefault();
-        const cant = parseInt(cantDevolucion, 10) || 0;
-        if (cant <= 0) return;
-        onRegistrarDevolucion(cliente.id, cant);
-        setMostrarDevolucionForm(false);
-    };
+    const custodia = Number(cliente.envasesCustodia) || 0;
+    const bonificaciones = Number(cliente.saldoRecargasBonificacion) || 0;
+    const historial = Array.isArray(cliente.historialPedidos) ? cliente.historialPedidos : [];
 
     return (
         <div
@@ -50,9 +34,9 @@ export default function FichaClienteFlyout({
                                 {cliente.razonSocial}
                             </h2>
                             <p className="text-[12px] leading-[16px] text-[#64748b] font-medium">
-                                RUC:{' '}
+                                {cliente.tipoDocumento || 'RUC'}:{' '}
                                 <span className="tabular-nums font-sans font-semibold text-[#334155]">
-                                    {cliente.ruc || '20601234567'}
+                                    {cliente.ruc || 'Sin documento'}
                                 </span>
                             </p>
                         </div>
@@ -70,92 +54,45 @@ export default function FichaClienteFlyout({
 
                 {/* Cuerpo Scrolleable */}
                 <div className="flex-1 overflow-y-auto p-[16px] sm:p-[20px] space-y-[20px] text-[12px] leading-[16px]">
-                    {/* Semáforo de Envases en Custodia */}
-                    <div className="p-[16px] bg-white border border-[#dce5ef] rounded-[12px] space-y-[10px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                    {/* Balance real de Envases en Custodia y Bonificaciones */}
+                    <div className="p-[16px] bg-white border border-[#dce5ef] rounded-[12px] space-y-[12px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                         <div className="flex items-center justify-between gap-2">
                             <span className="font-bold text-[#0f172a] flex items-center gap-[6px] uppercase tracking-[0.6px] text-[12px]">
                                 <img src={FIGMA_ICONS.boxesBlue} alt="" className="size-[16px]" aria-hidden="true" />
-                                <span>Custodia de Envases 20L</span>
+                                <span>Custodia y Bonificaciones</span>
                             </span>
                             <StatusBadge
-                                variant={porcentaje >= 100 ? 'danger' : porcentaje > 80 ? 'warning' : 'outline'}
-                                iconSrc={porcentaje > 80 && porcentaje < 100 ? FIGMA_ICONS.alertAmberBadge : null}
-                                icon={porcentaje >= 100 ? AlertOctagon : porcentaje <= 80 ? CheckCircle2 : null}
+                                variant={custodia > 0 ? 'warning' : 'outline'}
+                                icon={custodia === 0 ? CheckCircle2 : null}
                             >
-                                {porcentaje >= 100 ? 'Límite excedido' : porcentaje > 80 ? 'Alerta de límite' : 'Normal'}
+                                {custodia > 0 ? `${custodia} en custodia` : 'Al día'}
                             </StatusBadge>
                         </div>
 
-                        <div className="flex items-baseline justify-between">
-                            <span className="font-sans font-bold text-[24px] leading-[32px] text-[#0f172a] tabular-nums">
-                                {custodia}{' '}
-                                <span className="text-[14px] leading-[20px] font-normal text-[#64748b]">
-                                    de {cupoMax} bidones
+                        <div className="grid grid-cols-2 gap-3 pt-1">
+                            <div className="p-3 rounded-[10px] bg-slate-50 border border-slate-200/80">
+                                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 block">
+                                    Envases en Custodia
                                 </span>
-                            </span>
-                            <span className="font-sans font-semibold text-[#475569] tabular-nums text-[12px]">
-                                {porcentaje}% del límite
-                            </span>
+                                <span className="font-sans font-bold text-[22px] leading-[28px] text-[#0f172a] tabular-nums">
+                                    {custodia}{' '}
+                                    <span className="text-[12px] font-normal text-[#64748b]">bid.</span>
+                                </span>
+                            </div>
+                            <div className="p-3 rounded-[10px] bg-sky-50/70 border border-sky-200/80">
+                                <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-800 block">
+                                    Recargas Bonificación
+                                </span>
+                                <span className="font-sans font-bold text-[22px] leading-[28px] text-[#0369a1] tabular-nums">
+                                    {bonificaciones}{' '}
+                                    <span className="text-[12px] font-normal text-sky-700">rec.</span>
+                                </span>
+                            </div>
                         </div>
 
-                        {/* Barra de progreso */}
-                        <div className="w-full bg-[#e2e8f0] h-[8px] rounded-[9999px] overflow-hidden">
-                            <div
-                                className={`h-full transition-all duration-140 ${
-                                    porcentaje >= 100
-                                        ? 'bg-rose-600'
-                                        : porcentaje > 80
-                                        ? 'bg-[#d97706]'
-                                        : 'bg-emerald-600'
-                                }`}
-                                style={{ width: `${Math.min(100, porcentaje)}%` }}
-                            />
-                        </div>
-
-                        <p className="text-[#64748b] text-[12px] leading-[16px] pt-[4px]">
-                            {porcentaje >= 100
-                                ? 'El cliente alcanzó su límite de envases prestados. Requiere garantía para nuevos despachos.'
-                                : `Tiene disponible un margen de ${cupoMax - custodia} envases para nuevos pedidos.`}
+                        <p className="text-[#64748b] text-[12px] leading-[16px]">
+                            Saldo calculado según el intercambio físico de envases registrado en entregas de pedidos. No existen préstamos ni límites de crédito.
                         </p>
-
-                        {/* Botón y Formulario de Devolución */}
-                        <div className="pt-[8px] border-t border-[#f1f5f9]">
-                            {mostrarDevolucionForm ? (
-                                <form onSubmit={handleConfirmarDevolucion} className="space-y-2 pt-1">
-                                    <label htmlFor="cant-dev" className="font-semibold text-slate-800 block">
-                                        Cantidad de vacíos devueltos a planta:
-                                    </label>
-                                    <div className="flex gap-2">
-                                        <input
-                                            id="cant-dev"
-                                            type="number"
-                                            min="1"
-                                            max={custodia}
-                                            value={cantDevolucion}
-                                            onChange={(e) => setCantDevolucion(e.target.value)}
-                                            className="w-24 h-8 px-2.5 rounded-[8px] border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 focus:outline-none focus:border-sky-700"
-                                            autoFocus
-                                            required
-                                        />
-                                        <Button variant="primary" type="submit" minHeight="min-h-[32px]" className="text-xs h-8">
-                                            Acreditar
-                                        </Button>
-                                        <Button variant="secondary" onClick={() => setMostrarDevolucionForm(false)} minHeight="min-h-[32px]" className="text-xs h-8">
-                                            Cancelar
-                                        </Button>
-                                    </div>
-                                </form>
-                            ) : (
-                                <Button
-                                    variant="secondary"
-                                    isFullWidth
-                                    onClick={() => setMostrarDevolucionForm(true)}
-                                    iconSrc={FIGMA_ICONS.rotateDark}
-                                >
-                                    Registrar devolución de vacíos
-                                </Button>
-                            )}
-                        </div>
                     </div>
 
                     {/* Datos de Contacto y Dirección */}
@@ -168,44 +105,47 @@ export default function FichaClienteFlyout({
                             <div className="flex items-center gap-[8px]">
                                 <img src={FIGMA_ICONS.pinSlate16} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
                                 <span className="text-[#0f172a]">
-                                    {cliente.direccion || 'Av. Bolognesi 456'}, {cliente.distrito || 'Chimbote'}
+                                    {cliente.direccion || 'Sin dirección'}, {cliente.distrito || 'Chimbote'}
                                 </span>
                             </div>
 
                             <div className="flex items-center gap-[8px]">
                                 <img src={FIGMA_ICONS.phoneSlate16} alt="" className="size-[16px] shrink-0" aria-hidden="true" />
                                 <span className="font-sans font-semibold tabular-nums text-[#0f172a]">
-                                    {cliente.telefono || '942 909 367'}
+                                    {cliente.telefono || 'Sin teléfono'}
                                 </span>
                                 <span className="text-[#94a3b8]">· {cliente.encargado || 'Contacto comercial'}</span>
                             </div>
 
                             <div className="flex justify-between items-center pt-[8px] border-t border-[#f1f5f9]">
-                                <span>Saldo deudor en cuenta:</span>
+                                <span>Total facturado acumulado:</span>
                                 <strong className="font-sans font-semibold tabular-nums text-[#0f172a] text-[14px] leading-[20px]">
-                                    {formatearSoles(cliente.saldoDeudor || 0)}
+                                    {formatearSoles(cliente.totalComprado || 0)}
                                 </strong>
                             </div>
 
                             <div className="flex justify-between items-center">
                                 <span>Último pedido realizado:</span>
                                 <span className="font-medium text-[#334155]">
-                                    {cliente.ultimoPedidoFecha || 'Hoy 10:55'} ({cliente.diasInactivo ?? 4} días)
+                                    {cliente.ultimoPedidoFecha || 'Sin pedidos'}
+                                    {cliente.totalPedidos > 0 ? ` (${cliente.diasInactivo ?? 0} días)` : ''}
                                 </span>
                             </div>
                         </div>
 
-                        <a
-                            href={`https://wa.me/51${(cliente.telefono || '942909367').replace(/\D/g, '')}?text=${encodeURIComponent(
-                                `Hola ${cliente.razonSocial}, te saludamos de StarLife Planta. Nos comunicamos para coordinar tu abastecimiento semanal de agua purificada en bidones de 20L.`
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-[12px] w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-[#f8fafc] hover:bg-slate-100 text-[#1e293b] text-[12px] leading-[16px] font-medium transition-colors flex items-center justify-center gap-[8px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]"
-                        >
-                            <img src={FIGMA_ICONS.externalLinkDark} alt="" className="size-[14px]" aria-hidden="true" />
-                            <span>Contactar vía WhatsApp</span>
-                        </a>
+                        {cliente.telefono && (
+                            <a
+                                href={`https://wa.me/51${cliente.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                    `Hola ${cliente.razonSocial}, te saludamos de StarLife Planta. Nos comunicamos para coordinar tu próximo pedido de agua purificada en bidones de 20L.`
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-[12px] w-full h-[36px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-[#f8fafc] hover:bg-slate-100 text-[#1e293b] text-[12px] leading-[16px] font-medium transition-colors flex items-center justify-center gap-[8px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]"
+                            >
+                                <img src={FIGMA_ICONS.externalLinkDark} alt="" className="size-[14px]" aria-hidden="true" />
+                                <span>Contactar vía WhatsApp</span>
+                            </a>
+                        )}
                     </div>
 
                     {/* Historial de Pedidos Recientes */}
@@ -215,35 +155,35 @@ export default function FichaClienteFlyout({
                             <span>Historial de Pedidos Recientes</span>
                         </span>
 
-                        <div className="divide-y divide-[#f1f5f9]">
-                            {(cliente.historialPedidos || [
-                                { codigo: '#SL-7010', fecha: 'Hoy 10:55', cantidad: 5, total: 60.00, estado: 'Entregado' },
-                                { codigo: '#SL-4407', fecha: '19 sep 2026', cantidad: 8, total: 96.00, estado: 'Entregado' },
-                                { codigo: '#SL-1048', fecha: '12 sep 2026', cantidad: 15, total: 180.00, estado: 'Entregado' }
-                            ]).map((ped, idx) => (
-                                <div key={idx} className="py-[8px] flex items-center justify-between">
-                                    <div>
-                                        <div className="flex items-center gap-[6px]">
-                                            <span className="font-semibold text-[#0f172a]">{ped.codigo}</span>
-                                            <span className="text-[#94a3b8]">·</span>
-                                            <span className="text-[#64748b]">{ped.fecha}</span>
+                        {historial.length === 0 ? (
+                            <p className="text-slate-500 py-2">Este cliente aún no registra pedidos.</p>
+                        ) : (
+                            <div className="divide-y divide-[#f1f5f9]">
+                                {historial.map((ped, idx) => (
+                                    <div key={idx} className="py-[8px] flex items-center justify-between">
+                                        <div>
+                                            <div className="flex items-center gap-[6px]">
+                                                <span className="font-semibold text-[#0f172a]">{ped.codigo}</span>
+                                                <span className="text-[#94a3b8]">·</span>
+                                                <span className="text-[#64748b]">{ped.fecha}</span>
+                                            </div>
+                                            <span className="text-[#64748b] font-sans tabular-nums">
+                                                {ped.cantidad} bidones
+                                            </span>
                                         </div>
-                                        <span className="text-[#64748b] font-sans tabular-nums">
-                                            {ped.cantidad} bidones
-                                        </span>
+                                        <div className="text-right">
+                                            <span className="font-sans font-semibold tabular-nums text-[#0f172a] block">
+                                                {formatearSoles(ped.total)}
+                                            </span>
+                                            <span className="text-[#047857] font-medium text-[12px] flex items-center gap-[4px] justify-end">
+                                                <img src={FIGMA_ICONS.checkTextGreen} alt="" className="size-[12px]" aria-hidden="true" />
+                                                {ped.estado}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <div className="text-right">
-                                        <span className="font-sans font-semibold tabular-nums text-[#0f172a] block">
-                                            {formatearSoles(ped.total)}
-                                        </span>
-                                        <span className="text-[#047857] font-medium text-[12px] flex items-center gap-[4px] justify-end">
-                                            <img src={FIGMA_ICONS.checkTextGreen} alt="" className="size-[12px]" aria-hidden="true" />
-                                            {ped.estado}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
             </aside>

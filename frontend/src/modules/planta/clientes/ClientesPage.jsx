@@ -1,141 +1,48 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../../../context/AuthContext';
+import { getClientesCajaApi } from '../../../api/caja.api';
 import ClientesMetricsStrip from './components/ClientesMetricsStrip';
 import FichaClienteFlyout from './components/FichaClienteFlyout';
-import ModalNuevoCliente from './components/ModalNuevoCliente';
 import StatusBadge from '../../../components/ui/StatusBadge';
 import Button from '../../../components/ui/Button';
-import { formatearConteo, formatearSoles } from '../../../utils/formatters';
+import { formatearSoles } from '../../../utils/formatters';
 import { FIGMA_ICONS } from '../../../assets/figma';
 
-const STORAGE_CLIENTES_KEY = 'starlife_clientes_b2b';
-
-const CLIENTES_INICIALES = [
-    {
-        id: 'cli-001',
-        ruc: '20601849201',
-        razonSocial: 'Bodega San Martín',
-        encargado: 'Carlos Ramírez',
-        telefono: '942 909 367',
-        direccion: 'Av. Bolognesi 456',
-        distrito: 'Chimbote',
-        envasesCustodia: 28,
-        cupoMaximo: 30, // 93% -> Alerta
-        saldoDeudor: 120.00,
-        ultimoPedidoFecha: 'Hoy 10:55',
-        diasInactivo: 0,
-        historialPedidos: [
-            { codigo: '#SL-7010', fecha: 'Hoy 10:55', cantidad: 5, total: 60.00, estado: 'Entregado' },
-            { codigo: '#SL-4407', fecha: '19 sep 2026', cantidad: 8, total: 96.00, estado: 'Entregado' },
-            { codigo: '#SL-1048', fecha: '12 sep 2026', cantidad: 15, total: 180.00, estado: 'Entregado' }
-        ]
-    },
-    {
-        id: 'cli-002',
-        ruc: '20604918234',
-        razonSocial: 'Restaurante Campomar S.A.C.',
-        encargado: 'Lucía Benites',
-        telefono: '943 112 405',
-        direccion: 'Malecón Grau 450',
-        distrito: 'Chimbote',
-        envasesCustodia: 32,
-        cupoMaximo: 30, // 106% -> Excedido
-        saldoDeudor: 96.00,
-        ultimoPedidoFecha: '18 nov 2026',
-        diasInactivo: 1,
-        historialPedidos: [
-            { codigo: '#SL-1033', fecha: '18 nov 2026', cantidad: 8, total: 96.00, estado: 'Entregado' }
-        ]
-    },
-    {
-        id: 'cli-003',
-        ruc: '10419284012',
-        razonSocial: 'Bodega Rosita',
-        encargado: 'Rosa Milla',
-        telefono: '942 556 120',
-        direccion: 'Jr. Leoncio Prado 210',
-        distrito: 'Chimbote',
-        envasesCustodia: 14,
-        cupoMaximo: 25, // 56% -> Normal
-        saldoDeudor: 0.00,
-        ultimoPedidoFecha: '17 nov 2026',
-        diasInactivo: 2,
-        historialPedidos: [
-            { codigo: '#SL-1031', fecha: '17 nov 2026', cantidad: 4, total: 48.00, estado: 'Entregado' }
-        ]
-    },
-    {
-        id: 'cli-004',
-        ruc: '20608920192',
-        razonSocial: 'Gimnasio Titanes Fitness',
-        encargado: 'Marcos Solano',
-        telefono: '943 990 128',
-        direccion: 'Urb. Buenos Aires Mz. B Lt. 4',
-        distrito: 'Nuevo Chimbote',
-        envasesCustodia: 18,
-        cupoMaximo: 20, // 90% -> Alerta
-        saldoDeudor: 192.00,
-        ultimoPedidoFecha: '25 oct 2026',
-        diasInactivo: 25, // Inactivo > 15 días
-        historialPedidos: [
-            { codigo: '#SL-1022', fecha: '25 oct 2026', cantidad: 16, total: 192.00, estado: 'Entregado' }
-        ]
-    },
-    {
-        id: 'cli-005',
-        ruc: '10748192018',
-        razonSocial: 'Panadería La Espiga Dorada',
-        encargado: 'Manuel Carranza',
-        telefono: '942 334 910',
-        direccion: 'Av. Pacífico 890',
-        distrito: 'Nuevo Chimbote',
-        envasesCustodia: 8,
-        cupoMaximo: 20, // 40% -> Normal
-        saldoDeudor: 0.00,
-        ultimoPedidoFecha: '15 oct 2026',
-        diasInactivo: 35, // Inactivo > 15 días
-        historialPedidos: [
-            { codigo: '#SL-1008', fecha: '15 oct 2026', cantidad: 6, total: 72.00, estado: 'Entregado' }
-        ]
-    }
-];
-
 export default function ClientesPage() {
-    const [clientes, setClientes] = useState(() => {
-        try {
-            const data = localStorage.getItem(STORAGE_CLIENTES_KEY);
-            return data ? JSON.parse(data) : CLIENTES_INICIALES;
-        } catch {
-            return CLIENTES_INICIALES;
-        }
-    });
-
+    const { token } = useAuth();
+    const [clientes, setClientes] = useState([]);
+    const [cargando, setCargando] = useState(false);
     const [busqueda, setBusqueda] = useState('');
-    const [filtroTipo, setFiltroTipo] = useState('TODOS'); // 'TODOS' | 'ALERTA' | 'INACTIVOS'
+    const [filtroTipo, setFiltroTipo] = useState('TODOS'); // 'TODOS' | 'CUSTODIA' | 'INACTIVOS'
     const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
-    const [modalNuevoOpen, setModalNuevoOpen] = useState(false);
 
-    // Persistencia
-    useEffect(() => {
+    const cargarClientes = useCallback(async () => {
+        if (!token) return;
+        setCargando(true);
         try {
-            localStorage.setItem(STORAGE_CLIENTES_KEY, JSON.stringify(clientes));
-        } catch (e) {
-            console.error('Error guardando clientes:', e);
+            const data = await getClientesCajaApi(token);
+            setClientes(Array.isArray(data?.clientes) ? data.clientes : []);
+        } catch (err) {
+            toast.error(err.message || 'No se pudo cargar el directorio real de clientes.');
+        } finally {
+            setCargando(false);
         }
-    }, [clientes]);
+    }, [token]);
 
-    // Filtrado predictivo
+    useEffect(() => {
+        cargarClientes();
+    }, [cargarClientes]);
+
     const clientesFiltrados = useMemo(() => {
         return clientes.filter((c) => {
-            // Filtro por tipo
-            if (filtroTipo === 'ALERTA') {
-                const ratio = (c.envasesCustodia || 0) / (c.cupoMaximo || 30);
-                if (ratio < 0.8) return false;
+            if (filtroTipo === 'CUSTODIA') {
+                if ((Number(c.envasesCustodia) || 0) <= 0) return false;
             } else if (filtroTipo === 'INACTIVOS') {
-                if ((c.diasInactivo || 0) <= 15) return false;
+                if ((Number(c.diasInactivo) || 0) <= 15) return false;
             }
 
-            // Filtro por texto
             if (!busqueda.trim()) return true;
             const q = busqueda.toLowerCase().trim();
             return (
@@ -148,55 +55,13 @@ export default function ClientesPage() {
         });
     }, [clientes, filtroTipo, busqueda]);
 
-    // Acción: Alta de cliente B2B
-    const handleGuardarCliente = useCallback((datos) => {
-        const nuevo = {
-            id: `cli-${Date.now()}`,
-            ...datos,
-            envasesCustodia: 0,
-            saldoDeudor: 0.00,
-            ultimoPedidoFecha: 'Sin pedidos',
-            diasInactivo: 0,
-            historialPedidos: []
-        };
-        setClientes((prev) => [nuevo, ...prev]);
-        setClienteSeleccionado(nuevo);
-        toast.success(`Cliente ${datos.razonSocial} registrado exitosamente.`);
-    }, []);
-
-    // Acción: Devolución directa de envases desde Flyout
-    const handleRegistrarDevolucion = useCallback((clienteId, cantidad) => {
-        setClientes((prev) =>
-            prev.map((c) => {
-                if (c.id === clienteId) {
-                    const nuevaCustodia = Math.max(0, (c.envasesCustodia || 0) - cantidad);
-                    return { ...c, envasesCustodia: nuevaCustodia };
-                }
-                return c;
-            })
-        );
-
-        // Actualizar ficha abierta
-        setClienteSeleccionado((prev) => {
-            if (!prev || prev.id !== clienteId) return prev;
-            return { ...prev, envasesCustodia: Math.max(0, (prev.envasesCustodia || 0) - cantidad) };
-        });
-
-        // Sincronización con inventario (suma al patio de vacíos)
-        window.dispatchEvent(new CustomEvent('starlife_inventario_retorno', {
-            detail: { vaciosRetornados: cantidad, mermas: 0 }
-        }));
-
-        toast.success(`Se acreditaron ${cantidad} envases vacíos de vuelta al inventario de planta.`);
-    }, []);
-
-    // Exportación CSV
     const handleExportarCSV = () => {
         const lineas = [
-            'ID,RUC,Razon Social,Contacto,Telefono,Direccion,Distrito,Custodia,Cupo Max,Saldo Deudor,Dias Inactivo',
-            ...clientesFiltrados.map((c) => 
-                `"${c.id}","${c.ruc}","${c.razonSocial}","${c.encargado}","${c.telefono}","${c.direccion}","${c.distrito}",${c.envasesCustodia},${c.cupoMaximo},${c.saldoDeudor},${c.diasInactivo}`
-            )
+            'ID,TipoDoc,Documento,Razon Social,Contacto,Telefono,Direccion,Distrito,Custodia,Bonificaciones,Total Pedidos,Total Facturado,Dias Inactivo',
+            ...clientesFiltrados.map(
+                (c) =>
+                    `"${c.id}","${c.tipoDocumento || 'RUC'}","${c.ruc || ''}","${c.razonSocial}","${c.encargado || ''}","${c.telefono || ''}","${c.direccion || ''}","${c.distrito || ''}",${c.envasesCustodia || 0},${c.saldoRecargasBonificacion || 0},${c.totalPedidos || 0},${Number(c.totalComprado || 0).toFixed(2)},${c.diasInactivo || 0}`
+            ),
         ];
         const blob = new Blob([lineas.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -211,7 +76,7 @@ export default function ClientesPage() {
 
     return (
         <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">
-            {/* Cabecera y Botón Primario */}
+            {/* Cabecera */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-[4px] border-b border-[#e2e8f0]">
                 <div className="flex flex-col gap-[4px] min-w-0">
                     <h1 className="font-heading font-bold text-[22px] sm:text-[26px] leading-[34px] tracking-[-0.45px] text-[#0f172a] flex items-center gap-[10px]">
@@ -219,33 +84,34 @@ export default function ClientesPage() {
                         <span>Directorio Comercial de Clientes B2B</span>
                     </h1>
                     <p className="text-[12px] leading-[16px] text-[#64748b] font-normal">
-                        Control de envases retornables en préstamo, saldos y seguimiento comercial.
+                        Control real de clientes B2B registrados, envases en custodia, bonificaciones e historial comercial.
                     </p>
                 </div>
 
                 <div className="flex items-center gap-[8px] shrink-0">
                     <Button
                         variant="secondary"
+                        onClick={cargarClientes}
+                        disabled={cargando}
+                        icon={RefreshCw}
+                    >
+                        {cargando ? 'Actualizando…' : 'Actualizar'}
+                    </Button>
+                    <Button
+                        variant="primary"
                         onClick={handleExportarCSV}
+                        disabled={clientesFiltrados.length === 0}
                         iconSrc={FIGMA_ICONS.downloadDark}
                     >
                         Exportar CSV
                     </Button>
-
-                    <Button
-                        variant="primary"
-                        onClick={() => setModalNuevoOpen(true)}
-                        iconSrc={FIGMA_ICONS.plusWhite}
-                    >
-                        Nuevo cliente B2B
-                    </Button>
                 </div>
             </div>
 
-            {/* Franja de Métricas B2B */}
+            {/* Franja de Métricas B2B Reales */}
             <ClientesMetricsStrip clientes={clientes} />
 
-            {/* Barra de Búsqueda Predictiva y Filtros estilo Figma */}
+            {/* Barra de Búsqueda Predictiva y Filtros */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div className="relative w-full sm:w-[500px]">
                     <img
@@ -256,7 +122,7 @@ export default function ClientesPage() {
                     />
                     <input
                         type="text"
-                        placeholder="Buscar por RUC, razón social, contacto o zona... (/)"
+                        placeholder="Buscar por RUC, razón social, contacto o zona..."
                         value={busqueda}
                         onChange={(e) => setBusqueda(e.target.value)}
                         className="w-full pl-[40px] pr-[16px] h-[36px] rounded-[6px] border border-[rgba(226,232,240,0.9)] bg-white text-[12px] text-[#0f172a] placeholder:text-[#64748b] hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20 focus:outline-none shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] transition-all"
@@ -266,8 +132,8 @@ export default function ClientesPage() {
                 <div className="inline-flex h-[36px] items-center justify-start rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px] w-full sm:w-auto overflow-x-auto">
                     {[
                         { id: 'TODOS', label: `Todos (${clientes.length})` },
-                        { id: 'ALERTA', label: `Alerta Límite (${clientes.filter(c => (c.envasesCustodia/c.cupoMaximo) >= 0.8).length})` },
-                        { id: 'INACTIVOS', label: `Inactivos > 15d (${clientes.filter(c => c.diasInactivo > 15).length})` }
+                        { id: 'CUSTODIA', label: `Con Custodia (${clientes.filter((c) => (Number(c.envasesCustodia) || 0) > 0).length})` },
+                        { id: 'INACTIVOS', label: `Inactivos > 15d (${clientes.filter((c) => (Number(c.diasInactivo) || 0) > 15).length})` },
                     ].map((tab) => (
                         <button
                             key={tab.id}
@@ -287,34 +153,42 @@ export default function ClientesPage() {
                 </div>
             </div>
 
-            {/* Tabla de Clientes B2B */}
+            {/* Tabla Real de Clientes B2B */}
             <div className="border border-[#dce5ef] rounded-[12px] bg-white overflow-hidden shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-[#f8fafc] border-b border-[#e2e8f0] text-[12px] leading-[16px] font-bold uppercase tracking-[0.6px] text-[#475569] h-[44px]">
-                                <th className="px-[16px] py-[10px]">Razón Social / RUC</th>
+                                <th className="px-[16px] py-[10px]">Razón Social / Doc.</th>
                                 <th className="px-[16px] py-[10px]">Contacto / Celular</th>
                                 <th className="px-[16px] py-[10px]">Ubicación</th>
-                                <th className="px-[16px] py-[10px] text-center">Prestados / Límite</th>
-                                <th className="px-[16px] py-[10px] text-right">Deuda Pendiente</th>
+                                <th className="px-[16px] py-[10px] text-center">Envases en Custodia</th>
+                                <th className="px-[16px] py-[10px] text-center">Bonificaciones</th>
+                                <th className="px-[16px] py-[10px] text-right">Facturado</th>
                                 <th className="px-[16px] py-[10px] text-center">Último Pedido</th>
                                 <th className="px-[16px] py-[10px] text-right">Acción</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-[#e2e8f0] text-[12px] leading-[16px]">
-                            {clientesFiltrados.length === 0 ? (
+                            {cargando ? (
                                 <tr>
-                                    <td colSpan={7} className="px-4 py-8 text-center text-slate-500 font-medium">
-                                        No se encontraron clientes para este criterio de búsqueda.
+                                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500 font-medium">
+                                        Cargando clientes registrados desde la base de datos…
+                                    </td>
+                                </tr>
+                            ) : clientesFiltrados.length === 0 ? (
+                                <tr>
+                                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500 font-medium">
+                                        {clientes.length === 0
+                                            ? 'Aún no hay clientes B2B registrados en el sistema.'
+                                            : 'No se encontraron clientes para este criterio de búsqueda.'}
                                     </td>
                                 </tr>
                             ) : (
                                 clientesFiltrados.map((cliente) => {
-                                    const ratio = (cliente.envasesCustodia || 0) / (cliente.cupoMaximo || 30);
-                                    const isExcedido = ratio >= 1.0;
-                                    const isAlerta = ratio >= 0.8 && ratio < 1.0;
-                                    const isInactivo = (cliente.diasInactivo || 0) > 15;
+                                    const custodia = Number(cliente.envasesCustodia) || 0;
+                                    const bonif = Number(cliente.saldoRecargasBonificacion) || 0;
+                                    const isInactivo = (Number(cliente.diasInactivo) || 0) > 15;
 
                                     return (
                                         <tr
@@ -322,54 +196,46 @@ export default function ClientesPage() {
                                             onClick={() => setClienteSeleccionado(cliente)}
                                             className="hover:bg-slate-50/80 transition-colors cursor-pointer"
                                         >
-                                            {/* Razón Social y RUC */}
                                             <td className="px-4 py-3">
                                                 <span className="font-semibold text-slate-900 block text-sm">
                                                     {cliente.razonSocial}
                                                 </span>
                                                 <span className="text-slate-500 font-sans font-semibold tabular-nums text-xs">
-                                                    RUC: {cliente.ruc}
+                                                    {cliente.tipoDocumento || 'RUC'}: {cliente.ruc || '—'}
                                                 </span>
                                             </td>
 
-                                            {/* Contacto */}
                                             <td className="px-4 py-3">
                                                 <span className="font-medium text-slate-800 block text-xs">
-                                                    {cliente.encargado}
+                                                    {cliente.encargado || 'Titular'}
                                                 </span>
                                                 <span className="text-slate-500 font-sans font-semibold tabular-nums text-xs">
-                                                    {cliente.telefono}
+                                                    {cliente.telefono || 'Sin celular'}
                                                 </span>
                                             </td>
 
-                                            {/* Dirección y Distrito */}
                                             <td className="px-4 py-3 max-w-[180px] truncate text-slate-600">
                                                 <span>{cliente.direccion}</span>
                                                 <span className="text-slate-400 block text-xs">{cliente.distrito}</span>
                                             </td>
 
-                                            {/* Semáforo de Custodia */}
                                             <td className="px-4 py-3 text-center">
-                                                <div className="inline-flex items-center gap-1.5">
-                                                    <span className="font-sans font-semibold text-slate-900 tabular-nums">
-                                                        {cliente.envasesCustodia}
-                                                    </span>
-                                                    <span className="text-slate-400">/ {cliente.cupoMaximo}</span>
-                                                    <StatusBadge 
-                                                        variant={isExcedido ? 'danger' : isAlerta ? 'warning' : 'outline'}
-                                                        className="ml-1"
-                                                    >
-                                                        {Math.round(ratio * 100)}%
-                                                    </StatusBadge>
-                                                </div>
+                                                <StatusBadge variant={custodia > 0 ? 'warning' : 'outline'}>
+                                                    {custodia} bid.
+                                                </StatusBadge>
                                             </td>
 
-                                            {/* Saldo Deudor */}
+                                            <td className="px-4 py-3 text-center font-sans font-semibold tabular-nums text-[#0369a1]">
+                                                {bonif} rec.
+                                            </td>
+
                                             <td className="px-4 py-3 text-right font-sans font-semibold tabular-nums text-sm text-slate-900">
-                                                {formatearSoles(cliente.saldoDeudor || 0)}
+                                                {formatearSoles(cliente.totalComprado || 0)}
+                                                <span className="block text-[11px] font-normal text-slate-500">
+                                                    {cliente.totalPedidos || 0} ped.
+                                                </span>
                                             </td>
 
-                                            {/* Último Pedido */}
                                             <td className="px-4 py-3 text-center">
                                                 <span className="block text-slate-700">{cliente.ultimoPedidoFecha}</span>
                                                 {isInactivo && (
@@ -380,7 +246,6 @@ export default function ClientesPage() {
                                                 )}
                                             </td>
 
-                                            {/* Acción */}
                                             <td className="px-[16px] py-[12px] text-right" onClick={(e) => e.stopPropagation()}>
                                                 <Button
                                                     variant="secondary"
@@ -401,18 +266,10 @@ export default function ClientesPage() {
                 </div>
             </div>
 
-            {/* Ficha Lateral Deslizante (Flyout Sheet de 420px) */}
+            {/* Ficha Lateral Deslizante */}
             <FichaClienteFlyout
                 cliente={clienteSeleccionado}
                 onClose={() => setClienteSeleccionado(null)}
-                onRegistrarDevolucion={handleRegistrarDevolucion}
-            />
-
-            {/* Modal de Nuevo Cliente */}
-            <ModalNuevoCliente
-                isOpen={modalNuevoOpen}
-                onClose={() => setModalNuevoOpen(false)}
-                onGuardarCliente={handleGuardarCliente}
             />
         </div>
     );

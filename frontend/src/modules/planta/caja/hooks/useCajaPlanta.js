@@ -43,6 +43,7 @@ export function useCajaPlanta() {
     // 2. Rutas, Incidencias (Parte 3), Pagos Digitales y Movimientos (Parte 4)
     const [yapePendientes, setYapePendientes] = useState([]);
     const [yapeValidados, setYapeValidados] = useState([]);
+    const [yapeRechazados, setYapeRechazados] = useState([]);
     const [movimientos, setMovimientos] = useState([]);
     const [choferes, setChoferes] = useState([]);
     const [incidencias, setIncidencias] = useState([]);
@@ -68,7 +69,7 @@ export function useCajaPlanta() {
                 getTurnoActivoApi(token),
                 getRutasPendientesApi(token).catch(() => ({ rutas: [] })),
                 getIncidenciasApi(token).catch(() => ({ incidencias: [] })),
-                getPagosDigitalesApi(token).catch(() => ({ pendientes: [], validados: [] })),
+                getPagosDigitalesApi(token).catch(() => ({ pendientes: [], validados: [], rechazados: [] })),
                 getMovimientosCajaApi(token).catch(() => ({ movimientos: [] })),
             ]);
             setTurno(dataTurno?.turno || TURNO_CERRADO_VACIO);
@@ -77,6 +78,7 @@ export function useCajaPlanta() {
             setIncidencias(Array.isArray(dataInc?.incidencias) ? dataInc.incidencias : []);
             setYapePendientes(Array.isArray(dataPagos?.pendientes) ? dataPagos.pendientes : []);
             setYapeValidados(Array.isArray(dataPagos?.validados) ? dataPagos.validados : []);
+            setYapeRechazados(Array.isArray(dataPagos?.rechazados) ? dataPagos.rechazados : []);
             setMovimientos(Array.isArray(dataMovs?.movimientos) ? dataMovs.movimientos : []);
         } catch (err) {
             toast.error(err.message || 'No se pudo consultar el estado de Caja.');
@@ -84,6 +86,12 @@ export function useCajaPlanta() {
             setCargando(false);
         }
     }, [token]);
+
+    const notificarLayoutCaja = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        window.dispatchEvent(new CustomEvent('starlife_caja_updated'));
+        window.dispatchEvent(new CustomEvent('starlife_caja_digitales_actualizados'));
+    }, []);
 
     useEffect(() => {
         cargarEstadoCaja();
@@ -132,6 +140,7 @@ export function useCajaPlanta() {
                 setTurno(turnoCreado);
                 setGastos([]);
                 setModalAperturaOpen(false);
+                notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
                     titulo: '¡Turno de Caja Abierto!',
@@ -155,6 +164,7 @@ export function useCajaPlanta() {
             try {
                 const res = await registrarGastoApi(token, datosGasto);
                 await cargarEstadoCaja();
+                notificarLayoutCaja();
                 setModalGastoOpen(false);
                 setNotificacion({
                     tipo: 'alerta',
@@ -179,6 +189,7 @@ export function useCajaPlanta() {
             try {
                 const res = await anularGastoApi(token, idGasto, { motivoAnulacion });
                 await cargarEstadoCaja();
+                notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
                     titulo: 'Gasto Anulado',
@@ -203,6 +214,7 @@ export function useCajaPlanta() {
             try {
                 await validarPagoDigitalApi(token, idPago, { codigoOperacion });
                 await cargarEstadoCaja();
+                notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
                     titulo: 'Comprobante Validado',
@@ -228,6 +240,7 @@ export function useCajaPlanta() {
             try {
                 await rechazarPagoDigitalApi(token, idPago, { motivo });
                 await cargarEstadoCaja();
+                notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'error',
                     titulo: 'Comprobante Rechazado',
@@ -253,6 +266,7 @@ export function useCajaPlanta() {
             try {
                 const res = await liquidarRutaApi(token, idHojaRuta, datosLiquidacion);
                 await cargarEstadoCaja();
+                notificarLayoutCaja();
                 const ef = Number(res?.liquidacion?.total_efectivo_rendido ?? datosLiquidacion?.efectivoRendido ?? 0);
                 setNotificacion({
                     tipo: (res?.incidencias?.length || 0) > 0 ? 'alerta' : 'exito',
@@ -305,6 +319,7 @@ export function useCajaPlanta() {
                     observaciones: datosArqueo.observaciones || '',
                 });
                 await cargarEstadoCaja();
+                notificarLayoutCaja();
                 setModalCierreOpen(false);
                 setNotificacion({
                     tipo: Math.abs(res.diferencia) < 0.01 ? 'exito' : 'alerta',
@@ -345,6 +360,7 @@ export function useCajaPlanta() {
         totalGastosTurno,
         yapePendientes,
         yapeValidados,
+        yapeRechazados,
         pedidoSeleccionado,
         setPedidoSeleccionadoId,
         modalAperturaOpen,

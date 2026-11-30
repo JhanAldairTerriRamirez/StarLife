@@ -14,7 +14,6 @@ export default function ModalNuevoCliente({
     const [telefono, setTelefono] = useState('');
     const [direccion, setDireccion] = useState('');
     const [distrito, setDistrito] = useState('Chimbote');
-    const [cupoMaximo, setCupoMaximo] = useState('30');
     const [error, setError] = useState(null);
 
     if (!isOpen) return null;
@@ -35,7 +34,6 @@ export default function ModalNuevoCliente({
             telefono: telefono.trim(),
             direccion: direccion.trim(),
             distrito,
-            cupoMaximo: parseInt(cupoMaximo, 10) || 30
         });
 
         setError(null);
@@ -166,25 +164,6 @@ export default function ModalNuevoCliente({
                             <option value="Santa">Santa</option>
                         </select>
                     </div>
-                </div>
-
-                <div className="space-y-1">
-                    <label htmlFor="cli-cupo" className="font-semibold text-slate-700 block">
-                        Límite máximo de envases en préstamo (20L)
-                    </label>
-                    <input
-                        id="cli-cupo"
-                        type="number"
-                        min="5"
-                        max="200"
-                        value={cupoMaximo}
-                        onChange={(e) => setCupoMaximo(e.target.value)}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 font-sans font-semibold text-xs tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
-                        required
-                    />
-                    <p className="text-slate-500 text-xs">
-                        Límite de bidones que el cliente puede adeudar sin necesidad de depositar fianza en garantía.
-                    </p>
                 </div>
             </form>
         </ModalDialog>

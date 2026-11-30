@@ -9,6 +9,24 @@ export async function turnoActivo(req, res, next) {
     }
 }
 
+export async function historialTurnos(req, res, next) {
+    try {
+        const data = await cajaService.obtenerHistorialTurnos(req.query?.limit);
+        res.json({ success: true, data });
+    } catch (e) {
+        next(e);
+    }
+}
+
+export async function listarClientes(req, res, next) {
+    try {
+        const data = await cajaService.obtenerClientesPlanta();
+        res.json({ success: true, data });
+    } catch (e) {
+        next(e);
+    }
+}
+
 export async function apertura(req, res, next) {
     try {
         const turno = await cajaService.abrirTurno(req.user.id_usuario, req.body);

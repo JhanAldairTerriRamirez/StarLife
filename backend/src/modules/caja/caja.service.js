@@ -107,6 +107,106 @@ export class CajaService {
     }
 
     /**
+     * Consulta el historial reciente de turnos de caja (cerrados y abierto actual).
+     */
+    async obtenerHistorialTurnos(limit = 30) {
+        const take = Math.min(Math.max(Number(limit) || 30, 1), 100);
+        const turnos = await this.db.caja_turno.findMany({
+            include: {
+                ...TURNO_INCLUDE,
+                _count: {
+                    select: {
+                        liquidacion_ruta: true,
+                        pago: true,
+                    },
+                },
+            },
+            orderBy: [{ fecha_apertura: 'desc' }, { id_caja_turno: 'desc' }],
+            take,
+        });
+
+        return {
+            turnos: turnos.map((t) => ({
+                ...transformarTurno(t, t.gasto_operativo || []),
+                liquidacionesCount: t._count?.liquidacion_ruta ?? 0,
+                pagosValidadosCount: t._count?.pago ?? 0,
+            })),
+        };
+    }
+
+    /**
+     * Lista los clientes B2B reales registrados en la plataforma (sin datos de préstamo o crédito ficticio).
+     */
+    async obtenerClientesPlanta() {
+        const ahora = Date.now();
+        const clientes = await this.db.cliente.findMany({
+            include: {
+                usuario: {
+                    select: {
+                        telefono: true,
+                        email: true,
+                        estado_activo: true,
+                    },
+                },
+                direccion_entrega: {
+                    orderBy: [{ es_principal: 'desc' }, { id_direccion: 'asc' }],
+                    take: 1,
+                },
+                pedido: {
+                    orderBy: { fecha_emision: 'desc' },
+                    take: 10,
+                    include: {
+                        detalle_pedido: {
+                            select: { cantidad: true },
+                        },
+                    },
+                },
+            },
+            orderBy: [{ razon_social: 'asc' }, { id_cliente: 'asc' }],
+            take: 200,
+        });
+
+        return {
+            clientes: clientes.map((c) => {
+                const dirPrincipal = c.direccion_entrega?.[0] || null;
+                const pedidosActivos = (c.pedido || []).filter((p) => p.estado_pedido !== 'Cancelado');
+                const ultimoPedido = pedidosActivos[0] || c.pedido?.[0] || null;
+                const diasInactivo = ultimoPedido
+                    ? Math.max(0, Math.floor((ahora - new Date(ultimoPedido.fecha_emision).getTime()) / 86400000))
+                    : 0;
+                const totalCompradoCent = pedidosActivos.reduce((acc, p) => acc + centimos(p.monto_total), 0);
+
+                return {
+                    id: c.id_cliente,
+                    idCliente: c.id_cliente,
+                    tipoDocumento: c.tipo_documento,
+                    ruc: c.numero_documento,
+                    razonSocial: c.razon_social,
+                    encargado: c.contacto_encargado,
+                    telefono: c.usuario?.telefono || '',
+                    email: c.usuario?.email || '',
+                    activo: Boolean(c.usuario?.estado_activo ?? true),
+                    direccion: dirPrincipal?.direccion_texto || 'Sin dirección registrada',
+                    distrito: dirPrincipal?.distrito || 'Chimbote',
+                    envasesCustodia: Number(c.saldo_envases_custodia || 0),
+                    saldoRecargasBonificacion: Number(c.saldo_recargas_bonificacion || 0),
+                    totalPedidos: pedidosActivos.length,
+                    totalComprado: totalCompradoCent / 100,
+                    ultimoPedidoFecha: ultimoPedido ? fmtFecha(ultimoPedido.fecha_emision) : 'Sin pedidos',
+                    diasInactivo,
+                    historialPedidos: (c.pedido || []).slice(0, 5).map((p) => ({
+                        codigo: p.codigo_pedido,
+                        fecha: fmtFecha(p.fecha_emision),
+                        cantidad: (p.detalle_pedido || []).reduce((s, d) => s + Number(d.cantidad || 0), 0),
+                        total: Number(p.monto_total || 0),
+                        estado: p.estado_pedido,
+                    })),
+                };
+            }),
+        };
+    }
+
+    /**
      * Abre un turno de caja global (regla: solo una caja abierta a la vez en toda la planta).
      */
     async abrirTurno(idUsuario, body) {
@@ -243,6 +343,7 @@ export class CajaService {
 
         return this.db.$transaction(
             async (tx) => {
+                await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, 1701)::text AS locked`;
                 await tx.$queryRaw`SELECT id_gasto FROM gasto_operativo WHERE id_gasto = CAST(${gastoId} AS INTEGER) FOR UPDATE`;
 
                 const gasto = await tx.gasto_operativo.findUnique({
@@ -257,6 +358,9 @@ export class CajaService {
                 if (gasto.anulado) {
                     throw errorHTTP('Este gasto ya fue anulado previamente.', 409);
                 }
+                await tx.$queryRaw`
+                    SELECT id_caja_turno FROM caja_turno WHERE id_caja_turno = CAST(${gasto.id_caja_turno} AS INTEGER) FOR UPDATE
+                `;
                 if (gasto.caja_turno?.estado_caja !== 'Abierta') {
                     throw errorHTTP('No se puede anular un gasto perteneciente a un turno de caja cerrado.', 409);
                 }
@@ -445,7 +549,8 @@ export class CajaService {
         const ejecutar = async () =>
             this.db.$transaction(
                 async (tx) => {
-                    await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026, CAST(${idRuta} AS INTEGER))::text AS locked`;
+                    await tx.$queryRaw`SELECT pg_advisory_xact_lock(2027, CAST(${idRuta} AS INTEGER))::text AS locked`;
+                    await tx.$queryRaw`SELECT id_hoja_ruta FROM hoja_ruta WHERE id_hoja_ruta = CAST(${idRuta} AS INTEGER) FOR UPDATE`;
 
                     if (datos.requestId) {
                         const prevLiq = await tx.liquidacion_ruta.findFirst({
@@ -726,14 +831,17 @@ export class CajaService {
                     if (difEfectivoCent === 0) {
                         for (const p of ruta.parada_ruta || []) {
                             if (p.estado_visita !== 'Visitado y Entregado') continue;
-                            const pg = (p.pedido?.pago || [])[0];
-                            if (pg && pg.metodo_pago === 'Efectivo' && pg.estado_pago === 'Pendiente') {
+                            const pg = (p.pedido?.pago || []).find(
+                                (item) => item.metodo_pago === 'Efectivo' && item.estado_pago === 'Pendiente'
+                            );
+                            if (pg) {
                                 await tx.pago.update({
                                     where: { id_pago: pg.id_pago },
                                     data: {
                                         estado_pago: 'Validado',
                                         id_caja_turno: turno.id_caja_turno,
                                         id_usuario_validador: idUsuario,
+                                        fecha_pago: ahora,
                                     },
                                 });
                             }
@@ -1037,6 +1145,45 @@ export class CajaService {
                 });
 
                 if (inc.id_liquidacion) {
+                    if (
+                        inc.tipo_diferencia === 'Dinero' &&
+                        estadoFinal === 'Aprobada' &&
+                        typeof tx.liquidacion_ruta?.findUnique === 'function' &&
+                        typeof tx.pago?.update === 'function'
+                    ) {
+                        const liqRel = await tx.liquidacion_ruta.findUnique({
+                            where: { id_liquidacion: inc.id_liquidacion },
+                            include: {
+                                hoja_ruta: {
+                                    include: {
+                                        parada_ruta: {
+                                            include: { pedido: { include: { pago: true } } },
+                                        },
+                                    },
+                                },
+                            },
+                        });
+                        if (liqRel?.hoja_ruta) {
+                            for (const p of liqRel.hoja_ruta.parada_ruta || []) {
+                                if (p.estado_visita !== 'Visitado y Entregado') continue;
+                                const pg = (p.pedido?.pago || []).find(
+                                    (item) => item.metodo_pago === 'Efectivo' && item.estado_pago === 'Pendiente'
+                                );
+                                if (pg) {
+                                    await tx.pago.update({
+                                        where: { id_pago: pg.id_pago },
+                                        data: {
+                                            estado_pago: 'Validado',
+                                            id_caja_turno: liqRel.id_caja_turno,
+                                            id_usuario_validador: idUsuario,
+                                            fecha_pago: ahora,
+                                        },
+                                    });
+                                }
+                            }
+                        }
+                    }
+
                     const pendientes = await tx.incidencia_operativa.count({
                         where: { id_liquidacion: inc.id_liquidacion, estado: 'Pendiente' },
                     });
@@ -1044,6 +1191,28 @@ export class CajaService {
                         await tx.liquidacion_ruta.update({
                             where: { id_liquidacion: inc.id_liquidacion },
                             data: { estado_liquidacion: 'Ajustada' },
+                        });
+                    }
+                }
+
+                if (
+                    inc.id_caja_turno &&
+                    typeof tx.caja_turno?.findUnique === 'function' &&
+                    typeof tx.caja_turno?.update === 'function'
+                ) {
+                    const turnoRel = await tx.caja_turno.findUnique({
+                        where: { id_caja_turno: inc.id_caja_turno },
+                        select: { id_caja_turno: true, observaciones_cierre: true },
+                    });
+                    if (turnoRel) {
+                        const notaRes = `[${estadoFinal} (${accionResolucion}): ${motivoResolucion}]`.slice(0, 255);
+                        const obsBase = turnoRel.observaciones_cierre ? `${turnoRel.observaciones_cierre} | ` : '';
+                        const obsFinal = obsBase.length + notaRes.length <= 255
+                            ? `${obsBase}${notaRes}`
+                            : `${obsBase.slice(0, Math.max(0, 255 - notaRes.length - 4))}${obsBase ? '… | ' : ''}${notaRes}`.slice(0, 255);
+                        await tx.caja_turno.update({
+                            where: { id_caja_turno: turnoRel.id_caja_turno },
+                            data: { observaciones_cierre: obsFinal },
                         });
                     }
                 }
@@ -1182,42 +1351,73 @@ export class CajaService {
     }
 
     /**
-     * Lista pagos digitales (Yape/Plin/Transferencias) pendientes y validados reales desde BD.
+     * Lista pagos digitales (Yape/Plin/Transferencias) excluyendo pedidos cancelados para la bandeja de Caja.
      */
     async obtenerPagosDigitales() {
-        const pagos = await this.db.pago.findMany({
-            where: {
-                metodo_pago: { notIn: ['Efectivo', 'Crédito'] },
-            },
-            include: {
-                usuario: { select: { nombre_completo: true } },
-                pedido: {
-                    include: {
-                        cliente: { include: { usuario: { select: { telefono: true } } } },
-                        direccion_entrega: true,
-                        detalle_pedido: true,
-                        intercambio_envases: true,
-                    },
+        const pagoInclude = {
+            usuario: { select: { nombre_completo: true } },
+            pedido: {
+                include: {
+                    cliente: { include: { usuario: { select: { telefono: true } } } },
+                    direccion_entrega: true,
+                    detalle_pedido: true,
+                    intercambio_envases: true,
                 },
             },
-            orderBy: [{ fecha_pago: 'desc' }, { id_pago: 'desc' }],
-            take: 150,
-        });
-
-        const formateados = await Promise.all(
-            pagos.map(async (p) => {
-                const item = this._formatearPagoDigital(p);
-                if (item.voucherUrl) {
-                    item.voucherUrl = await resolverUrlComprobante(item.voucherUrl);
-                }
-                return item;
-            })
-        );
-        return {
-            pendientes: formateados.filter((p) => p.estadoPago === 'Pendiente' || p.estadoPago === 'Observado'),
-            validados: formateados.filter((p) => p.estadoPago === 'Validado'),
-            rechazados: formateados.filter((p) => p.estadoPago === 'Rechazado'),
         };
+
+        const [pendientesRaw, validadosRaw, rechazadosRaw] = await Promise.all([
+            this.db.pago.findMany({
+                where: {
+                    metodo_pago: { notIn: ['Efectivo', 'Crédito'] },
+                    estado_pago: { in: ['Pendiente', 'Observado'] },
+                    pedido: { estado_pedido: { not: 'Cancelado' } },
+                },
+                include: pagoInclude,
+                orderBy: [{ fecha_pago: 'desc' }, { id_pago: 'desc' }],
+                take: 150,
+            }),
+            this.db.pago.findMany({
+                where: {
+                    metodo_pago: { notIn: ['Efectivo', 'Crédito'] },
+                    estado_pago: 'Validado',
+                },
+                include: pagoInclude,
+                orderBy: [{ fecha_pago: 'desc' }, { id_pago: 'desc' }],
+                take: 80,
+            }),
+            this.db.pago.findMany({
+                where: {
+                    metodo_pago: { notIn: ['Efectivo', 'Crédito'] },
+                    estado_pago: 'Rechazado',
+                    pedido: { estado_pedido: { not: 'Cancelado' } },
+                },
+                include: pagoInclude,
+                orderBy: [{ fecha_pago: 'desc' }, { id_pago: 'desc' }],
+                take: 50,
+            }),
+        ]);
+
+        const resolverLista = (lista) =>
+            Promise.all(
+                lista
+                    .filter((p) => p?.pedido?.estado_pedido !== 'Cancelado' || p?.estado_pago === 'Validado')
+                    .map(async (p) => {
+                        const item = this._formatearPagoDigital(p);
+                        if (item.voucherUrl) {
+                            item.voucherUrl = await resolverUrlComprobante(item.voucherUrl);
+                        }
+                        return item;
+                    })
+            );
+
+        const [pendientes, validados, rechazados] = await Promise.all([
+            resolverLista(pendientesRaw),
+            resolverLista(validadosRaw),
+            resolverLista(rechazadosRaw),
+        ]);
+
+        return { pendientes, validados, rechazados };
     }
 
     async _validarPagoEnTx(idUsuario, pagoId, codigoOperacionInput) {
@@ -1382,8 +1582,11 @@ export class CajaService {
                     },
                 });
 
-                const obsActual = pago.pedido?.observaciones ? `${pago.pedido.observaciones} | ` : '';
-                const obsNueva = `${obsActual}Pago rechazado: ${motivo}`.slice(0, 200);
+                const notaMotivo = `[Comprobante rechazado: ${motivo}]`.slice(0, 200);
+                const obsBase = pago.pedido?.observaciones ? `${pago.pedido.observaciones} | ` : '';
+                const obsNueva = obsBase.length + notaMotivo.length <= 200
+                    ? `${obsBase}${notaMotivo}`
+                    : `${obsBase.slice(0, Math.max(0, 200 - notaMotivo.length - 4))}${obsBase ? '… | ' : ''}${notaMotivo}`.slice(0, 200);
                 await tx.pedido.update({
                     where: { id_pedido: pago.id_pedido },
                     data: { observaciones: obsNueva, fecha_actualizacion: new Date() },

@@ -12,6 +12,11 @@ async function cajaRequest(token, path, options = {}) {
 
 export const getTurnoActivoApi = (token) => cajaRequest(token, '/turno-activo');
 
+export const getTurnosHistorialApi = (token, limit = 30) =>
+    cajaRequest(token, `/turnos?limit=${encodeURIComponent(limit)}`);
+
+export const getClientesCajaApi = (token) => cajaRequest(token, '/clientes');
+
 export const abrirTurnoApi = (token, data) =>
     cajaRequest(token, '/apertura', { method: 'POST', body: JSON.stringify(data) });
 

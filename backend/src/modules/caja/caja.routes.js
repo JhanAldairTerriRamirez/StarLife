@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { authenticate, requireRole } from '../../middlewares/auth.middleware.js';
 import {
     turnoActivo,
+    historialTurnos,
+    listarClientes,
     apertura,
     registrarGasto,
     anularGasto,
@@ -23,6 +25,8 @@ const rolSupervisor = requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA');
 router.use(authenticate, rolCaja);
 
 router.get('/turno-activo', turnoActivo);
+router.get('/turnos', historialTurnos);
+router.get('/clientes', listarClientes);
 router.post('/apertura', apertura);
 router.post('/cerrar', cerrar);
 router.post('/gastos', registrarGasto);

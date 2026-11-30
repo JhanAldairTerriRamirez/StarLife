@@ -283,3 +283,166 @@ test('Parte 5 Integración Cliente/Caja: incluye bonificaciones en liquidación 
         (err) => err?.statusCode === 409 && /Cancelado/i.test(err.message)
     );
 });
+
+test('Parte 6 Caja: excluye pedidos cancelados de pagos pendientes, reconcilia efectivo y expone historial/clientes', async () => {
+    const queries = [];
+    const pagosActualizados = [];
+    let obsTurnoActualizadas = '';
+
+    const svc = new CajaService({
+        pago: {
+            findMany: async (args) => {
+                queries.push(args?.where);
+                if (args?.where?.estado_pago?.in) {
+                    return [
+                        {
+                            id_pago: 1,
+                            id_pedido: 101,
+                            metodo_pago: 'Yape',
+                            estado_pago: 'Pendiente',
+                            monto_pagado: '40.00',
+                            fecha_pago: new Date('2026-11-30T15:00:00Z'),
+                            pedido: { codigo_pedido: '#SL-0101', estado_pedido: 'Pendiente', cliente: { razon_social: 'Bodega Sol' } },
+                        },
+                        {
+                            id_pago: 2,
+                            id_pedido: 102,
+                            metodo_pago: 'Yape',
+                            estado_pago: 'Pendiente',
+                            monto_pagado: '40.00',
+                            fecha_pago: new Date('2026-11-30T15:05:00Z'),
+                            pedido: { codigo_pedido: '#SL-0102', estado_pedido: 'Cancelado', cliente: { razon_social: 'Bodega Cancelada' } },
+                        },
+                    ];
+                }
+                return [];
+            },
+        },
+        caja_turno: {
+            findMany: async () => [
+                {
+                    id_caja_turno: 3,
+                    id_usuario_cajero: 1,
+                    fecha_apertura: new Date('2026-11-30T13:00:00Z'),
+                    fecha_cierre: new Date('2026-11-30T22:00:00Z'),
+                    turno: 'Mañana',
+                    monto_apertura: '100.00',
+                    total_efectivo_caja: '240.00',
+                    total_digital_validado: '80.00',
+                    monto_cierre_real: '340.00',
+                    diferencia_cierre: '0.00',
+                    estado_caja: 'Cuadrada',
+                    usuario: { nombre_completo: 'Cajero Test' },
+                    gasto_operativo: [],
+                    _count: { liquidacion_ruta: 2, pago: 3 },
+                },
+            ],
+        },
+        cliente: {
+            findMany: async () => [
+                {
+                    id_cliente: 1,
+                    tipo_documento: 'RUC',
+                    numero_documento: '20601234567',
+                    razon_social: 'Bodega Real S.A.C.',
+                    contacto_encargado: 'Ana Torres',
+                    saldo_envases_custodia: 2,
+                    saldo_recargas_bonificacion: 1,
+                    usuario: { telefono: '943000111', email: 'ana@real.pe', estado_activo: true },
+                    direccion_entrega: [{ direccion_texto: 'Av. Pardo 500', distrito: 'Chimbote' }],
+                    pedido: [
+                        {
+                            codigo_pedido: '#SL-0001',
+                            fecha_emision: new Date(),
+                            monto_total: '40.00',
+                            estado_pedido: 'Entregado',
+                            detalle_pedido: [{ cantidad: 10 }],
+                        },
+                    ],
+                },
+            ],
+        },
+        $transaction: async (fn) =>
+            fn({
+                $queryRaw: async () => [],
+                incidencia_operativa: {
+                    findUnique: async () => ({
+                        id_incidencia: 15,
+                        origen: 'Liquidación Ruta',
+                        id_liquidacion: 8,
+                        id_caja_turno: 3,
+                        tipo_diferencia: 'Dinero',
+                        valor_diferencia: '-10.00',
+                        estado: 'Pendiente',
+                    }),
+                    count: async () => 0,
+                    update: async ({ data }) => ({
+                        id_incidencia: 15,
+                        estado: data.estado,
+                        accion_resolucion: data.accion_resolucion,
+                        id_movimiento: null,
+                        usuario: { nombre_completo: 'Supervisor' },
+                    }),
+                },
+                liquidacion_ruta: {
+                    findUnique: async () => ({
+                        id_liquidacion: 8,
+                        id_caja_turno: 3,
+                        hoja_ruta: {
+                            parada_ruta: [
+                                {
+                                    estado_visita: 'Visitado y Entregado',
+                                    pedido: {
+                                        pago: [
+                                            { id_pago: 30, metodo_pago: 'Efectivo', estado_pago: 'Pendiente' },
+                                        ],
+                                    },
+                                },
+                            ],
+                        },
+                    }),
+                    update: async () => ({}),
+                },
+                pago: {
+                    update: async (args) => {
+                        pagosActualizados.push(args);
+                        return {};
+                    },
+                },
+                caja_turno: {
+                    findUnique: async () => ({ id_caja_turno: 3, observaciones_cierre: 'Faltante menor' }),
+                    update: async ({ data }) => {
+                        obsTurnoActualizadas = data.observaciones_cierre;
+                        return {};
+                    },
+                },
+            }),
+    });
+
+    const pagosRes = await svc.obtenerPagosDigitales();
+    assert.equal(pagosRes.pendientes.length, 1);
+    assert.equal(pagosRes.pendientes[0].codigo, '#SL-0101');
+    assert.deepEqual(queries[0].pedido, { estado_pedido: { not: 'Cancelado' } });
+
+    const turnosRes = await svc.obtenerHistorialTurnos();
+    assert.equal(turnosRes.turnos.length, 1);
+    assert.equal(turnosRes.turnos[0].liquidacionesCount, 2);
+
+    const cliRes = await svc.obtenerClientesPlanta();
+    assert.equal(cliRes.clientes.length, 1);
+    assert.equal(cliRes.clientes[0].envasesCustodia, 2);
+    assert.equal(cliRes.clientes[0].saldoRecargasBonificacion, 1);
+    assert.equal('saldoDeudor' in cliRes.clientes[0], false);
+    assert.equal('cupoMaximo' in cliRes.clientes[0], false);
+
+    await svc.resolverIncidencia(2, 15, {
+        accionResolucion: 'Ajuste Dinero',
+        motivoResolucion: 'Chofer depositó saldo en caja',
+        estado: 'Aprobada',
+    });
+    assert.equal(pagosActualizados.length, 1);
+    assert.equal(pagosActualizados[0].where.id_pago, 30);
+    assert.equal(pagosActualizados[0].data.estado_pago, 'Validado');
+    assert.ok(pagosActualizados[0].data.fecha_pago instanceof Date);
+    assert.match(obsTurnoActualizadas, /Aprobada \(Ajuste Dinero\)/);
+});
