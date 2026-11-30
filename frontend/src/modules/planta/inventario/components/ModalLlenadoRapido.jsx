@@ -16,13 +16,18 @@ export default function ModalLlenadoRapido({
     const [responsable, setResponsable] = useState('Juan Paredes (Operador de Envasado)');
     const [error, setError] = useState(null);
     const enviandoRef = useRef(false);
+    const requestIdRef = useRef(null);
 
     useEffect(() => {
         if (!isOpen) {
             enviandoRef.current = false;
+            requestIdRef.current = null;
             setError(null);
             return;
         }
+        requestIdRef.current = typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `llenado-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         setError(null);
         if (modoBackend) {
             setCantidad(
@@ -53,6 +58,7 @@ export default function ModalLlenadoRapido({
             await onConfirmarLlenado({
                 cantidad: cant,
                 responsable: modoBackend ? operadorNombre : responsable,
+                requestId: requestIdRef.current,
             });
             onClose();
         } catch (err) {

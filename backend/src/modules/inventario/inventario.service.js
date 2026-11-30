@@ -64,6 +64,8 @@ export function formatearMovimientoInventario(mov) {
         cantidadBidones: Number(mov.cantidad_bidones || 0),
         origenUbicacion: mov.origen_ubicacion,
         destinoUbicacion: mov.destino_ubicacion,
+        idUsuario: mov.id_usuario ?? null,
+        idHojaRuta: mov.id_hoja_ruta ?? null,
         fechaMovimiento: mov.fecha_movimiento,
     };
 }
@@ -73,13 +75,70 @@ export function formatearRegistroMerma(rm) {
     return {
         idMerma: rm.id_merma,
         idParada: rm.id_parada,
+        idHojaRuta: rm.id_hoja_ruta ?? rm.parada_ruta?.id_hoja_ruta ?? null,
+        rutaEstado: rm.hoja_ruta?.estado_ruta ?? rm.parada_ruta?.hoja_ruta?.estado_ruta ?? null,
+        rutaCodigo: rm.hoja_ruta?.codigo_ruta ?? rm.parada_ruta?.hoja_ruta?.codigo_ruta ?? null,
         origenMerma: rm.origen_merma,
+        stockOrigen: rm.stock_origen ?? null,
+        tipoContenido: rm.tipo_contenido ?? null,
         cantidadDeteriorada: Number(rm.cantidad_deteriorada || 0),
         tipoFallaRotura: rm.tipo_falla_rotura,
         motivoBaja: rm.motivo_baja,
+        idUsuarioResponsable: rm.id_usuario_responsable ?? null,
+        idMovimiento: rm.id_movimiento ?? null,
+        estadoMerma: rm.estado_merma || 'Activa',
+        idUsuarioAnulador: rm.id_usuario_anulador ?? null,
+        stockDestinoAnulacion: rm.stock_destino_anulacion ?? null,
+        idMovimientoAnulacion: rm.id_movimiento_anulacion ?? null,
+        motivoAnulacion: rm.motivo_anulacion ?? null,
+        fechaAnulacion: rm.fecha_anulacion ?? null,
         fechaRegistro: rm.fecha_registro,
     };
 }
+
+export function leerStocksInventario(balance) {
+    const llenos = Number(balance.stock_llenos_planta || 0);
+    const vacios = Number(balance.stock_vacios_planta || 0);
+    const enRuta = Number(balance.stock_en_ruta || 0);
+    const custodia = Number(balance.stock_clientes_custodia || 0);
+    const mermas = Number(balance.stock_mermas_bajas || 0);
+    const totalParque = Number(balance.total_parque_empresa || 0);
+    const suma = llenos + vacios + enRuta + custodia + mermas;
+    return { llenos, vacios, enRuta, custodia, mermas, totalParque, suma };
+}
+
+async function leerBalanceBloqueado(tx, mensajeSinRegistro) {
+    await tx.$queryRaw`
+        SELECT "id_inventario"
+        FROM "inventario_bidon"
+        ORDER BY "id_inventario" DESC
+        LIMIT 1
+        FOR UPDATE
+    `;
+
+    const balance = await tx.inventario_bidon.findFirst({
+        orderBy: { id_inventario: 'desc' },
+    });
+
+    if (!balance) {
+        throw crearError(mensajeSinRegistro, 404);
+    }
+
+    const stocks = leerStocksInventario(balance);
+    if (stocks.suma !== stocks.totalParque) {
+        throw crearError(
+            `El balance patrimonial previo (${stocks.suma}) no coincide con total_parque_empresa (${stocks.totalParque})`,
+            409
+        );
+    }
+    return { balance, stocks };
+}
+
+const UBICACION_POR_STOCK = {
+    Vacíos: 'Patio de Vacíos Planta',
+    Llenos: 'Almacén Llenos Planta',
+    'En Ruta': 'Unidades en Reparto',
+};
 
 export class InventarioService {
     constructor(db = prisma) {
@@ -87,10 +146,10 @@ export class InventarioService {
     }
 
     /**
-     * Obtiene el balance actual de inventario_bidon, movimientos recientes y últimos cuadres.
+     * Obtiene el balance actual de inventario_bidon, movimientos recientes, mermas y últimos cuadres.
      */
     async obtenerEstadoInventario() {
-        const [balanceActual, movimientos, cuadres] = await Promise.all([
+        const [balanceActual, movimientos, cuadres, mermas] = await Promise.all([
             this.db.inventario_bidon.findFirst({
                 orderBy: { id_inventario: 'desc' },
             }),
@@ -107,11 +166,27 @@ export class InventarioService {
                 orderBy: [{ fecha_auditoria: 'desc' }, { id_cuadre_inv: 'desc' }],
                 take: 10,
             }),
+            typeof this.db.registro_merma?.findMany === 'function'
+                ? this.db.registro_merma.findMany({
+                      include: {
+                          hoja_ruta: { select: { codigo_ruta: true, estado_ruta: true } },
+                          parada_ruta: {
+                              select: {
+                                  id_hoja_ruta: true,
+                                  hoja_ruta: { select: { codigo_ruta: true, estado_ruta: true } },
+                              },
+                          },
+                      },
+                      orderBy: [{ fecha_registro: 'desc' }, { id_merma: 'desc' }],
+                      take: 30,
+                  })
+                : Promise.resolve([]),
         ]);
 
         return {
             stock: formatearBalanceInventario(balanceActual),
             movimientos: movimientos.map(formatearMovimientoInventario),
+            mermas: (mermas || []).map(formatearRegistroMerma),
             cuadres: cuadres.map((c) => ({
                 idCuadreInv: c.id_cuadre_inv,
                 auditor: c.usuario?.nombre_completo || 'Auditor Planta',
@@ -122,63 +197,49 @@ export class InventarioService {
                 diferenciaBalance: Number(c.diferencia_balance || 0),
                 resultadoEvaluacion: c.resultado_evaluacion,
                 motivoDescuadre: c.motivo_descuadre || null,
+                estadoCuadre: c.estado_cuadre ?? null,
             })),
         };
     }
 
     /**
-     * Registra un Llenado Rápido en Planta (Vacíos -> Llenos) garantizando chk_balance_parque_total y FOR UPDATE.
+     * Registra un Llenado Rápido en Planta (Vacíos -> Llenos) garantizando balance de 5 stocks, FOR UPDATE e idempotencia por requestId.
      */
-    async registrarLlenadoRapido({ payload }) {
+    async registrarLlenadoRapido({ payload, idUsuario = null }) {
         const cantidad = Number(payload.cantidad);
         if (!Number.isInteger(cantidad) || cantidad <= 0) {
             throw crearError('La cantidad de llenado debe ser un entero mayor a 0', 400);
         }
+        const requestId = payload.requestId || null;
 
         return ejecutarTransaccionConReintento(this.db, async (tx) => {
-            await tx.$queryRaw`
-                SELECT "id_inventario"
-                FROM "inventario_bidon"
-                ORDER BY "id_inventario" DESC
-                LIMIT 1
-                FOR UPDATE
-            `;
+            const { balance, stocks } = await leerBalanceBloqueado(
+                tx,
+                'No existe un registro maestro inicial en inventario_bidon para operar llenados'
+            );
 
-            const balance = await tx.inventario_bidon.findFirst({
-                orderBy: { id_inventario: 'desc' },
-            });
-
-            if (!balance) {
-                throw crearError(
-                    'No existe un registro maestro inicial en inventario_bidon para operar llenados',
-                    404
-                );
+            if (requestId && typeof tx.movimiento_inventario?.findFirst === 'function') {
+                const previo = await tx.movimiento_inventario.findFirst({
+                    where: { request_id: requestId },
+                });
+                if (previo) {
+                    return {
+                        stock: formatearBalanceInventario(balance),
+                        movimiento: formatearMovimientoInventario(previo),
+                        idempotente: true,
+                    };
+                }
             }
 
-            const vaciosActual = Number(balance.stock_vacios_planta || 0);
-            const llenosActual = Number(balance.stock_llenos_planta || 0);
-            const enRutaActual = Number(balance.stock_en_ruta || 0);
-            const custodiaActual = Number(balance.stock_clientes_custodia || 0);
-            const mermasActual = Number(balance.stock_mermas_bajas || 0);
-            const totalParque = Number(balance.total_parque_empresa || 0);
-
-            if (cantidad > vaciosActual) {
+            if (cantidad > stocks.vacios) {
                 throw crearError(
-                    `Stock insuficiente: solo hay ${vaciosActual} bidón(es) vacío(s) disponibles en planta para llenar`,
+                    `Stock insuficiente: solo hay ${stocks.vacios} bidón(es) vacío(s) disponibles en planta para llenar`,
                     409
                 );
             }
 
-            const nuevosVacios = vaciosActual - cantidad;
-            const nuevosLlenos = llenosActual + cantidad;
-            const sumaVerificada = nuevosLlenos + nuevosVacios + enRutaActual + custodiaActual + mermasActual;
-
-            if (sumaVerificada !== totalParque) {
-                throw crearError(
-                    `El balance patrimonial previo (${sumaVerificada}) no coincide con total_parque_empresa (${totalParque})`,
-                    409
-                );
-            }
+            const nuevosVacios = stocks.vacios - cantidad;
+            const nuevosLlenos = stocks.llenos + cantidad;
 
             const balanceActualizado = await tx.inventario_bidon.update({
                 where: { id_inventario: balance.id_inventario },
@@ -196,6 +257,8 @@ export class InventarioService {
                     cantidad_bidones: cantidad,
                     origen_ubicacion: 'Patio de Vacíos Planta',
                     destino_ubicacion: 'Almacén Llenos Planta',
+                    ...(idUsuario ? { id_usuario: idUsuario } : {}),
+                    ...(requestId ? { request_id: requestId } : {}),
                 },
             });
 
@@ -207,82 +270,78 @@ export class InventarioService {
     }
 
     /**
-     * Registra una Merma de Bidones Vacíos en Planta (Vacíos -> Mermas)
-     * Reglas de balance:
-     * - Disminuye stock_vacios_planta en N
-     * - Aumenta stock_mermas_bajas en N
-     * - Llenos y Custodia quedan inalterados
-     * - Balance total permanece constante: L + (V-N) + C + (M+N) = total_parque_empresa
-     * - Inserta en registro_merma (id_parada = NULL para planta)
-     * - Inserta en movimiento_inventario (tipo = 'Baja Definitiva por Merma', origen = 'Patio de Vacíos Planta', destino = 'Almacén Mermas')
-     * 
-     * PENDIENTES DOCUMENTADOS (No implementados en BD / requieren migración futura aprobada):
-     * 1. Clave de idempotencia única en registro_merma para deduplicación estricta a nivel BD.
-     * 2. Columna id_usuario_auditor en registro_merma para trazabilidad del operador responsable.
-     * 3. Llave foránea entre registro_merma y movimiento_inventario.
-     * 4. Política formal de anulación/reversión contable de mermas erróneas sin eliminar historial.
+     * Registra una Merma en Planta (Vacíos o Llenos -> Mermas) con responsable, enlace a kardex y deduplicación por requestId.
      */
-    async registrarMermaVacio({ payload }) {
+    async registrarMermaVacio({ payload, idUsuario = null }) {
         const cantidad = Number(payload.cantidad);
         if (!Number.isInteger(cantidad) || cantidad <= 0) {
             throw crearError('La cantidad de merma debe ser un entero mayor a 0', 400);
         }
 
         const origenMerma = payload.origenMerma || 'Lavado Planta';
+        const stockOrigen = payload.stockOrigen || 'Vacíos';
+        const tipoContenido = payload.tipoContenido || (stockOrigen === 'Llenos' ? 'Lleno' : 'Vacío');
         const tipoFallaRotura = payload.tipoFallaRotura;
         const motivoBaja = String(payload.motivoBaja || '').trim();
+        const requestId = payload.requestId || null;
 
         return ejecutarTransaccionConReintento(this.db, async (tx) => {
-            await tx.$queryRaw`
-                SELECT "id_inventario"
-                FROM "inventario_bidon"
-                ORDER BY "id_inventario" DESC
-                LIMIT 1
-                FOR UPDATE
-            `;
+            const { balance, stocks } = await leerBalanceBloqueado(
+                tx,
+                'No existe un registro maestro inicial en inventario_bidon para operar mermas'
+            );
 
-            const balance = await tx.inventario_bidon.findFirst({
-                orderBy: { id_inventario: 'desc' },
-            });
-
-            if (!balance) {
-                throw crearError(
-                    'No existe un registro maestro inicial en inventario_bidon para operar mermas',
-                    404
-                );
+            if (requestId && typeof tx.registro_merma?.findFirst === 'function') {
+                const mermaPrevia = await tx.registro_merma.findFirst({
+                    where: { request_id: requestId },
+                });
+                if (mermaPrevia) {
+                    const movPrevio = mermaPrevia.id_movimiento && typeof tx.movimiento_inventario?.findFirst === 'function'
+                        ? await tx.movimiento_inventario.findFirst({
+                              where: { id_movimiento: mermaPrevia.id_movimiento },
+                          })
+                        : null;
+                    return {
+                        stock: formatearBalanceInventario(balance),
+                        merma: formatearRegistroMerma(mermaPrevia),
+                        movimiento: formatearMovimientoInventario(movPrevio),
+                        idempotente: true,
+                    };
+                }
             }
 
-            const vaciosActual = Number(balance.stock_vacios_planta || 0);
-            const llenosActual = Number(balance.stock_llenos_planta || 0);
-            const enRutaActual = Number(balance.stock_en_ruta || 0);
-            const custodiaActual = Number(balance.stock_clientes_custodia || 0);
-            const mermasActual = Number(balance.stock_mermas_bajas || 0);
-            const totalParque = Number(balance.total_parque_empresa || 0);
-
-            if (cantidad > vaciosActual) {
+            const disponible = stockOrigen === 'Llenos' ? stocks.llenos : stocks.vacios;
+            if (cantidad > disponible) {
                 throw crearError(
-                    `Stock insuficiente de vacíos: solo hay ${vaciosActual} bidón(es) disponible(s) en planta para declarar merma`,
+                    `Stock insuficiente de ${stockOrigen.toLowerCase()}: solo hay ${disponible} bidón(es) disponible(s) en planta para declarar merma`,
                     409
                 );
             }
 
-            const nuevosVacios = vaciosActual - cantidad;
-            const nuevasMermas = mermasActual + cantidad;
-            const sumaVerificada = llenosActual + nuevosVacios + enRutaActual + custodiaActual + nuevasMermas;
-
-            if (sumaVerificada !== totalParque) {
-                throw crearError(
-                    `El balance patrimonial resultante (${sumaVerificada}) no coincide con total_parque_empresa (${totalParque})`,
-                    409
-                );
-            }
+            const nuevasMermas = stocks.mermas + cantidad;
+            const updateStock =
+                stockOrigen === 'Llenos'
+                    ? { stock_llenos_planta: stocks.llenos - cantidad }
+                    : { stock_vacios_planta: stocks.vacios - cantidad };
 
             const balanceActualizado = await tx.inventario_bidon.update({
                 where: { id_inventario: balance.id_inventario },
                 data: {
-                    stock_vacios_planta: nuevosVacios,
+                    ...updateStock,
                     stock_mermas_bajas: nuevasMermas,
                     fecha_balance: new Date(),
+                },
+            });
+
+            const movimiento = await tx.movimiento_inventario.create({
+                data: {
+                    id_inventario: balance.id_inventario,
+                    tipo_movimiento: 'Baja Definitiva por Merma',
+                    cantidad_bidones: cantidad,
+                    origen_ubicacion: UBICACION_POR_STOCK[stockOrigen] || 'Patio de Vacíos Planta',
+                    destino_ubicacion: 'Almacén Mermas',
+                    ...(idUsuario ? { id_usuario: idUsuario } : {}),
+                    ...(requestId ? { request_id: `merma:${requestId}` } : {}),
                 },
             });
 
@@ -294,16 +353,12 @@ export class InventarioService {
                     tipo_falla_rotura: tipoFallaRotura,
                     motivo_baja: motivoBaja,
                     fecha_registro: new Date(),
-                },
-            });
-
-            const movimiento = await tx.movimiento_inventario.create({
-                data: {
-                    id_inventario: balance.id_inventario,
-                    tipo_movimiento: 'Baja Definitiva por Merma',
-                    cantidad_bidones: cantidad,
-                    origen_ubicacion: 'Patio de Vacíos Planta',
-                    destino_ubicacion: 'Almacén Mermas',
+                    stock_origen: stockOrigen,
+                    tipo_contenido: tipoContenido,
+                    estado_merma: 'Activa',
+                    ...(idUsuario ? { id_usuario_responsable: idUsuario } : {}),
+                    ...(movimiento?.id_movimiento ? { id_movimiento: movimiento.id_movimiento } : {}),
+                    ...(requestId ? { request_id: requestId } : {}),
                 },
             });
 
@@ -311,6 +366,122 @@ export class InventarioService {
                 stock: formatearBalanceInventario(balanceActualizado),
                 merma: formatearRegistroMerma(registroMerma),
                 movimiento: formatearMovimientoInventario(movimiento),
+            };
+        });
+    }
+
+    /**
+     * Anula o corrige una merma activa devolviéndola al stock físico indicado sin eliminar el historial.
+     * Regla: Si la merma pertenece a una ruta ya liquidada/completada o a planta, NO puede volver a "En Ruta".
+     */
+    async anularMerma({ idMerma, payload, idUsuario }) {
+        const mermaId = Number(idMerma);
+        if (!Number.isInteger(mermaId) || mermaId <= 0) {
+            throw crearError('ID de merma inválido', 400);
+        }
+        if (!Number.isInteger(idUsuario) || idUsuario <= 0) {
+            throw crearError('Usuario autorizador inválido', 401);
+        }
+
+        const { stockDestino, motivoAnulacion } = payload;
+
+        return ejecutarTransaccionConReintento(this.db, async (tx) => {
+            await tx.$queryRaw`
+                SELECT "id_merma" FROM "registro_merma" WHERE "id_merma" = CAST(${mermaId} AS INTEGER) FOR UPDATE
+            `;
+
+            const merma = await tx.registro_merma.findUnique({
+                where: { id_merma: mermaId },
+                include: {
+                    hoja_ruta: { select: { id_hoja_ruta: true, estado_ruta: true } },
+                    parada_ruta: {
+                        select: {
+                            id_hoja_ruta: true,
+                            hoja_ruta: { select: { id_hoja_ruta: true, estado_ruta: true } },
+                        },
+                    },
+                },
+            });
+
+            if (!merma) {
+                throw crearError('Registro de merma no encontrado', 404);
+            }
+            if (merma.estado_merma === 'Anulada') {
+                throw crearError('Esta merma ya fue anulada previamente', 409);
+            }
+
+            const rutaRel = merma.hoja_ruta || merma.parada_ruta?.hoja_ruta || null;
+            const idHojaRuta = merma.id_hoja_ruta ?? merma.parada_ruta?.id_hoja_ruta ?? null;
+
+            if (stockDestino === 'En Ruta') {
+                if (!rutaRel) {
+                    throw crearError('Una merma de planta no puede devolverse a "En Ruta"; elige Vacíos o Llenos', 409);
+                }
+                if (rutaRel.estado_ruta !== 'En Despacho') {
+                    throw crearError(
+                        `La ruta está "${rutaRel.estado_ruta}". El envase ya no puede volver a "En Ruta"; indica si está físicamente en Llenos o Vacíos`,
+                        409
+                    );
+                }
+            }
+
+            const { balance, stocks } = await leerBalanceBloqueado(
+                tx,
+                'No existe registro maestro en inventario_bidon para anular merma'
+            );
+
+            const cant = Number(merma.cantidad_deteriorada);
+            if (cant > stocks.mermas) {
+                throw crearError(
+                    `Inconsistencia: solo hay ${stocks.mermas} merma(s) registradas para revertir ${cant}`,
+                    409
+                );
+            }
+
+            const updateDestino =
+                stockDestino === 'Llenos'
+                    ? { stock_llenos_planta: stocks.llenos + cant }
+                    : stockDestino === 'En Ruta'
+                    ? { stock_en_ruta: stocks.enRuta + cant }
+                    : { stock_vacios_planta: stocks.vacios + cant };
+
+            const balanceActualizado = await tx.inventario_bidon.update({
+                where: { id_inventario: balance.id_inventario },
+                data: {
+                    ...updateDestino,
+                    stock_mermas_bajas: stocks.mermas - cant,
+                    fecha_balance: new Date(),
+                },
+            });
+
+            const movAnulacion = await tx.movimiento_inventario.create({
+                data: {
+                    id_inventario: balance.id_inventario,
+                    tipo_movimiento: 'Corrección/Anulación de Merma',
+                    cantidad_bidones: cant,
+                    origen_ubicacion: 'Almacén Mermas',
+                    destino_ubicacion: UBICACION_POR_STOCK[stockDestino],
+                    id_usuario: idUsuario,
+                    ...(idHojaRuta ? { id_hoja_ruta: idHojaRuta } : {}),
+                },
+            });
+
+            const mermaAnulada = await tx.registro_merma.update({
+                where: { id_merma: mermaId },
+                data: {
+                    estado_merma: 'Anulada',
+                    id_usuario_anulador: idUsuario,
+                    stock_destino_anulacion: stockDestino,
+                    id_movimiento_anulacion: movAnulacion.id_movimiento,
+                    motivo_anulacion: motivoAnulacion,
+                    fecha_anulacion: new Date(),
+                },
+            });
+
+            return {
+                stock: formatearBalanceInventario(balanceActualizado),
+                merma: formatearRegistroMerma(mermaAnulada),
+                movimiento: formatearMovimientoInventario(movAnulacion),
             };
         });
     }

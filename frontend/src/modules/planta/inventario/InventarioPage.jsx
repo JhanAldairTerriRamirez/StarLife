@@ -7,9 +7,16 @@ import ModalCuadreDiarioStepper from './components/ModalCuadreDiarioStepper';
 import ModalRegistroMerma from './components/ModalRegistroMerma';
 import TablaHistorialInventario from './components/TablaHistorialInventario';
 import Button from '../../../components/ui/Button';
+import ModalDialog from '../../../components/ui/ModalDialog';
+import StatusBadge from '../../../components/ui/StatusBadge';
 import { FIGMA_ICONS } from '../../../assets/figma';
 import { useAuth } from '../../../context/AuthContext';
-import { getEstadoInventarioApi, registrarLlenadoRapidoApi, registrarMermaApi } from '../../../api/inventario.api';
+import {
+    getEstadoInventarioApi,
+    registrarLlenadoRapidoApi,
+    registrarMermaApi,
+    anularMermaApi,
+} from '../../../api/inventario.api';
 import { normalizarMovimientoInventario } from './utils/inventarioHelpers';
 
 const STORAGE_INVENTARIO_KEY = 'starlife_inventario_stock';
@@ -18,6 +25,7 @@ const STORAGE_MOVIMIENTOS_KEY = 'starlife_inventario_movimientos';
 const STOCK_DEFAULT = {
     llenos: 450,
     vacios: 320,
+    enRuta: 0,
     custodia: 2180,
     mermas: 50,
     totalParque: 3000
@@ -62,6 +70,7 @@ export default function InventarioPage() {
     // Estado real backend
     const [stockBackend, setStockBackend] = useState(null);
     const [movimientosBackend, setMovimientosBackend] = useState([]);
+    const [mermasBackend, setMermasBackend] = useState([]);
     const [cargandoBackend, setCargandoBackend] = useState(false);
     const [errorBackend, setErrorBackend] = useState(null);
     const [guardandoLlenado, setGuardandoLlenado] = useState(false);
@@ -71,6 +80,10 @@ export default function InventarioPage() {
     const [modalLlenadoOpen, setModalLlenadoOpen] = useState(false);
     const [modalCuadreOpen, setModalCuadreOpen] = useState(false);
     const [modalMermaOpen, setModalMermaOpen] = useState(false);
+    const [mermaAAnular, setMermaAAnular] = useState(null);
+    const [destinoAnulacion, setDestinoAnulacion] = useState('Vacíos');
+    const [motivoAnulacion, setMotivoAnulacion] = useState('');
+    const [anulandoMerma, setAnulandoMerma] = useState(false);
 
     const cargarInventarioBackend = useCallback(async () => {
         if (!token || !tieneRolInventario) return;
@@ -84,6 +97,7 @@ export default function InventarioPage() {
                 ? data.movimientos.map(normalizarMovimientoInventario).filter(Boolean)
                 : [];
             setMovimientosBackend(movs);
+            setMermasBackend(Array.isArray(data.mermas) ? data.mermas : []);
         } catch (err) {
             setErrorBackend(err?.message || 'No se pudo cargar el inventario desde el servidor.');
         } finally {
@@ -190,13 +204,16 @@ export default function InventarioPage() {
 
     // Acción: Llenado Rápido (vacíos -> llenos)
     const handleConfirmarLlenado = useCallback(
-        async ({ cantidad, responsable }) => {
+        async ({ cantidad, responsable, requestId }) => {
             if (tieneRolInventario) {
                 if (operacionActivaRef.current) return;
                 operacionActivaRef.current = true;
                 setGuardandoLlenado(true);
                 try {
-                    const resp = await registrarLlenadoRapidoApi(token, { cantidad });
+                    const resp = await registrarLlenadoRapidoApi(token, {
+                        cantidad,
+                        ...(requestId ? { requestId } : {}),
+                    });
                     toast.success(resp?.message || `Llenado rápido registrado: +${cantidad} bidones listos.`);
                     await cargarInventarioBackend();
                 } finally {
@@ -256,7 +273,7 @@ export default function InventarioPage() {
 
     // Acción: Declarar Merma en Planta
     const handleConfirmarMerma = useCallback(
-        async ({ cantidad, tipoOrigen, motivo, observacion }) => {
+        async ({ cantidad, tipoOrigen, stockOrigen, tipoContenido, motivo, observacion, requestId }) => {
             if (tieneRolInventario) {
                 if (operacionActivaRef.current) return;
                 operacionActivaRef.current = true;
@@ -267,8 +284,11 @@ export default function InventarioPage() {
                     const resp = await registrarMermaApi(token, {
                         cantidad,
                         origenMerma: tipoOrigen,
+                        stockOrigen: stockOrigen || 'Vacíos',
+                        tipoContenido: tipoContenido || (stockOrigen === 'Llenos' ? 'Lleno' : 'Vacío'),
                         tipoFallaRotura: motivo,
                         motivoBaja,
+                        ...(requestId ? { requestId } : {}),
                     });
                     toast.success(resp?.message || `Merma declarada: ${cantidad} envase(s) dados de baja.`);
                     await cargarInventarioBackend();
@@ -304,6 +324,31 @@ export default function InventarioPage() {
         },
         [tieneRolInventario, token, cargarInventarioBackend]
     );
+
+    const handleConfirmarAnularMerma = async (e) => {
+        e.preventDefault();
+        if (!mermaAAnular || anulandoMerma) return;
+        const motivoLimpio = motivoAnulacion.trim();
+        if (motivoLimpio.length < 5) {
+            toast.error('El motivo de anulación requiere al menos 5 caracteres.');
+            return;
+        }
+        setAnulandoMerma(true);
+        try {
+            const resp = await anularMermaApi(token, mermaAAnular.idMerma, {
+                stockDestino: destinoAnulacion,
+                motivoAnulacion: motivoLimpio,
+            });
+            toast.success(resp?.message || 'Merma anulada correctamente.');
+            setMermaAAnular(null);
+            setMotivoAnulacion('');
+            await cargarInventarioBackend();
+        } catch (err) {
+            toast.error(err?.message || 'No se pudo anular la merma.');
+        } finally {
+            setAnulandoMerma(false);
+        }
+    };
 
     const sinBalanceInicial = tieneRolInventario && !cargandoBackend && !errorBackend && stockBackend === null;
 
@@ -394,7 +439,7 @@ export default function InventarioPage() {
                 >
                     <Lock className="size-4 shrink-0 mt-0.5 text-[#0369a1]" aria-hidden="true" />
                     <span>
-                        <strong>Lectura real y Llenado Rápido conectados a BD (`inventario_bidon`).</strong> Las acciones de <em>Declarar merma</em> y <em>Cuadre diario</em> permanecen deshabilitadas en modo conectado hasta confirmar las reglas de stock en ruta, envases nuevos y ajuste patrimonial.
+                        <strong>Inventario conectado a BD (`inventario_bidon`, 5 stocks).</strong> Llenado rápido, declaración y anulación de mermas activos en vivo. <em>Cuadre diario</em> se habilitará tras completar liquidación y Caja.
                     </span>
                 </div>
             )}
@@ -439,6 +484,83 @@ export default function InventarioPage() {
             {/* Tabla Historial de Movimientos */}
             <TablaHistorialInventario movimientos={movimientosMostrados} />
 
+            {/* Registro y Corrección de Mermas */}
+            {tieneRolInventario && (
+                <section className="bg-white border border-[#dce5ef] rounded-[14px] p-4 space-y-3 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-heading font-bold text-[15px] text-[#0f172a]">
+                            Registro y Corrección de Mermas ({mermasBackend.length})
+                        </h2>
+                        <span className="text-xs text-slate-500">
+                            Solo Supervisor o Administrador puede anular mermas con motivo auditable.
+                        </span>
+                    </div>
+
+                    {mermasBackend.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-2">No hay mermas registradas en planta o ruta.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                                <thead className="border-b border-slate-200 text-slate-600">
+                                    <tr>
+                                        <th className="py-2 pr-3 font-semibold">ID</th>
+                                        <th className="py-2 pr-3 font-semibold">Origen / Stock</th>
+                                        <th className="py-2 pr-3 font-semibold">Falla y Motivo</th>
+                                        <th className="py-2 pr-3 font-semibold">Cant.</th>
+                                        <th className="py-2 pr-3 font-semibold">Estado</th>
+                                        <th className="py-2 text-right font-semibold">Acción</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {mermasBackend.map((m) => (
+                                        <tr key={m.idMerma}>
+                                            <td className="py-2 pr-3 font-mono text-slate-700">#{m.idMerma}</td>
+                                            <td className="py-2 pr-3">
+                                                <div className="font-semibold text-slate-900">{m.origenMerma}</div>
+                                                <div className="text-[11px] text-slate-500">
+                                                    Stock: {m.stockOrigen || 'Sin dato previo'} · {m.tipoContenido || '—'}
+                                                </div>
+                                            </td>
+                                            <td className="py-2 pr-3">
+                                                <div className="font-medium text-slate-900">{m.tipoFallaRotura}</div>
+                                                <div className="text-[11px] text-slate-600">{m.motivoBaja}</div>
+                                                {m.estadoMerma === 'Anulada' && (
+                                                    <div className="text-[11px] text-amber-800 mt-0.5">
+                                                        Anulada → {m.stockDestinoAnulacion}: {m.motivoAnulacion}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td className="py-2 pr-3 tabular-nums font-bold text-slate-900">{m.cantidadDeteriorada}</td>
+                                            <td className="py-2 pr-3">
+                                                <StatusBadge variant={m.estadoMerma === 'Anulada' ? 'warning' : 'danger'}>
+                                                    {m.estadoMerma || 'Activa'}
+                                                </StatusBadge>
+                                            </td>
+                                            <td className="py-2 text-right">
+                                                {m.estadoMerma !== 'Anulada' ? (
+                                                    <Button
+                                                        variant="secondary"
+                                                        onClick={() => {
+                                                            setMermaAAnular(m);
+                                                            setDestinoAnulacion(m.tipoContenido === 'Lleno' ? 'Llenos' : 'Vacíos');
+                                                            setMotivoAnulacion('');
+                                                        }}
+                                                    >
+                                                        Anular / Corregir
+                                                    </Button>
+                                                ) : (
+                                                    <span className="text-[11px] text-slate-400">Anulada</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
+            )}
+
             {/* Modales Desacoplados */}
             <ModalLlenadoRapido
                 isOpen={modalLlenadoOpen}
@@ -463,6 +585,69 @@ export default function InventarioPage() {
                 onClose={() => setModalMermaOpen(false)}
                 onConfirmarMerma={handleConfirmarMerma}
             />
+
+            <ModalDialog
+                isOpen={Boolean(mermaAAnular)}
+                onClose={() => !anulandoMerma && setMermaAAnular(null)}
+                title={mermaAAnular ? `Anular / Corregir Merma #${mermaAAnular.idMerma}` : ''}
+                maxWidth="max-w-md"
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setMermaAAnular(null)} disabled={anulandoMerma}>
+                            Cancelar
+                        </Button>
+                        <Button variant="primary" type="submit" form="form-anular-merma" disabled={anulandoMerma}>
+                            {anulandoMerma ? 'Anulando...' : 'Confirmar anulación'}
+                        </Button>
+                    </>
+                }
+            >
+                {mermaAAnular && (
+                    <form id="form-anular-merma" onSubmit={handleConfirmarAnularMerma} className="space-y-3 text-xs">
+                        <p className="text-slate-600">
+                            Se devolverá(n) <strong>{mermaAAnular.cantidadDeteriorada}</strong> unidad(es) de{' '}
+                            <strong>Almacén Mermas</strong> al stock físico donde se encuentra(n) actualmente.
+                        </p>
+
+                        <div className="space-y-1">
+                            <label htmlFor="destino-anulacion-merma" className="font-semibold text-slate-700 block">
+                                Stock físico de destino
+                            </label>
+                            <select
+                                id="destino-anulacion-merma"
+                                value={destinoAnulacion}
+                                disabled={anulandoMerma}
+                                onChange={(e) => setDestinoAnulacion(e.target.value)}
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+                            >
+                                <option value="Vacíos">Vacíos en Planta</option>
+                                <option value="Llenos">Llenos en Planta</option>
+                                {mermaAAnular.rutaEstado === 'En Despacho' && (
+                                    <option value="En Ruta">En Ruta (camión aún en despacho)</option>
+                                )}
+                            </select>
+                        </div>
+
+                        <div className="space-y-1">
+                            <label htmlFor="motivo-anulacion-merma" className="font-semibold text-slate-700 block">
+                                Motivo de corrección / anulación (mín. 5 caracteres)
+                            </label>
+                            <input
+                                id="motivo-anulacion-merma"
+                                type="text"
+                                minLength={5}
+                                maxLength={200}
+                                value={motivoAnulacion}
+                                disabled={anulandoMerma}
+                                onChange={(e) => setMotivoAnulacion(e.target.value)}
+                                placeholder="Ej. Registro duplicado o envase recuperado en lavado"
+                                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900"
+                                required
+                            />
+                        </div>
+                    </form>
+                )}
+            </ModalDialog>
         </div>
     );
 }

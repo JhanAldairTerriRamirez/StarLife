@@ -2,6 +2,7 @@ import inventarioService from './inventario.service.js';
 import {
     registrarLlenadoSchema,
     registrarMermaVacioSchema,
+    anularMermaSchema,
 } from './inventario.schema.js';
 
 function handleZodError(error, res) {
@@ -31,10 +32,15 @@ class InventarioController {
     async registrarLlenado(req, res, next) {
         try {
             const parsed = registrarLlenadoSchema.parse(req.body);
-            const data = await inventarioService.registrarLlenadoRapido({ payload: parsed });
-            return res.status(201).json({
+            const data = await inventarioService.registrarLlenadoRapido({
+                payload: parsed,
+                idUsuario: req.user?.id_usuario ?? null,
+            });
+            return res.status(data.idempotente ? 200 : 201).json({
                 success: true,
-                message: `Llenado rápido registrado: +${parsed.cantidad} bidones listos en planta`,
+                message: data.idempotente
+                    ? 'Llenado ya registrado previamente (solicitud idempotente)'
+                    : `Llenado rápido registrado: +${parsed.cantidad} bidones listos en planta`,
                 data,
             });
         } catch (error) {
@@ -48,10 +54,32 @@ class InventarioController {
             const parsed = registrarMermaVacioSchema.parse(req.body);
             const data = await inventarioService.registrarMermaVacio({
                 payload: parsed,
+                idUsuario: req.user?.id_usuario ?? null,
             });
-            return res.status(201).json({
+            return res.status(data.idempotente ? 200 : 201).json({
                 success: true,
-                message: `Merma de envase(s) registrada: ${parsed.cantidad} bidón(es) dado(s) de baja por ${parsed.tipoFallaRotura}`,
+                message: data.idempotente
+                    ? 'Merma ya registrada previamente (solicitud idempotente)'
+                    : `Merma de envase(s) registrada: ${parsed.cantidad} bidón(es) dado(s) de baja por ${parsed.tipoFallaRotura}`,
+                data,
+            });
+        } catch (error) {
+            if (error.name === 'ZodError') return handleZodError(error, res);
+            next(error);
+        }
+    }
+
+    async anularMerma(req, res, next) {
+        try {
+            const parsed = anularMermaSchema.parse(req.body);
+            const data = await inventarioService.anularMerma({
+                idMerma: req.params.idMerma,
+                payload: parsed,
+                idUsuario: req.user?.id_usuario,
+            });
+            return res.status(200).json({
+                success: true,
+                message: `Merma #${req.params.idMerma} anulada y devuelta a ${parsed.stockDestino}`,
                 data,
             });
         } catch (error) {

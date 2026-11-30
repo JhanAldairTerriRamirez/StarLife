@@ -5,6 +5,7 @@ import {
     TIPOS_MOVIMIENTO_INVENTARIO,
     registrarLlenadoSchema,
     registrarMermaVacioSchema,
+    anularMermaSchema,
     TIPOS_FALLA_ROTURA,
     ORIGENES_MERMA_PLANTA,
 } from '../inventario.schema.js';
@@ -12,11 +13,23 @@ import { InventarioService } from '../inventario.service.js';
 
 const CAMPOS_PERMITIDOS_REGISTRO_MERMA = new Set([
     'id_parada',
+    'id_hoja_ruta',
     'origen_merma',
     'cantidad_deteriorada',
     'tipo_falla_rotura',
     'motivo_baja',
     'fecha_registro',
+    'stock_origen',
+    'tipo_contenido',
+    'estado_merma',
+    'id_usuario_responsable',
+    'id_movimiento',
+    'request_id',
+    'id_usuario_anulador',
+    'stock_destino_anulacion',
+    'id_movimiento_anulacion',
+    'motivo_anulacion',
+    'fecha_anulacion',
 ]);
 
 const ORIGENES_VALIDOS_MERMA = new Set([
@@ -104,6 +117,7 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
             const currentAttempt = attemptCount;
             const release = await acquireMutex('inventario_bidon:latest');
             const dirtyBalance = new Map();
+            const dirtyMermas = new Map();
             const createdMovimientos = [];
             const createdMermas = [];
 
@@ -114,6 +128,15 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                     ? structuredClone(dirtyBalance.get(base.id_inventario))
                     : structuredClone(base);
             };
+
+            const getMermasVisibles = () => {
+                const base = (committed.registro_merma || []).map((m) =>
+                    dirtyMermas.has(m.id_merma) ? dirtyMermas.get(m.id_merma) : m
+                );
+                return [...base, ...createdMermas];
+            };
+
+            const getMovsVisibles = () => [...committed.movimiento_inventario, ...createdMovimientos];
 
             const tx = {
                 async $queryRaw() {
@@ -139,6 +162,27 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                     },
                 },
                 registro_merma: {
+                    async findFirst({ where } = {}) {
+                        await waitTick();
+                        const found = getMermasVisibles().find((m) =>
+                            where?.request_id ? m.request_id === where.request_id : true
+                        );
+                        return found ? structuredClone(found) : null;
+                    },
+                    async findUnique({ where } = {}) {
+                        await waitTick();
+                        const found = getMermasVisibles().find((m) => m.id_merma === where?.id_merma);
+                        return found ? structuredClone(found) : null;
+                    },
+                    async update({ where, data }) {
+                        await waitTick();
+                        const found = getMermasVisibles().find((m) => m.id_merma === where.id_merma);
+                        if (!found) throw new Error('Merma no encontrada');
+                        const actualizado = { ...found, ...data };
+                        dirtyMermas.set(where.id_merma, actualizado);
+                        writeTrace.push({ tabla: 'registro_merma', op: 'update', id: where.id_merma });
+                        return structuredClone(actualizado);
+                    },
                     async create({ data }) {
                         await waitTick();
                         if (!data || typeof data !== 'object') {
@@ -197,6 +241,15 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                     },
                 },
                 movimiento_inventario: {
+                    async findFirst({ where } = {}) {
+                        await waitTick();
+                        const found = getMovsVisibles().find((m) => {
+                            if (where?.request_id) return m.request_id === where.request_id;
+                            if (where?.id_movimiento) return m.id_movimiento === where.id_movimiento;
+                            return false;
+                        });
+                        return found ? structuredClone(found) : null;
+                    },
                     async create({ data }) {
                         await waitTick();
                         if (failMovimiento) {
@@ -225,6 +278,10 @@ function crearMockInventarioDb(seedEstado, { retrasoMs = 5, inyectarErrorPrimero
                     const idx = committed.inventario_bidon.findIndex((b) => b.id_inventario === id);
                     if (idx >= 0) committed.inventario_bidon[idx] = row;
                 }
+                for (const [id, row] of dirtyMermas.entries()) {
+                    const idx = committed.registro_merma.findIndex((m) => m.id_merma === id);
+                    if (idx >= 0) committed.registro_merma[idx] = row;
+                }
                 for (const m of createdMovimientos) {
                     committed.movimiento_inventario.push(m);
                     committed.nextMovId = (committed.nextMovId || 1) + 1;
@@ -246,8 +303,16 @@ test('inventarioSchema respeta CHECK chk_tipo_movimiento y valida cantidad posit
         'Ingreso por Llenado/Producción',
         'Salida a Ruta de Despacho',
         'Retorno de Vacíos desde Ruta',
+        'Devolución de Llenos desde Ruta',
         'Baja Definitiva por Merma',
         'Compra y Alta de Bidones Nuevos',
+        'Ajuste por Venta de Envase Nuevo',
+        'Corrección/Anulación de Merma',
+        'Ingreso por Excedente de Cliente en Ruta',
+        'Devolución de Excedente a Cliente',
+        'Alta por Sobrante Confirmado',
+        'Baja por Pérdida',
+        'Ajuste de Custodia Clientes',
     ]);
     assert.equal(registrarLlenadoSchema.parse({ cantidad: '25' }).cantidad, 25);
     assert.throws(() => registrarLlenadoSchema.parse({ cantidad: 0 }));
@@ -763,12 +828,116 @@ test('[SIMULACIÓN] Concurrencia de mermas: serialización simulada con mutex en
     assert.equal(committed.movimiento_inventario.length, 1);
 });
 
-// ============================================================================
-// PENDIENTES DOCUMENTADOS (Para futuras fases tras aprobación del plan general):
-// 1. [PENDIENTE] Prueba de rol no permitido en endpoint /merma con Express y JWT.
-// 2. [PENDIENTE] Protección contra solicitudes duplicadas / doble clic (idempotencia en BD).
-// 3. [PENDIENTE] Columna id_usuario_auditor para registrar responsable en registro_merma.
-// 4. [PENDIENTE] Llave foránea formal entre registro_merma y movimiento_inventario.
-// 5. [PENDIENTE] Proceso de anulación o corrección de merma registrada por error.
-// 6. [PENDIENTE] Pruebas de integración reales contra PostgreSQL (validación real de FOR UPDATE).
-// ============================================================================
+test('registrarMermaVacio soporta stockOrigen Llenos, deduplicación requestId y anularMerma respeta reglas de En Ruta', async () => {
+    const db = crearMockInventarioDb({
+        nextMovId: 10,
+        nextMermaId: 20,
+        inventario_bidon: [
+            {
+                id_inventario: 1,
+                stock_llenos_planta: 15,
+                stock_vacios_planta: 25,
+                stock_en_ruta: 4,
+                stock_clientes_custodia: 20,
+                stock_mermas_bajas: 5,
+                total_parque_empresa: 69,
+                fecha_balance: new Date('2026-11-28T10:00:00Z'),
+            },
+        ],
+        movimiento_inventario: [],
+        registro_merma: [
+            {
+                id_merma: 5,
+                id_parada: 10,
+                id_hoja_ruta: 99,
+                origen_merma: 'Ruta Reparto',
+                cantidad_deteriorada: 2,
+                tipo_falla_rotura: 'Golpe Base',
+                motivo_baja: 'Golpe en parada',
+                stock_origen: 'En Ruta',
+                tipo_contenido: 'Lleno',
+                estado_merma: 'Activa',
+                hoja_ruta: { id_hoja_ruta: 99, estado_ruta: 'Liquidada' },
+            },
+        ],
+    });
+    const service = new InventarioService(db);
+
+    const r1 = await service.registrarMermaVacio({
+        idUsuario: 2,
+        payload: {
+            cantidad: 2,
+            origenMerma: 'Llenado Producción',
+            stockOrigen: 'Llenos',
+            tipoContenido: 'Lleno',
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Bidón lleno rajado al sellar',
+            requestId: 'req-merma-lleno-001',
+        },
+    });
+    assert.equal(r1.stock.llenos, 13);
+    assert.equal(r1.stock.mermas, 7);
+    assert.equal(r1.merma.stockOrigen, 'Llenos');
+    assert.equal(r1.merma.tipoContenido, 'Lleno');
+
+    // Doble envío idempotente
+    const r2 = await service.registrarMermaVacio({
+        idUsuario: 2,
+        payload: {
+            cantidad: 2,
+            origenMerma: 'Llenado Producción',
+            stockOrigen: 'Llenos',
+            tipoContenido: 'Lleno',
+            tipoFallaRotura: 'Fisura Cuerpo',
+            motivoBaja: 'Bidón lleno rajado al sellar',
+            requestId: 'req-merma-lleno-001',
+        },
+    });
+    assert.equal(r2.idempotente, true);
+    assert.equal(r2.stock.llenos, 13);
+    assert.equal(db.getCreatedMermas().length, 2);
+
+    // Prohibido devolver merma de planta o de ruta Liquidada a En Ruta
+    await assert.rejects(
+        () =>
+            service.anularMerma({
+                idMerma: 5,
+                idUsuario: 2,
+                payload: {
+                    stockDestino: 'En Ruta',
+                    motivoAnulacion: 'Intento inválido hacia ruta liquidada',
+                },
+            }),
+        (err) => err.statusCode === 409 && /Liquidada/i.test(err.message)
+    );
+
+    await assert.rejects(
+        () =>
+            service.anularMerma({
+                idMerma: 20,
+                idUsuario: 2,
+                payload: {
+                    stockDestino: 'En Ruta',
+                    motivoAnulacion: 'Intento inválido en merma planta',
+                },
+            }),
+        (err) => err.statusCode === 409 && /merma de planta/i.test(err.message)
+    );
+
+    // Anulación válida a Vacíos
+    const validAnul = anularMermaSchema.parse({
+        stockDestino: 'Vacíos',
+        motivoAnulacion: 'Se recuperó tras limpieza profunda',
+    });
+    const rAnul = await service.anularMerma({ idMerma: 20, idUsuario: 2, payload: validAnul });
+    assert.equal(rAnul.stock.vacios, 27);
+    assert.equal(rAnul.stock.mermas, 5);
+    assert.equal(rAnul.merma.estadoMerma, 'Anulada');
+    assert.equal(rAnul.merma.stockDestinoAnulacion, 'Vacíos');
+
+    // Reintento de anulación sobre merma ya anulada falla 409
+    await assert.rejects(
+        () => service.anularMerma({ idMerma: 20, idUsuario: 2, payload: validAnul }),
+        (err) => err.statusCode === 409 && /anulada previamente/i.test(err.message)
+    );
+});

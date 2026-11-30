@@ -54,3 +54,14 @@ export function registrarMermaApi(token, payload) {
         body: payload,
     });
 }
+
+/**
+ * Anula o corrige una merma activa devolviendo las unidades al stock físico indicado.
+ */
+export function anularMermaApi(token, idMerma, payload) {
+    return requestInventario(`/merma/${encodeURIComponent(idMerma)}/anular`, {
+        method: 'POST',
+        token,
+        body: payload,
+    });
+}

@@ -25,4 +25,10 @@ router.post('/llenado', inventarioController.registrarLlenado);
  */
 router.post('/merma', inventarioController.registrarMerma);
 
+/**
+ * @route   POST /api/inventario/merma/:idMerma/anular
+ * @desc    Anula/corrige una merma activa devolviendo las unidades al stock físico indicado
+ */
+router.post('/merma/:idMerma/anular', inventarioController.anularMerma);
+
 export default router;
