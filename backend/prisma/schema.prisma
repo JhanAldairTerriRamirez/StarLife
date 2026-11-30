@@ -25,6 +25,7 @@ model caja_turno {
   estado_caja            String             @default("Abierta") @db.VarChar(20)
   usuario                usuario            @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_caja_usuario")
   gasto_operativo        gasto_operativo[]
+  incidencia_operativa   incidencia_operativa[]
   pago                   pago[]
   liquidacion_ruta       liquidacion_ruta[]
 
@@ -55,16 +56,23 @@ model cliente {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model cuadre_diario_inventario {
-  id_cuadre_inv          Int      @id @default(autoincrement())
-  id_usuario_auditor     Int
-  fecha_auditoria        DateTime @default(now()) @db.Timestamptz(6)
-  turno_auditoria        String   @db.VarChar(20)
-  conteo_fisico_total    Int
-  saldo_teorico_esperado Int
-  diferencia_balance     Int
-  resultado_evaluacion   String   @db.VarChar(30)
-  motivo_descuadre       String?  @db.VarChar(100)
-  usuario                usuario  @relation(fields: [id_usuario_auditor], references: [id_usuario], map: "fk_cuadre_auditor")
+  id_cuadre_inv                                                    Int                    @id @default(autoincrement())
+  id_usuario_auditor                                               Int
+  fecha_auditoria                                                  DateTime               @default(now()) @db.Timestamptz(6)
+  turno_auditoria                                                  String                 @db.VarChar(20)
+  conteo_fisico_total                                              Int
+  saldo_teorico_esperado                                           Int
+  diferencia_balance                                               Int
+  resultado_evaluacion                                             String                 @db.VarChar(30)
+  motivo_descuadre                                                 String?                @db.VarChar(100)
+  conteo_fisico_llenos                                             Int?
+  conteo_fisico_vacios                                             Int?
+  estado_cuadre                                                    String?                @db.VarChar(25)
+  id_usuario_autorizador                                           Int?
+  fecha_autorizacion                                               DateTime?              @db.Timestamptz(6)
+  usuario                                                          usuario                @relation(fields: [id_usuario_auditor], references: [id_usuario], map: "fk_cuadre_auditor")
+  usuario_cuadre_diario_inventario_id_usuario_autorizadorTousuario usuario?               @relation("cuadre_diario_inventario_id_usuario_autorizadorTousuario", fields: [id_usuario_autorizador], references: [id_usuario], onDelete: Restrict, map: "fk_cuadre_autorizador")
+  incidencia_operativa                                             incidencia_operativa[]
 
   @@index([id_usuario_auditor], map: "idx_cuadre_auditor")
 }
@@ -115,8 +123,9 @@ model gasto_operativo {
   motivo_anulacion    String?    @db.VarChar(200)
   fecha_anulacion     DateTime?  @db.Timestamptz(6)
   id_usuario_anulador Int?
+  request_id          String?    @db.VarChar(64)
   caja_turno          caja_turno @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_gasto_caja")
-  usuario_anulador    usuario?   @relation("gasto_anulador", fields: [id_usuario_anulador], references: [id_usuario], map: "gasto_operativo_id_usuario_anulador_fkey")
+  usuario             usuario?   @relation(fields: [id_usuario_anulador], references: [id_usuario], onDelete: Restrict)
 
   @@index([id_caja_turno], map: "idx_gasto_caja")
   @@index([id_usuario_anulador], map: "idx_gasto_anulador")
@@ -136,10 +145,12 @@ model hoja_ruta {
   total_efectivo_rendido    Decimal           @default(0.00) @db.Decimal(10, 2)
   estado_ruta               String            @default("Planificada") @db.VarChar(25)
   fecha_creacion            DateTime          @default(now()) @db.Timestamptz(6)
-  usuario                   usuario           @relation(fields: [id_usuario_chofer], references: [id_usuario], map: "fk_hoja_chofer")
-  vehiculo                  vehiculo          @relation(fields: [id_vehiculo], references: [id_vehiculo], map: "fk_hoja_vehiculo")
-  parada_ruta               parada_ruta[]
+  usuario                   usuario                 @relation(fields: [id_usuario_chofer], references: [id_usuario], map: "fk_hoja_chofer")
+  vehiculo                  vehiculo                @relation(fields: [id_vehiculo], references: [id_vehiculo], map: "fk_hoja_vehiculo")
   liquidacion_ruta          liquidacion_ruta?
+  movimiento_inventario     movimiento_inventario[]
+  parada_ruta               parada_ruta[]
+  registro_merma            registro_merma[]
 
   @@index([id_usuario_chofer], map: "idx_hoja_chofer")
   @@index([id_vehiculo], map: "idx_hoja_vehiculo")
@@ -168,6 +179,7 @@ model inventario_bidon {
   id_inventario           Int                     @id @default(autoincrement())
   stock_llenos_planta     Int
   stock_vacios_planta     Int
+  stock_en_ruta           Int                     @default(0)
   stock_clientes_custodia Int
   stock_mermas_bajas      Int                     @default(0)
   total_parque_empresa    Int                     @default(69)
@@ -179,14 +191,22 @@ model inventario_bidon {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model movimiento_inventario {
-  id_movimiento     Int              @id @default(autoincrement())
-  id_inventario     Int
-  tipo_movimiento   String           @db.VarChar(40)
-  cantidad_bidones  Int
-  origen_ubicacion  String           @db.VarChar(50)
-  destino_ubicacion String           @db.VarChar(50)
-  fecha_movimiento  DateTime         @default(now()) @db.Timestamptz(6)
-  inventario_bidon  inventario_bidon @relation(fields: [id_inventario], references: [id_inventario], map: "fk_movimiento_inventario")
+  id_movimiento                                                                Int                    @id @default(autoincrement())
+  id_inventario                                                                Int
+  tipo_movimiento                                                              String                 @db.VarChar(60)
+  cantidad_bidones                                                             Int
+  origen_ubicacion                                                             String                 @db.VarChar(50)
+  destino_ubicacion                                                            String                 @db.VarChar(50)
+  fecha_movimiento                                                             DateTime               @default(now()) @db.Timestamptz(6)
+  id_usuario                                                                   Int?
+  id_hoja_ruta                                                                 Int?
+  request_id                                                                   String?                @db.VarChar(64)
+  incidencia_operativa                                                         incidencia_operativa[]
+  hoja_ruta                                                                    hoja_ruta?             @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], map: "fk_movimiento_hoja_ruta")
+  inventario_bidon                                                             inventario_bidon       @relation(fields: [id_inventario], references: [id_inventario], map: "fk_movimiento_inventario")
+  usuario                                                                      usuario?               @relation(fields: [id_usuario], references: [id_usuario], onDelete: Restrict, map: "fk_movimiento_usuario")
+  registro_merma_registro_merma_id_movimientoTomovimiento_inventario           registro_merma[]       @relation("registro_merma_id_movimientoTomovimiento_inventario")
+  registro_merma_registro_merma_id_movimiento_anulacionTomovimiento_inventario registro_merma[]       @relation("registro_merma_id_movimiento_anulacionTomovimiento_inventario")
 
   @@index([id_inventario], map: "idx_movimiento_inv")
 }
@@ -223,9 +243,10 @@ model parada_ruta {
   hora_estimada_llegada DateTime?        @db.Time(6)
   hora_visita_real      DateTime?        @db.Time(6)
   estado_visita         String           @default("Pendiente") @db.VarChar(25)
-  cobranza_realizada    Decimal          @default(0.00) @db.Decimal(10, 2)
-  hoja_ruta             hoja_ruta        @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], onDelete: Cascade, map: "fk_parada_hoja")
-  pedido                pedido           @relation(fields: [id_pedido], references: [id_pedido], map: "fk_parada_pedido")
+  cobranza_realizada    Decimal                @default(0.00) @db.Decimal(10, 2)
+  incidencia_operativa  incidencia_operativa[]
+  hoja_ruta             hoja_ruta              @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], onDelete: Cascade, map: "fk_parada_hoja")
+  pedido                pedido                 @relation(fields: [id_pedido], references: [id_pedido], map: "fk_parada_pedido")
   registro_merma        registro_merma[]
 
   @@index([id_hoja_ruta], map: "idx_parada_hoja")
@@ -278,14 +299,31 @@ model producto {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model registro_merma {
-  id_merma             Int          @id @default(autoincrement())
-  id_parada            Int?
-  origen_merma         String       @default("Ruta Reparto") @db.VarChar(30)
-  cantidad_deteriorada Int
-  tipo_falla_rotura    String       @db.VarChar(50)
-  motivo_baja          String       @db.VarChar(150)
-  fecha_registro       DateTime     @default(now()) @db.Timestamptz(6)
-  parada_ruta          parada_ruta? @relation(fields: [id_parada], references: [id_parada], map: "fk_merma_parada")
+  id_merma                                                                            Int                    @id @default(autoincrement())
+  id_parada                                                                           Int?
+  origen_merma                                                                        String                 @default("Ruta Reparto") @db.VarChar(30)
+  cantidad_deteriorada                                                                Int
+  tipo_falla_rotura                                                                   String                 @db.VarChar(50)
+  motivo_baja                                                                         String                 @db.VarChar(150)
+  fecha_registro                                                                      DateTime               @default(now()) @db.Timestamptz(6)
+  stock_origen                                                                        String?                @db.VarChar(20)
+  tipo_contenido                                                                      String?                @db.VarChar(10)
+  id_usuario_responsable                                                              Int?
+  id_hoja_ruta                                                                        Int?
+  id_movimiento                                                                       Int?
+  request_id                                                                          String?                @db.VarChar(64)
+  estado_merma                                                                        String                 @default("Activa") @db.VarChar(20)
+  id_usuario_anulador                                                                 Int?
+  stock_destino_anulacion                                                             String?                @db.VarChar(20)
+  id_movimiento_anulacion                                                             Int?
+  motivo_anulacion                                                                    String?                @db.VarChar(200)
+  fecha_anulacion                                                                     DateTime?              @db.Timestamptz(6)
+  usuario_registro_merma_id_usuario_anuladorTousuario                                 usuario?               @relation("registro_merma_id_usuario_anuladorTousuario", fields: [id_usuario_anulador], references: [id_usuario], onDelete: Restrict, map: "fk_merma_anulador")
+  hoja_ruta                                                                           hoja_ruta?             @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], map: "fk_merma_hoja_ruta")
+  movimiento_inventario_registro_merma_id_movimientoTomovimiento_inventario           movimiento_inventario? @relation("registro_merma_id_movimientoTomovimiento_inventario", fields: [id_movimiento], references: [id_movimiento], map: "fk_merma_movimiento")
+  movimiento_inventario_registro_merma_id_movimiento_anulacionTomovimiento_inventario movimiento_inventario? @relation("registro_merma_id_movimiento_anulacionTomovimiento_inventario", fields: [id_movimiento_anulacion], references: [id_movimiento], map: "fk_merma_movimiento_anulacion")
+  parada_ruta                                                                         parada_ruta?           @relation(fields: [id_parada], references: [id_parada], map: "fk_merma_parada")
+  usuario_registro_merma_id_usuario_responsableTousuario                              usuario?               @relation("registro_merma_id_usuario_responsableTousuario", fields: [id_usuario_responsable], references: [id_usuario], onDelete: Restrict, map: "fk_merma_responsable")
 
   @@index([id_parada], map: "idx_merma_parada")
 }
@@ -312,16 +350,21 @@ model usuario {
   ultimo_login             DateTime?                  @db.Timestamptz(6)
   fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)
   fecha_actualizacion      DateTime                   @default(now()) @db.Timestamptz(6)
-  caja_turno               caja_turno[]
-  cliente                  cliente?
-  cuadre_diario_inventario cuadre_diario_inventario[]
-  hoja_ruta                hoja_ruta[]
-  pago                     pago[]
-  liquidacion_ruta         liquidacion_ruta[]
-  rol                      rol                        @relation(fields: [id_rol], references: [id_rol], map: "fk_usuario_rol")
-  ajuste_parque_bidon      ajuste_parque_bidon[]
-  gastos_anulados          gasto_operativo[]          @relation("gasto_anulador")
-  sesion_usuario           sesion_usuario[]
+  caja_turno                                                                        caja_turno[]
+  cliente                                                                           cliente?
+  cuadre_diario_inventario                                                          cuadre_diario_inventario[]
+  cuadre_diario_inventario_cuadre_diario_inventario_id_usuario_autorizadorTousuario cuadre_diario_inventario[] @relation("cuadre_diario_inventario_id_usuario_autorizadorTousuario")
+  gasto_operativo                                                                   gasto_operativo[]
+  hoja_ruta                                                                         hoja_ruta[]
+  incidencia_operativa                                                              incidencia_operativa[]
+  movimiento_inventario                                                             movimiento_inventario[]
+  pago                                                                              pago[]
+  liquidacion_ruta                                                                  liquidacion_ruta[]
+  registro_merma_registro_merma_id_usuario_anuladorTousuario                        registro_merma[]           @relation("registro_merma_id_usuario_anuladorTousuario")
+  registro_merma_registro_merma_id_usuario_responsableTousuario                     registro_merma[]           @relation("registro_merma_id_usuario_responsableTousuario")
+  rol                                                                               rol                        @relation(fields: [id_rol], references: [id_rol], map: "fk_usuario_rol")
+  ajuste_parque_bidon                                                               ajuste_parque_bidon[]
+  sesion_usuario                                                                    sesion_usuario[]
 
   @@index([email], map: "idx_usuario_email")
   @@index([id_rol], map: "idx_usuario_rol")
@@ -342,26 +385,68 @@ model vehiculo {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model liquidacion_ruta {
-  id_liquidacion          Int        @id @default(autoincrement())
-  id_hoja_ruta            Int        @unique
-  id_caja_turno           Int
-  id_usuario_cajero       Int
-  fecha_liquidacion       DateTime   @default(now()) @db.Timestamptz(6)
-  total_cobranza_esperada Decimal    @db.Decimal(10, 2)
-  total_efectivo_rendido  Decimal    @db.Decimal(10, 2)
-  diferencia_efectivo     Decimal    @default(0.00) @db.Decimal(10, 2)
-  bidones_salida          Int
-  bidones_retorno         Int
-  diferencia_envases      Int        @default(0)
-  observaciones           String?    @db.VarChar(255)
-  estado_liquidacion      String     @default("Conforme") @db.VarChar(30)
-  caja_turno              caja_turno @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_liq_caja_turno")
-  hoja_ruta               hoja_ruta  @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], map: "fk_liq_hoja_ruta")
-  usuario                 usuario    @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_liq_usuario_cajero")
+  id_liquidacion                 Int                    @id @default(autoincrement())
+  id_hoja_ruta                   Int                    @unique
+  id_caja_turno                  Int
+  id_usuario_cajero              Int
+  fecha_liquidacion              DateTime               @default(now()) @db.Timestamptz(6)
+  total_cobranza_esperada        Decimal                @db.Decimal(10, 2)
+  total_efectivo_rendido         Decimal                @db.Decimal(10, 2)
+  diferencia_efectivo            Decimal                @default(0.00) @db.Decimal(10, 2)
+  bidones_salida                 Int
+  bidones_retorno                Int
+  diferencia_envases             Int                    @default(0)
+  observaciones                  String?                @db.VarChar(255)
+  estado_liquidacion             String                 @default("Conforme") @db.VarChar(30)
+  request_id                     String?                @db.VarChar(64)
+  llenos_devueltos_esperados     Int                    @default(0)
+  llenos_devueltos               Int                    @default(0)
+  diferencia_llenos              Int                    @default(0)
+  vacios_esperados               Int                    @default(0)
+  diferencia_vacios              Int                    @default(0)
+  mermas_ruta_registradas        Int                    @default(0)
+  mermas_adicionales_liquidacion Int                    @default(0)
+  incidencia_operativa           incidencia_operativa[]
+  caja_turno                     caja_turno             @relation(fields: [id_caja_turno], references: [id_caja_turno], map: "fk_liq_caja_turno")
+  hoja_ruta                      hoja_ruta              @relation(fields: [id_hoja_ruta], references: [id_hoja_ruta], map: "fk_liq_hoja_ruta")
+  usuario                        usuario                @relation(fields: [id_usuario_cajero], references: [id_usuario], map: "fk_liq_usuario_cajero")
 
   @@index([id_caja_turno], map: "idx_liq_caja_turno")
   @@index([id_usuario_cajero], map: "idx_liq_usuario_cajero")
   @@index([fecha_liquidacion], map: "idx_liq_fecha")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model incidencia_operativa {
+  id_incidencia            Int                       @id @default(autoincrement())
+  origen                   String                    @db.VarChar(30)
+  id_liquidacion           Int?
+  id_parada                Int?
+  id_caja_turno            Int?
+  id_cuadre_inv            Int?
+  tipo_diferencia          String                    @db.VarChar(20)
+  valor_diferencia         Decimal                   @db.Decimal(10, 2)
+  motivo                   String                    @db.VarChar(255)
+  estado                   String                    @default("Pendiente") @db.VarChar(20)
+  id_usuario_autorizador   Int?
+  accion_resolucion        String?                   @db.VarChar(50)
+  id_movimiento            Int?
+  motivo_resolucion        String?                   @db.VarChar(255)
+  fecha_registro           DateTime                  @default(now()) @db.Timestamptz(6)
+  fecha_resolucion         DateTime?                 @db.Timestamptz(6)
+  caja_turno               caja_turno?               @relation(fields: [id_caja_turno], references: [id_caja_turno], onDelete: Restrict)
+  cuadre_diario_inventario cuadre_diario_inventario? @relation(fields: [id_cuadre_inv], references: [id_cuadre_inv], onDelete: Restrict)
+  liquidacion_ruta         liquidacion_ruta?         @relation(fields: [id_liquidacion], references: [id_liquidacion], onDelete: Restrict)
+  movimiento_inventario    movimiento_inventario?    @relation(fields: [id_movimiento], references: [id_movimiento], onDelete: Restrict)
+  parada_ruta              parada_ruta?              @relation(fields: [id_parada], references: [id_parada], onDelete: Restrict)
+  usuario                  usuario?                  @relation(fields: [id_usuario_autorizador], references: [id_usuario], onDelete: Restrict)
+
+  @@index([id_caja_turno], map: "idx_incidencia_caja")
+  @@index([id_cuadre_inv], map: "idx_incidencia_cuadre")
+  @@index([estado], map: "idx_incidencia_estado")
+  @@index([id_liquidacion], map: "idx_incidencia_liquidacion")
+  @@index([id_parada], map: "idx_incidencia_parada")
 }
 
 model ajuste_parque_bidon {
