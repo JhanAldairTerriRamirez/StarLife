@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { getJwtSecret } from './config/jwt.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import pedidosRoutes from './modules/pedidos/pedidos.routes.js';
 import logisticaRoutes from './modules/logistica/logistica.routes.js';
@@ -8,8 +9,9 @@ import inventarioRoutes from './modules/inventario/inventario.routes.js';
 import cajaRoutes from './modules/caja/caja.routes.js';
 import reportesRoutes from './modules/reportes/reportes.routes.js';
 
-// Cargar variables de entorno
+// Cargar variables de entorno y exigir JWT_SECRET obligatorio al arranque
 dotenv.config();
+getJwtSecret();
 
 const app = express();
 const PORT = process.env.PORT || 3000;

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
+import { getJwtSecret } from '../config/jwt.js';
 
 /**
  * Middleware para validar el Token JWT y autenticar las peticiones
@@ -16,7 +17,7 @@ export async function authenticate(req, res, next) {
         }
 
         const token = authHeader.split(' ')[1];
-        const secret = process.env.JWT_SECRET || 'starlife_super_secret_jwt_key_2026_starlife';
+        const secret = getJwtSecret();
 
         let decoded;
         try {

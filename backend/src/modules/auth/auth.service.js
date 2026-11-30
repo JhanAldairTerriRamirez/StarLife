@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
 import { prisma } from '../../config/prisma.js';
+import { getJwtSecret } from '../../config/jwt.js';
 import { validarCorreoReal } from '../../utils/emailValidator.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -109,7 +110,7 @@ class AuthService {
             id_cliente: usuario.cliente?.id_cliente ?? null
         };
 
-        const secret = process.env.JWT_SECRET || 'starlife_super_secret_jwt_key_2026_starlife';
+        const secret = getJwtSecret();
         const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
         const token = jwt.sign(tokenPayload, secret, { expiresIn });
 
@@ -365,7 +366,7 @@ class AuthService {
             id_cliente: resultadoTransaccion.cliente.id_cliente
         };
 
-        const secret = process.env.JWT_SECRET || 'starlife_super_secret_jwt_key_2026_starlife';
+        const secret = getJwtSecret();
         const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
         const token = jwt.sign(tokenPayload, secret, { expiresIn });
 
@@ -572,7 +573,7 @@ class AuthService {
             id_cliente: usuario.cliente?.id_cliente ?? null
         };
 
-        const secret = process.env.JWT_SECRET || 'starlife_super_secret_jwt_key_2026_starlife';
+        const secret = getJwtSecret();
         const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
         const token = jwt.sign(tokenPayload, secret, { expiresIn });
 
