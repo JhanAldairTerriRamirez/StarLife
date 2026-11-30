@@ -337,8 +337,7 @@ export default function InventarioPage() {
                         variant="secondary"
                         onClick={() => setModalMermaOpen(true)}
                         iconSrc={FIGMA_ICONS.alertDark}
-                        disabled={Boolean(token)}
-                        title={token ? 'Pendiente de confirmar reglas de mermas y parque patrimonial' : 'Registrar merma en vista previa'}
+                        disabled={sesionSinPermiso || sinBalanceInicial}
                     >
                         Declarar merma
                     </Button>
