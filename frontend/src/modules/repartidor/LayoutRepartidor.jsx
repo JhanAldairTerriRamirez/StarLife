@@ -1,372 +1,424 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
-    Truck,
-    Receipt,
-    Phone,
-    LogOut,
     Menu,
     X,
-    Calendar,
-    Clock,
-    Pin,
-    Droplets,
-    MapPin,
-    RotateCcw,
-    Compass,
-    ShieldCheck,
-    Boxes
+    ChevronRight,
+    Truck,
+    ClipboardCheck,
+    Phone,
+    LogOut,
+    LogIn,
 } from 'lucide-react';
+import { Toaster } from 'sonner';
+import { useAuth } from '../../context/AuthContext';
+import BackgroundOndasAgua from '../../components/ui/BackgroundOndasAgua';
+import StatusBadge from '../../components/ui/StatusBadge';
+import RelojDigitalHeader from '../planta/components/RelojDigitalHeader';
+import { useRutaRepartidor } from './hooks/useRutaRepartidor';
+import { obtenerIniciales } from './utils/rutaHelpers';
+import { obtenerBadgeRutaConIcono } from './utils/estadoBadges';
+
+const STORAGE_SIDEBAR_KEY = 'starlife_repartidor_sidebar_expandido';
+const TELEFONO_CENTRAL = 'tel:943000000';
 
 export default function LayoutRepartidor() {
     const navigate = useNavigate();
     const location = useLocation();
-    const [sidebarAbiertoMovil, setSidebarAbiertoMovil] = useState(false);
-    const [horaActual, setHoraActual] = useState(new Date());
+    const { user, token, logout } = useAuth();
+    const rutaState = useRutaRepartidor();
 
-    // Modo fijado del sidebar
-    const [menuFijado, setMenuFijado] = useState(() => {
-        const guardado = localStorage.getItem('starlife_repartidor_sidebar_fijado');
-        return guardado === 'true';
+    const [sidebarAbiertoMovil, setSidebarAbiertoMovil] = useState(false);
+    const [menuExpandido, setMenuExpandido] = useState(() => {
+        try {
+            return localStorage.getItem(STORAGE_SIDEBAR_KEY) === 'true';
+        } catch {
+            return false;
+        }
     });
 
-    // Auto-expansión al pasar el mouse
-    const [hoverActivo, setHoverActivo] = useState(false);
-    const estaExpandido = menuFijado || hoverActivo;
+    const estaExpandido = menuExpandido || sidebarAbiertoMovil;
 
-    // Reloj en vivo
-    useEffect(() => {
-        const timer = setInterval(() => setHoraActual(new Date()), 1000);
-        return () => clearInterval(timer);
-    }, []);
-
-    const toggleFijarMenu = (e) => {
-        e.stopPropagation();
-        setMenuFijado((prev) => {
+    const toggleSidebarMenu = (e) => {
+        e?.stopPropagation();
+        setMenuExpandido((prev) => {
             const nuevo = !prev;
-            localStorage.setItem('starlife_repartidor_sidebar_fijado', String(nuevo));
+            try {
+                localStorage.setItem(STORAGE_SIDEBAR_KEY, String(nuevo));
+            } catch {
+                // Ignore localStorage failures
+            }
             return nuevo;
         });
     };
 
     const handleCerrarSesion = () => {
-        localStorage.removeItem('starlife_usuario');
-        localStorage.removeItem('starlife_token');
-        navigate('/login');
+        logout();
+        navigate('/login', { replace: true });
     };
 
-    // Enlaces de navegación exclusivos del chofer/repartidor
-    const enlacesNav = [
-        {
-            to: '/reparto',
-            label: 'Hoja de Ruta',
-            description: 'Paradas, entregas y canje 1x1',
-            icon: Truck
-        },
-        {
-            tipo: 'evento',
-            evento: 'starlife_abrir_liquidacion',
-            label: 'Liquidación del Día',
-            description: 'Arqueo de efectivo y vacíos',
-            icon: Receipt
-        },
-        {
-            tipo: 'telefono',
-            telefono: 'tel:943000000',
-            label: 'Central de Operaciones',
-            description: 'Auxilio mecánico y planta',
-            icon: Phone
-        }
-    ];
+    const rutaActiva = rutaState.rutaActiva;
+    const paradasPendientes = rutaActiva?.resumen?.paradasPendientes || 0;
+    const estadoBadge = rutaActiva ? obtenerBadgeRutaConIcono(rutaActiva.estadoRuta) : null;
+    const esVistaRendicion = location.pathname.startsWith('/reparto/rendicion');
 
-    const fechaFormateada = horaActual.toLocaleDateString('es-PE', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric'
-    });
+    const nombreUsuario = user?.nombre_completo || rutaActiva?.chofer?.nombreCompleto || 'Chofer StarLife';
+    const iniciales = obtenerIniciales(nombreUsuario);
+    const placaTexto = rutaActiva?.vehiculo?.placaRodaje
+        ? `Unidad ${rutaActiva.vehiculo.placaRodaje}`
+        : user?.telefono || 'Reparto Móvil';
 
-    const horaFormateada = horaActual.toLocaleTimeString('es-PE', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
+    const enlacesNav = useMemo(
+        () => [
+            {
+                to: '/reparto',
+                label: 'Ruta del Turno',
+                exact: true,
+                icon: Truck,
+                badgeCount: paradasPendientes,
+            },
+            {
+                to: '/reparto/rendicion',
+                label: 'Mi Rendición',
+                exact: false,
+                icon: ClipboardCheck,
+                badgeCount: 0,
+            },
+        ],
+        [paradasPendientes]
+    );
+
+    const isRutaActivaPath = (enlace) =>
+        enlace.exact ? location.pathname === enlace.to : location.pathname.startsWith(enlace.to);
+
+    const easeSidebar = {
+        transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        transitionDuration: '380ms',
+    };
+
+    const labelFadeStyle = (visible) => ({
+        transitionProperty: 'opacity',
+        transitionDuration: visible ? '240ms' : '110ms',
+        transitionDelay: visible ? '70ms' : '0ms',
+        transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
     });
 
     return (
-        <div className="h-screen w-full bg-[#f4f7fb] flex overflow-hidden font-sans">
-            {/* Overlay para móvil */}
+        <div className="relative min-h-screen lg:h-screen w-full flex overflow-x-hidden lg:overflow-hidden font-sans">
+            <BackgroundOndasAgua />
+            <Toaster position="top-right" richColors />
+
+            {/* Overlay móvil (<1024px) */}
             {sidebarAbiertoMovil && (
                 <div
                     onClick={() => setSidebarAbiertoMovil(false)}
-                    className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 lg:hidden"
+                    className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] z-40 lg:hidden"
+                    aria-hidden="true"
                 />
             )}
 
-            {/* Espaciador del flujo de página (Desktop) */}
+            {/* Espaciador de flujo en Desktop */}
             <div
-                className={`hidden lg:block shrink-0 transition-[width] duration-300 ease-smooth ${
-                    menuFijado ? 'w-[290px]' : 'w-[84px]'
+                style={easeSidebar}
+                className={`hidden lg:block shrink-0 transition-[width] will-change-[width] ${
+                    menuExpandido ? 'w-[224px]' : 'w-[88px]'
                 }`}
             />
 
-            {/* Sidebar Lateral Flotante de Repartidor */}
+            {/* Sidebar flotante con expansión explícita hacia la derecha (sin hover trap) */}
             <aside
-                onMouseEnter={() => setHoverActivo(true)}
-                onMouseLeave={() => setHoverActivo(false)}
-                style={{
-                    boxShadow: estaExpandido
-                        ? '12px 0 35px -5px rgba(15, 23, 42, 0.08), 1px 0 0 0 rgba(226, 232, 240, 0.9)'
-                        : '4px 0 16px -4px rgba(15, 23, 42, 0.03), 1px 0 0 0 rgba(226, 232, 240, 0.8)'
-                }}
-                className={`fixed inset-y-0 left-0 z-40 h-full bg-white flex flex-col justify-between transition-[width,box-shadow] duration-300 ease-smooth select-none will-change-[width] overflow-hidden ${
-                    sidebarAbiertoMovil ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'
-                } ${estaExpandido ? 'lg:w-[290px]' : 'lg:w-[84px]'}`}
+                aria-label="Navegación del módulo de reparto"
+                style={easeSidebar}
+                className={`fixed top-[14px] bottom-[14px] left-[14px] z-40 transition-[width,transform] will-change-[width] select-none ${
+                    sidebarAbiertoMovil
+                        ? 'translate-x-0 w-[236px]'
+                        : '-translate-x-[120%] lg:translate-x-0'
+                } ${menuExpandido ? 'lg:w-[208px]' : 'lg:w-[72px]'}`}
             >
-                {/* Parte Superior del Sidebar */}
-                <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                    {/* Header del Sidebar */}
-                    <div className="h-20 flex items-center justify-between px-5 border-b border-slate-100/90 shrink-0">
-                        {/* Botón Logo */}
-                        <button
-                            onClick={() => navigate('/reparto')}
-                            className="flex items-center gap-3.5 group text-left cursor-pointer outline-none min-w-0"
-                        >
-                            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-600 via-sky-500 to-blue-700 text-white flex items-center justify-center shrink-0 shadow-md shadow-sky-600/25 group-hover:scale-105 transition-transform duration-200 ring-2 ring-white">
-                                <Truck className="w-6 h-6 text-white" />
-                            </div>
+                {/* Pestaña orgánica integrada al borde derecho (Desktop) */}
+                <button
+                    type="button"
+                    onClick={toggleSidebarMenu}
+                    aria-label={menuExpandido ? 'Colapsar menú lateral' : 'Expandir menú lateral'}
+                    aria-expanded={menuExpandido}
+                    title={menuExpandido ? 'Cerrar menú' : 'Abrir menú'}
+                    className="hidden lg:flex items-center justify-center group absolute top-[40px] -right-[21px] w-[24px] h-[52px] z-50 cursor-pointer focus:outline-none"
+                >
+                    <svg
+                        viewBox="0 0 24 52"
+                        className="absolute inset-0 w-[24px] h-[52px] block overflow-visible pointer-events-none"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d="M 2.8 7 C 7.5 14, 21.8 16.5, 21.8 26.5 C 21.8 36.5, 7.5 39, 2.8 46"
+                            fill="none"
+                            stroke="rgba(15, 23, 42, 0.045)"
+                            strokeWidth="2"
+                        />
+                        <path
+                            d="M 0 0 L 2.5 0 C 2.5 11, 21.5 14.5, 21.5 26 C 21.5 37.5, 2.5 41, 2.5 52 L 0 52 Z"
+                            className="fill-white transition-colors duration-150 group-hover:fill-[#f8fbff]"
+                        />
+                        <path
+                            d="M 2.5 0 C 2.5 11, 21.5 14.5, 21.5 26 C 21.5 37.5, 2.5 41, 2.5 52"
+                            fill="none"
+                            stroke="rgba(226, 232, 240, 0.85)"
+                            strokeWidth="1"
+                            className="transition-colors duration-150 group-hover:stroke-[#bfdbfe]"
+                        />
+                    </svg>
+                    <ChevronRight
+                        style={{ transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
+                        className={`relative z-10 ml-[3px] size-[13px] stroke-[2.25] text-[#64748b] group-hover:text-[#0369a1] transition-transform duration-300 ${
+                            menuExpandido ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                    />
+                </button>
 
-                            {/* Marca con transición fluida */}
-                            <div
-                                className={`leading-tight whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
-                                    estaExpandido
-                                        ? 'max-w-[150px] opacity-100 translate-x-0'
-                                        : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
-                                }`}
-                            >
-                                <span className="text-xl font-black tracking-tight text-slate-900 block">
-                                    Star<span className="text-sky-600">Life</span>
-                                </span>
-                                <div className="flex items-center mt-0.5">
-                                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200/90 text-[10px] font-black tracking-wider uppercase shadow-2xs">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"></span>
-                                        Ruta Móvil
-                                    </span>
+                <div
+                    style={easeSidebar}
+                    className={`w-full h-full bg-white border border-[rgba(226,232,240,0.85)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between overflow-hidden transition-[border-radius] rounded-[24px] ${
+                        menuExpandido ? 'lg:rounded-[24px]' : 'lg:rounded-[36px]'
+                    }`}
+                >
+                    <div className="flex flex-col flex-1 min-h-0">
+                        {/* Cabecera Perfil Chofer */}
+                        <div className="h-[64px] flex items-center justify-between px-[16px] shrink-0 bg-white">
+                            <div className="flex items-center gap-[10px] min-w-0">
+                                <div className="size-[40px] rounded-full bg-[#e0f2fe] border-2 border-white shadow-[0px_1px_1px_0px_rgba(0,0,0,0.05)] flex items-center justify-center font-bold text-[12px] leading-[16px] text-[#075985] shrink-0">
+                                    {iniciales}
                                 </div>
-                            </div>
-                        </button>
-
-                        {/* Botón para Fijar el Menú Abierto */}
-                        <div
-                            className={`hidden lg:flex items-center overflow-hidden transition-all duration-300 ease-smooth ${
-                                estaExpandido
-                                    ? 'max-w-[80px] opacity-100 scale-100'
-                                    : 'max-w-0 opacity-0 scale-75 pointer-events-none'
-                            }`}
-                        >
-                            <button
-                                onClick={toggleFijarMenu}
-                                aria-label={menuFijado ? 'Desfijar menú' : 'Fijar menú'}
-                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs ${
-                                    menuFijado
-                                        ? 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-300'
-                                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200'
-                                }`}
-                            >
-                                <Pin
-                                    className={`w-3.5 h-3.5 transition-transform ${
-                                        menuFijado ? 'fill-sky-600 text-sky-600 -rotate-45' : 'text-slate-500'
-                                    }`}
-                                />
-                                <span className="text-[10px] uppercase font-black tracking-wider">
-                                    {menuFijado ? 'Fijo' : 'Fijar'}
-                                </span>
-                            </button>
-                        </div>
-
-                        {/* Botón Cerrar en móvil */}
-                        <button
-                            onClick={() => setSidebarAbiertoMovil(false)}
-                            className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
-                    </div>
-
-                    {/* Menú de Enlaces de Navegación */}
-                    <nav className="space-y-2 pt-4 px-3.5 pb-2 overflow-y-auto overflow-x-hidden no-scrollbar flex-1">
-                        {enlacesNav.map((enlace) => {
-                            const Icon = enlace.icon;
-                            const isActive = location.pathname === enlace.to;
-
-                            return (
-                                <button
-                                    key={enlace.label}
-                                    onClick={() => {
-                                        if (enlace.tipo === 'evento') {
-                                            if (location.pathname !== '/reparto') {
-                                                navigate('/reparto');
-                                            }
-                                            setTimeout(() => {
-                                                window.dispatchEvent(new CustomEvent(enlace.evento));
-                                            }, 100);
-                                        } else if (enlace.tipo === 'telefono') {
-                                            window.location.href = enlace.telefono;
-                                        } else if (enlace.to) {
-                                            navigate(enlace.to);
-                                        }
-                                        setSidebarAbiertoMovil(false);
-                                    }}
-                                    className={`w-full group flex items-center gap-3.5 px-2.5 py-2 rounded-2xl transition-colors duration-150 outline-none cursor-pointer h-[54px] ${
-                                        isActive
-                                            ? 'bg-sky-50 text-sky-900 border border-sky-300/90 shadow-2xs font-bold'
-                                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 border border-transparent font-medium'
+                                <div
+                                    style={labelFadeStyle(estaExpandido)}
+                                    className={`min-w-0 leading-[18px] overflow-hidden whitespace-nowrap ${
+                                        estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
                                     }`}
                                 >
-                                    <div className="relative shrink-0">
-                                        <div
-                                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 ${
+                                    <p className="text-[13px] font-semibold text-[#0f172a] truncate max-w-[125px]">
+                                        {nombreUsuario}
+                                    </p>
+                                    <p className="text-[12px] font-normal text-[#64748b] truncate max-w-[125px]">
+                                        {placaTexto}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {sidebarAbiertoMovil && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSidebarAbiertoMovil(false)}
+                                    className="lg:hidden p-1.5 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition shrink-0"
+                                    aria-label="Cerrar menú móvil"
+                                >
+                                    <X className="size-[16px]" />
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Navegación principal (solo 2 vistas necesarias + Central Planta) */}
+                        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-[12px] pt-[12px] pb-[8px] flex flex-col justify-between min-h-0">
+                            <div className="flex flex-col gap-[8px]">
+                                {enlacesNav.map((enlace) => {
+                                    const Icon = enlace.icon;
+                                    const isActive = isRutaActivaPath(enlace);
+                                    return (
+                                        <button
+                                            key={enlace.to}
+                                            type="button"
+                                            onClick={() => {
+                                                navigate(enlace.to);
+                                                setSidebarAbiertoMovil(false);
+                                            }}
+                                            title={!estaExpandido ? enlace.label : undefined}
+                                            className={`group flex items-center justify-start w-full h-[44px] px-[14px] gap-[10px] rounded-[999px] transition-colors duration-150 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-700 ${
                                                 isActive
-                                                    ? 'bg-sky-600 text-white shadow-xs'
-                                                    : 'bg-slate-100 text-slate-600 group-hover:bg-sky-50 group-hover:text-sky-700'
+                                                    ? 'bg-[rgba(239,246,255,0.9)] border border-[rgba(219,234,254,0.6)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]'
+                                                    : 'border border-transparent hover:bg-slate-100/70'
                                             }`}
                                         >
-                                            <Icon className="w-5 h-5 shrink-0" />
-                                        </div>
-                                    </div>
+                                            <div className="relative flex items-center justify-center shrink-0 size-[20px]">
+                                                <Icon
+                                                    className={`size-[17px] shrink-0 ${
+                                                        isActive ? 'text-[#0369a1]' : 'text-[#64748b]'
+                                                    }`}
+                                                    aria-hidden="true"
+                                                />
+                                                {enlace.badgeCount > 0 && (
+                                                    <span
+                                                        className="absolute left-[11px] top-[-6px] min-w-[17px] size-[17px] px-[4px] bg-[#0369a1] text-white text-[10px] leading-[15px] font-bold rounded-full flex items-center justify-center shadow-[0px_0px_0px_2px_white] tabular-nums"
+                                                        title={`${enlace.badgeCount} paradas pendientes`}
+                                                    >
+                                                        {enlace.badgeCount}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span
+                                                style={labelFadeStyle(estaExpandido)}
+                                                className={`text-[14px] leading-[20px] whitespace-nowrap ${
+                                                    estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                                } ${isActive ? 'font-semibold text-[#0369a1]' : 'font-medium text-[#475569]'}`}
+                                            >
+                                                {enlace.label}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
 
-                                    {/* Texto deslizable */}
-                                    <div
-                                        className={`min-w-0 flex-1 text-left whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
-                                            estaExpandido
-                                                ? 'max-w-[190px] opacity-100 translate-x-0'
-                                                : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
+                                <div className="flex items-center justify-start px-[8px] py-[8px]">
+                                    <div className="bg-[#e2e8f0] h-px w-full" />
+                                </div>
+
+                                <a
+                                    href={TELEFONO_CENTRAL}
+                                    onClick={() => setSidebarAbiertoMovil(false)}
+                                    title={!estaExpandido ? 'Llamar a Central de Planta' : undefined}
+                                    className="group flex items-center justify-start w-full h-[44px] px-[14px] gap-[10px] rounded-[999px] border border-transparent hover:bg-slate-100/70 transition-colors duration-150 outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-700"
+                                >
+                                    <div className="flex items-center justify-center shrink-0 size-[20px]">
+                                        <Phone className="size-[16px] text-[#64748b]" aria-hidden="true" />
+                                    </div>
+                                    <span
+                                        style={labelFadeStyle(estaExpandido)}
+                                        className={`text-[14px] leading-[20px] font-medium text-[#475569] whitespace-nowrap ${
+                                            estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
                                         }`}
                                     >
-                                        <p className="text-sm font-bold text-slate-900 truncate leading-tight">
-                                            {enlace.label}
-                                        </p>
-                                        <p className="text-xs text-slate-500 font-normal truncate mt-0.5">
-                                            {enlace.description}
-                                        </p>
-                                    </div>
-                                </button>
-                            );
-                        })}
-                    </nav>
-                </div>
-
-                {/* Sección Inferior: Chofer, Unidad y Salida */}
-                <div className="p-3.5 border-t border-slate-100/90 space-y-2 shrink-0 overflow-hidden">
-                    {/* Tarjeta de la Tripulación del Camión */}
-                    <div className="flex items-center gap-3 p-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 overflow-hidden">
-                        <div className="relative w-10 h-10 rounded-xl bg-sky-100 text-sky-800 font-bold flex items-center justify-center shrink-0 border border-sky-200">
-                            <span className="text-xs font-black text-sky-700">MB</span>
-                            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white ring-1 ring-emerald-400/40" />
-                        </div>
-
-                        {/* Datos del chofer */}
-                        <div
-                            className={`min-w-0 flex-1 whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
-                                estaExpandido
-                                    ? 'max-w-[190px] opacity-100 translate-x-0'
-                                    : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
-                            }`}
-                        >
-                            <p className="text-xs font-bold text-slate-900 truncate">
-                                Marcos B. (Chofer)
-                            </p>
-                            <p className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
-                                Unidad 01 · Toyota Hilux
-                            </p>
-                        </div>
+                                        Central Planta
+                                    </span>
+                                </a>
+                            </div>
+                        </nav>
                     </div>
 
-                    {/* Botón Cerrar Sesión */}
-                    <button
-                        onClick={handleCerrarSesion}
-                        className="w-full flex items-center gap-3.5 px-2.5 py-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors duration-150 cursor-pointer overflow-hidden"
-                    >
-                        <div className="w-10 h-10 flex items-center justify-center shrink-0">
-                            <LogOut className="w-5 h-5" />
-                        </div>
-                        <span
-                            className={`text-xs font-semibold text-left whitespace-nowrap overflow-hidden transition-all duration-300 ease-smooth ${
-                                estaExpandido
-                                    ? 'max-w-[190px] opacity-100 translate-x-0'
-                                    : 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
-                            }`}
-                        >
-                            Cerrar Sesión
-                        </span>
-                    </button>
+                    {/* Pie: Sesión */}
+                    <div className="shrink-0 bg-white border-t border-[rgba(241,245,249,0.9)] px-[12px] py-[12px] flex items-center">
+                        {token ? (
+                            <button
+                                type="button"
+                                onClick={handleCerrarSesion}
+                                title={!estaExpandido ? 'Cerrar Sesión' : undefined}
+                                aria-label="Cerrar Sesión"
+                                className="flex items-center justify-start w-full h-[40px] px-[14px] gap-[10px] rounded-[999px] text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                            >
+                                <div className="flex items-center justify-center shrink-0 size-[20px]">
+                                    <LogOut className="size-[16px] shrink-0" aria-hidden="true" />
+                                </div>
+                                <span
+                                    style={labelFadeStyle(estaExpandido)}
+                                    className={`text-[13px] leading-[18px] font-semibold whitespace-nowrap ${
+                                        estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                    }`}
+                                >
+                                    Cerrar Sesión
+                                </span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => navigate('/login')}
+                                title={!estaExpandido ? 'Iniciar Sesión' : undefined}
+                                aria-label="Iniciar Sesión"
+                                className="flex items-center justify-start w-full h-[40px] px-[14px] gap-[10px] rounded-[999px] text-slate-600 hover:text-[#0369a1] hover:bg-sky-50 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700"
+                            >
+                                <div className="flex items-center justify-center shrink-0 size-[20px]">
+                                    <LogIn className="size-[16px] shrink-0" aria-hidden="true" />
+                                </div>
+                                <span
+                                    style={labelFadeStyle(estaExpandido)}
+                                    className={`text-[13px] leading-[18px] font-semibold whitespace-nowrap ${
+                                        estaExpandido ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                    }`}
+                                >
+                                    Iniciar Sesión
+                                </span>
+                            </button>
+                        )}
+                    </div>
                 </div>
             </aside>
 
-            {/* Contenido Principal con Header Superior */}
-            <div className="flex-1 h-full flex flex-col min-w-0 overflow-y-auto">
-                {/* Navbar Superior con Elevación y Sombra Suave */}
-                <header
-                    style={{
-                        boxShadow: '0 4px 22px -3px rgba(15, 23, 42, 0.05), 0 1px 4px -1px rgba(15, 23, 42, 0.02)'
-                    }}
-                    className="sticky top-0 z-30 shrink-0 h-20 bg-white/95 backdrop-blur-md border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between"
-                >
-                    <div className="flex items-center gap-3.5">
-                        {/* Botón para abrir menú en móvil */}
-                        <button
-                            onClick={() => setSidebarAbiertoMovil(true)}
-                            className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"
-                        >
-                            <Menu className="w-6 h-6" />
-                        </button>
+            {/* Contenido Principal */}
+            <div className="flex-1 min-h-screen lg:h-full flex flex-col min-w-0 lg:overflow-y-auto relative z-10">
+                {/* Header Persistente */}
+                <header className="shrink-0 pt-[14px] pb-[10px] px-4 sm:px-6 lg:px-[32px] bg-transparent w-full flex justify-center">
+                    <div className="w-full max-w-[1280px] flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <button
+                                type="button"
+                                onClick={() => setSidebarAbiertoMovil(true)}
+                                className="lg:hidden p-2 rounded-[8px] text-slate-600 hover:text-slate-900 bg-white border border-slate-200/80 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] transition cursor-pointer shrink-0"
+                                aria-label="Abrir menú de navegación"
+                            >
+                                <Menu className="w-5 h-5" />
+                            </button>
 
-                        {/* Título de Reparto */}
-                        <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 hidden sm:flex items-center justify-center shrink-0">
-                                <Truck className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                                    <span>Ruta de Reparto Móvil</span>
-                                    <span className="hidden sm:inline-block w-2 h-2 rounded-full bg-emerald-500" />
-                                </h1>
-                                <p className="text-xs text-slate-500 font-normal">
-                                    Unidad 01 · Chimbote & Nuevo Chimbote · Chofer: Marcos B.
-                                </p>
+                            <div className="flex items-center gap-[12px] px-[14px] py-[8px] rounded-[16px] bg-white border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] min-w-0">
+                                <div className="size-[32px] rounded-[8px] bg-[#f0f9ff] border border-[#e0f2fe] hidden sm:flex items-center justify-center shrink-0">
+                                    <Truck className="size-[16px] text-[#0369a1]" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h1 className="text-[14px] leading-[20px] font-bold text-[#0f172a] tracking-[-0.35px] flex items-center gap-[6px] font-heading whitespace-nowrap">
+                                        <span>{esVistaRendicion ? 'Mi Rendición · StarLife' : 'Ruta del Turno · StarLife'}</span>
+                                    </h1>
+                                    <p className="text-xs leading-[16.5px] text-[#64748b] font-normal truncate">
+                                        <span className="lg:hidden">{nombreUsuario} · </span>
+                                        <span>{placaTexto}</span>
+                                        {rutaActiva?.codigoRuta ? ` · ${rutaActiva.codigoRuta}` : ''}
+                                    </p>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <div className="flex items-center gap-3">
-                        {/* Píldora de Estado En Ruta */}
-                        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/90 text-emerald-800 border border-emerald-200/90 text-xs font-semibold shadow-2xs">
-                            <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                            </span>
-                            <span>En Ruta Activa</span>
-                        </div>
-
-                        {/* Fecha y Hora en vivo */}
-                        <div className="hidden md:flex items-center gap-3 text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-xl shadow-2xs">
-                            <span className="flex items-center gap-1.5 capitalize font-medium">
-                                <Calendar className="w-3.5 h-3.5 text-sky-600" />
-                                {fechaFormateada}
-                            </span>
-                            <span className="text-slate-300">|</span>
-                            <span className="flex items-center gap-1.5 font-bold font-mono text-slate-800">
-                                <Clock className="w-3.5 h-3.5 text-emerald-600" />
-                                {horaFormateada}
-                            </span>
+                        <div className="flex items-center gap-[10px] shrink-0">
+                            {estadoBadge && (
+                                <StatusBadge variant={estadoBadge.variant} icon={estadoBadge.icon}>
+                                    {estadoBadge.label}
+                                </StatusBadge>
+                            )}
+                            <RelojDigitalHeader />
                         </div>
                     </div>
                 </header>
 
-                {/* Lienzo General de Trabajo con Fondo Suave */}
-                <main className="flex-1 bg-[#f4f7fb] p-4 sm:p-6 lg:p-8">
-                    <Outlet />
+                {/* Lienzo Principal (espacio extra inferior en móvil para barra rápida) */}
+                <main className="flex-1 bg-transparent px-4 sm:px-6 lg:px-[32px] pb-[88px] lg:pb-[48px] pt-[12px] min-w-0 flex flex-col items-center">
+                    <div className="w-full max-w-[1280px]">
+                        <Outlet context={rutaState} />
+                    </div>
                 </main>
             </div>
+
+            {/* Navegación rápida inferior en móvil/tablet (<1024px) para operar con una sola mano */}
+            <nav
+                aria-label="Navegación móvil de reparto"
+                className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2 flex items-center justify-around gap-2 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+            >
+                {enlacesNav.map((enlace) => {
+                    const Icon = enlace.icon;
+                    const isActive = isRutaActivaPath(enlace);
+                    return (
+                        <button
+                            key={enlace.to}
+                            type="button"
+                            onClick={() => navigate(enlace.to)}
+                            className={`flex-1 flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
+                                isActive
+                                    ? 'bg-[#eff6ff] text-[#0369a1] border border-[#bfdbfe]'
+                                    : 'text-slate-600 hover:bg-slate-50 border border-transparent'
+                            }`}
+                        >
+                            <Icon className="size-[16px] shrink-0" aria-hidden="true" />
+                            <span>{enlace.label}</span>
+                            {enlace.badgeCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-[#0369a1] text-white text-[10px] font-bold tabular-nums">
+                                    {enlace.badgeCount}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
+            </nav>
         </div>
     );
 }
