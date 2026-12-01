@@ -150,10 +150,10 @@ export default function RendicionTurnoPage() {
                             </span>
                         </div>
                         <h2 className="text-lg sm:text-xl font-bold text-[#0f172a] font-heading">
-                            Mi Rendición del Turno
+                            Resumen y cierre de ruta
                         </h2>
                         <p className="text-xs sm:text-sm text-slate-600">
-                            Unidad <strong className="text-slate-900">{rutaActiva.vehiculo?.placaRodaje || 'Sin placa'}</strong> · Pre-liquidación física de envases y efectivo a entregar en Planta.
+                            Unidad <strong className="text-slate-900">{rutaActiva.vehiculo?.placaRodaje || 'Sin placa'}</strong> · Control de entregas, bidones y efectivo para entregar en planta.
                         </p>
                     </div>
 
@@ -164,7 +164,7 @@ export default function RendicionTurnoPage() {
                             onClick={() => navigate('/reparto')}
                             disabled={Boolean(accionEnCurso)}
                         >
-                            Volver a Paradas
+                            Volver a la ruta
                         </Button>
                     </div>
                 </div>
@@ -191,18 +191,18 @@ export default function RendicionTurnoPage() {
                     >
                         <div className="space-y-0.5 min-w-0">
                             <h3 className="text-sm sm:text-base font-bold text-[#0f172a] font-heading">
-                                Finalizar Reparto y Pasar a Rendición en Planta
+                                Cierre de ruta en campo
                             </h3>
                             {pendientes > 0 ? (
                                 <p className="text-xs sm:text-sm text-amber-900 flex items-center gap-1.5">
                                     <AlertTriangle className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
                                     <span>
-                                        Aún quedan <strong className="tabular-nums">{pendientes}</strong> parada(s) en estado Pendiente. Atiende todas las paradas antes de cerrar tu ruta.
+                                        {pendientes === 1 ? 'Queda' : 'Quedan'} <strong className="tabular-nums">{pendientes}</strong> {pendientes === 1 ? 'parada pendiente' : 'paradas pendientes'} por atender antes de finalizar la ruta.
                                     </span>
                                 </p>
                             ) : (
                                 <p className="text-xs sm:text-sm text-slate-700">
-                                    Todas las paradas fueron atendidas. Confirma el cierre de ruta al llegar a Planta para que Caja y Despacho puedan liquidarla.
+                                    Todas las entregas fueron atendidas. Confirma el cierre al llegar a planta para liquidar en Caja.
                                 </p>
                             )}
                         </div>
@@ -236,9 +236,9 @@ export default function RendicionTurnoPage() {
                     <div className="flex items-start gap-3 text-sm text-amber-950 bg-amber-50 border border-amber-200 rounded-[12px] p-3.5">
                         <CheckCircle2 className="size-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                         <div>
-                            <p className="font-bold">Ruta marcada como Completada en campo</p>
+                            <p className="font-bold">Ruta completada</p>
                             <p className="text-xs text-amber-900 mt-0.5">
-                                Entrega el efectivo recaudado en Caja y los envases vacíos en Planta para que el Cajero/Supervisor cierre la liquidación final.
+                                Entrega el efectivo recaudado en Caja y los envases en planta para completar la liquidación.
                             </p>
                         </div>
                     </div>
@@ -248,9 +248,9 @@ export default function RendicionTurnoPage() {
                     <div className="flex items-start gap-3 text-sm text-emerald-950 bg-emerald-50 border border-emerald-200 rounded-[12px] p-3.5">
                         <CheckCircle2 className="size-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
                         <div>
-                            <p className="font-bold">Ruta Liquidada Conforme por Planta</p>
+                            <p className="font-bold">Ruta liquidada</p>
                             <p className="text-xs text-emerald-900 mt-0.5">
-                                Tu rendición de cuentas ya fue aprobada e ingresada en el turno de Caja correspondiente.
+                                Tu cierre de ruta ya fue validado e ingresado en Caja.
                             </p>
                         </div>
                     </div>
@@ -267,25 +267,25 @@ export default function RendicionTurnoPage() {
             {/* Resumen Cuadre Físico y Efectivo */}
             <ResumenRendicionCard rutaActiva={rutaActiva} />
 
-            {/* Incidencias y Mermas Reportadas (compacto cuando está en 0; tarjeta completa si existen) */}
+            {/* Incidencias y Mermas Reportadas */}
             {totalIncidenciasYMermas === 0 ? (
                 <section className="bg-white border border-[#dfeafc] rounded-[14px] px-4 py-3 shadow-[0px_2px_8px_rgba(96,151,227,0.05)] flex items-center gap-2.5 text-xs sm:text-sm text-slate-600">
                     <CheckCircle2 className="size-4 text-emerald-600 shrink-0" aria-hidden="true" />
                     <span>
-                        <strong className="text-slate-800">Incidencias y mermas:</strong> No se registraron paradas fallidas ni envases dañados en esta ruta.
+                        <strong className="text-slate-800">Novedades de la ruta:</strong> No se registraron entregas fallidas ni envases dañados.
                     </span>
                 </section>
             ) : (
                 <section className="bg-white border border-[#dfeafc] rounded-[18px] p-5 shadow-[0px_3px_12px_0px_rgba(96,151,227,0.06)] space-y-4">
                     <h3 className="text-base font-bold text-[#0f172a] font-heading">
-                        Incidencias y Mermas de la Ruta ({totalIncidenciasYMermas})
+                        Novedades de la ruta · {totalIncidenciasYMermas}
                     </h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {incidencias.length > 0 && (
                             <div className="border border-slate-200 rounded-[12px] p-3.5 space-y-2.5">
                                 <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                                    Paradas no entregadas ({incidencias.length})
+                                    Paradas no entregadas · {incidencias.length}
                                 </p>
                                 <ul className="space-y-2 text-xs">
                                     {incidencias.map((p) => {
@@ -311,7 +311,7 @@ export default function RendicionTurnoPage() {
                         {mermasLista.length > 0 && (
                             <div className="border border-rose-200/80 bg-rose-50/30 rounded-[12px] p-3.5 space-y-2.5">
                                 <p className="text-xs font-bold text-rose-800 uppercase tracking-wide tabular-nums">
-                                    Mermas reportadas ({mermasLista.length} reg. · {totalMermasBidones} bid.)
+                                    Envases dañados · {totalMermasBidones} {totalMermasBidones === 1 ? 'bidón' : 'bidones'}
                                 </p>
                                 <ul className="space-y-2 text-xs">
                                     {mermasLista.map((m, idx) => (
@@ -324,7 +324,7 @@ export default function RendicionTurnoPage() {
                                                     {m.codigoPedido} · {m.tipoFallaRotura}
                                                 </span>
                                                 <span className="text-rose-700 tabular-nums">
-                                                    {m.cantidadDeteriorada} bid.
+                                                    {m.cantidadDeteriorada} {Number(m.cantidadDeteriorada) === 1 ? 'bidón' : 'bidones'}
                                                 </span>
                                             </div>
                                             <p className="text-slate-600">{m.motivoBaja}</p>
