@@ -61,12 +61,12 @@ export default function App() {
                             {/* 1. Caja y Finanzas */}
                             <Route path="caja" element={<CajaPage />} />
 
-                            {/* 2. Despacho y Logística (ADMIN / SUPERVISOR) */}
+                            {/* 2. Despacho y Logística (ADMIN / SUPERVISOR / CAJERO) */}
                             <Route
                                 element={
                                     <RequireRole
-                                        roles={['ADMINISTRADOR', 'SUPERVISOR_PLANTA']}
-                                        mensajeRestringido="Despacho de rutas está restringido a Administración y Supervisión de Planta."
+                                        roles={['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO']}
+                                        mensajeRestringido="Despacho de rutas está restringido al personal de Planta."
                                     />
                                 }
                             >
@@ -78,8 +78,17 @@ export default function App() {
                                         </Suspense>
                                     }
                                 />
+                            </Route>
 
-                                {/* 3. Control de Inventario (ADMIN / SUPERVISOR) */}
+                            {/* 3. Control de Inventario (ADMIN / SUPERVISOR) */}
+                            <Route
+                                element={
+                                    <RequireRole
+                                        roles={['ADMINISTRADOR', 'SUPERVISOR_PLANTA']}
+                                        mensajeRestringido="Control de Inventario está restringido a Administración y Supervisión de Planta."
+                                    />
+                                }
+                            >
                                 <Route
                                     path="inventario"
                                     element={

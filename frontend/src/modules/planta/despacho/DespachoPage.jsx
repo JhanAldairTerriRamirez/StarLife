@@ -76,7 +76,7 @@ function leerRutasPreviewLocal() {
 export default function DespachoPage() {
     const { token, user, loading: authLoading } = useAuth();
     const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
-    const tieneRolDespacho = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario));
+    const tieneRolDespacho = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'].includes(rolUsuario));
     const sesionSinPermiso = Boolean(token && !tieneRolDespacho);
 
     const [rutasLocal, setRutasLocal] = useState(leerRutasPreviewLocal);

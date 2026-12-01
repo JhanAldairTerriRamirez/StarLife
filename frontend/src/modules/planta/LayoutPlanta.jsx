@@ -105,24 +105,15 @@ function LayoutPlantaContenido() {
             },
         ];
 
-        // Despacho e Inventario requieren ADMINISTRADOR o SUPERVISOR_PLANTA según backend
+        // Inventario requiere ADMINISTRADOR o SUPERVISOR_PLANTA según backend
         if (rolUsuario !== 'CAJERO') {
-            items.push(
-                {
-                    to: '/planta/despacho',
-                    label: 'Despacho',
-                    iconIdle: FIGMA_ICONS.despachoIdle,
-                    iconActive: FIGMA_ICONS.despachoActive,
-                    badgeCount: 0,
-                },
-                {
-                    to: '/planta/inventario',
-                    label: 'Inventario',
-                    iconIdle: FIGMA_ICONS.inventarioIdle,
-                    iconActive: FIGMA_ICONS.inventarioActive,
-                    badgeCount: 0,
-                }
-            );
+            items.push({
+                to: '/planta/inventario',
+                label: 'Inventario',
+                iconIdle: FIGMA_ICONS.inventarioIdle,
+                iconActive: FIGMA_ICONS.inventarioActive,
+                badgeCount: 0,
+            });
         }
 
         return items;
@@ -143,6 +134,13 @@ function LayoutPlantaContenido() {
                     label: 'Reportes',
                     iconIdle: FIGMA_ICONS.reportesIdle,
                     iconActive: FIGMA_ICONS.reportesActive,
+                    badgeCount: 0,
+                },
+                {
+                    to: '/planta/despacho',
+                    label: 'Despacho',
+                    iconIdle: FIGMA_ICONS.despachoIdle,
+                    iconActive: FIGMA_ICONS.despachoActive,
                     badgeCount: 0,
                 },
                 {

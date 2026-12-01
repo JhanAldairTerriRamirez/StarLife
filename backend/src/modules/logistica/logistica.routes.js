@@ -12,7 +12,7 @@ router.use(authenticate);
  */
 router.get(
     '/despacho/contexto',
-    requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA'),
+    requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'),
     logisticaController.getDespachoContexto
 );
 
@@ -22,7 +22,7 @@ router.get(
  */
 router.post(
     '/despacho/rutas',
-    requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA'),
+    requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'),
     logisticaController.crearRutaDespacho
 );
 
