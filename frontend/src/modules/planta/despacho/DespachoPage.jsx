@@ -179,6 +179,7 @@ export default function DespachoPage() {
                     const resp = await crearRutaDespachoApi(token, datos);
                     const nuevaRuta = resp?.data;
                     toast.success(resp?.message || `Hoja de ruta ${nuevaRuta?.codigoRuta || ''} planificada.`);
+                    window.dispatchEvent(new CustomEvent('starlife_caja_updated', { detail: { origen: 'despacho' } }));
                     await cargarDespachoBackend();
                     if (nuevaRuta?.idHojaRuta) {
                         setFilaExpandidaId(nuevaRuta.idHojaRuta);
@@ -232,6 +233,7 @@ export default function DespachoPage() {
                 try {
                     const resp = await liquidarRutaApi(token, datos.rutaId, datos.payload);
                     toast.success('Ruta liquidada correctamente en Caja e Inventario.');
+                    window.dispatchEvent(new CustomEvent('starlife_caja_updated', { detail: { origen: 'despacho' } }));
                     await cargarDespachoBackend();
                     return resp;
                 } catch (err) {

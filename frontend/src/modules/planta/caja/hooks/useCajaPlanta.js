@@ -1,59 +1,46 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../../context/AuthContext';
+import { useCajaData, TURNO_CERRADO_VACIO } from '../../../../context/CajaDataContext';
 import {
-    getTurnoActivoApi,
     abrirTurnoApi,
     cerrarTurnoApi,
     registrarGastoApi,
     anularGastoApi,
-    getRutasPendientesApi,
     liquidarRutaApi,
-    getIncidenciasApi,
     resolverIncidenciaApi,
-    getPagosDigitalesApi,
     validarPagoDigitalApi,
     rechazarPagoDigitalApi,
-    getMovimientosCajaApi,
 } from '../../../../api/caja.api';
-
-const TURNO_CERRADO_VACIO = {
-    id: null,
-    estado: 'CERRADO',
-    turno: null,
-    cajero: 'Sin turno abierto',
-    horaApertura: '--:--',
-    fechaApertura: '',
-    montoApertura: 0,
-    totalGastos: 0,
-    totalEfectivoChoferes: 0,
-    totalDigitalValidado: 0,
-    efectivoTeorico: 0,
-};
 
 export function useCajaPlanta() {
     const { token, user } = useAuth();
+    const cajaData = useCajaData();
 
-    // 1. Estado del Turno y Gastos reales desde PostgreSQL
-    const [turno, setTurno] = useState(TURNO_CERRADO_VACIO);
-    const [gastos, setGastos] = useState([]);
-    const [cargando, setCargando] = useState(false);
-    const [cargandoInicial, setCargandoInicial] = useState(() => Boolean(token));
+    if (!cajaData) {
+        throw new Error('useCajaPlanta debe ejecutarse dentro de CajaDataProvider.');
+    }
+
+    const {
+        turno = TURNO_CERRADO_VACIO,
+        gastos,
+        choferes,
+        incidencias,
+        yapePendientes,
+        yapeValidados,
+        yapeRechazados,
+        movimientos,
+        tabActiva,
+        setTabActiva,
+        cargandoCaja: cargando,
+        cargandoInicialCaja: cargandoInicial,
+        cargarEstadoCaja,
+        aplicarTurnoAbiertoLocal,
+    } = cajaData;
+
     const [guardando, setGuardando] = useState(false);
 
-    // 2. Rutas, Incidencias (Parte 3), Pagos Digitales y Movimientos (Parte 4)
-    const [yapePendientes, setYapePendientes] = useState([]);
-    const [yapeValidados, setYapeValidados] = useState([]);
-    const [yapeRechazados, setYapeRechazados] = useState([]);
-    const [movimientos, setMovimientos] = useState([]);
-    const [choferes, setChoferes] = useState([]);
-    const [incidencias, setIncidencias] = useState([]);
-
-    const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
-    const puedeResolverIncidencias = ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario);
-
-    // 3. UI States
-    const [tabActiva, setTabActiva] = useState('digitales');
+    // UI local transitoria de la vista
     const [busqueda, setBusqueda] = useState('');
     const [pedidoSeleccionadoId, setPedidoSeleccionadoId] = useState(null);
     const [notificacion, setNotificacion] = useState(null);
@@ -62,41 +49,18 @@ export function useCajaPlanta() {
     const [modalGastoOpen, setModalGastoOpen] = useState(false);
     const [modalCierreOpen, setModalCierreOpen] = useState(false);
 
-    const cargarEstadoCaja = useCallback(async () => {
-        if (!token) return;
-        setCargando(true);
-        try {
-            const [dataTurno, dataRutas, dataInc, dataPagos, dataMovs] = await Promise.all([
-                getTurnoActivoApi(token),
-                getRutasPendientesApi(token).catch(() => ({ rutas: [] })),
-                getIncidenciasApi(token).catch(() => ({ incidencias: [] })),
-                getPagosDigitalesApi(token).catch(() => ({ pendientes: [], validados: [], rechazados: [] })),
-                getMovimientosCajaApi(token).catch(() => ({ movimientos: [] })),
-            ]);
-            setTurno(dataTurno?.turno || TURNO_CERRADO_VACIO);
-            setGastos(Array.isArray(dataTurno?.gastos) ? dataTurno.gastos : []);
-            setChoferes(Array.isArray(dataRutas?.rutas) ? dataRutas.rutas : []);
-            setIncidencias(Array.isArray(dataInc?.incidencias) ? dataInc.incidencias : []);
-            setYapePendientes(Array.isArray(dataPagos?.pendientes) ? dataPagos.pendientes : []);
-            setYapeValidados(Array.isArray(dataPagos?.validados) ? dataPagos.validados : []);
-            setYapeRechazados(Array.isArray(dataPagos?.rechazados) ? dataPagos.rechazados : []);
-            setMovimientos(Array.isArray(dataMovs?.movimientos) ? dataMovs.movimientos : []);
-        } catch (err) {
-            toast.error(err.message || 'No se pudo consultar el estado de Caja.');
-        } finally {
-            setCargando(false);
-            setCargandoInicial(false);
-        }
-    }, [token]);
+    const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
+    const puedeResolverIncidencias = ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario);
 
     const notificarLayoutCaja = useCallback(() => {
         if (typeof window === 'undefined') return;
-        window.dispatchEvent(new CustomEvent('starlife_caja_updated'));
-        window.dispatchEvent(new CustomEvent('starlife_caja_digitales_actualizados'));
+        const opts = { detail: { origen: 'caja-local' } };
+        window.dispatchEvent(new CustomEvent('starlife_caja_updated', opts));
+        window.dispatchEvent(new CustomEvent('starlife_caja_digitales_actualizados', opts));
     }, []);
 
     useEffect(() => {
-        cargarEstadoCaja();
+        cargarEstadoCaja({ soloSiFaltaOExpira: true, silencioso: true });
     }, [cargarEstadoCaja]);
 
     useEffect(() => {
@@ -140,8 +104,7 @@ export function useCajaPlanta() {
             try {
                 const res = await abrirTurnoApi(token, datosApertura);
                 const turnoCreado = res?.turno ?? res;
-                setTurno(turnoCreado);
-                setGastos([]);
+                aplicarTurnoAbiertoLocal(turnoCreado);
                 setModalAperturaOpen(false);
                 notificarLayoutCaja();
                 setNotificacion({
@@ -152,12 +115,12 @@ export function useCajaPlanta() {
                 toast.success('Caja abierta correctamente.');
             } catch (err) {
                 toast.error(err.message || 'No se pudo abrir el turno de caja.');
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
             } finally {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja, notificarLayoutCaja]
+        [token, aplicarTurnoAbiertoLocal, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const registrarNuevoGasto = useCallback(
@@ -166,7 +129,7 @@ export function useCajaPlanta() {
             setGuardando(true);
             try {
                 const res = await registrarGastoApi(token, datosGasto);
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
                 notificarLayoutCaja();
                 setModalGastoOpen(false);
                 setNotificacion({
@@ -182,7 +145,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const anularGasto = useCallback(
@@ -191,7 +154,7 @@ export function useCajaPlanta() {
             setGuardando(true);
             try {
                 const res = await anularGastoApi(token, idGasto, { motivoAnulacion });
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
                 notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
@@ -207,7 +170,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const validarPago = useCallback(
@@ -216,7 +179,7 @@ export function useCajaPlanta() {
             setGuardando(true);
             try {
                 await validarPagoDigitalApi(token, idPago, { codigoOperacion });
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
                 notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
@@ -233,7 +196,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const rechazarPago = useCallback(
@@ -242,7 +205,7 @@ export function useCajaPlanta() {
             setGuardando(true);
             try {
                 await rechazarPagoDigitalApi(token, idPago, { motivo });
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
                 notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'error',
@@ -259,7 +222,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const liquidarChofer = useCallback(
@@ -268,7 +231,7 @@ export function useCajaPlanta() {
             setGuardando(true);
             try {
                 const res = await liquidarRutaApi(token, idHojaRuta, datosLiquidacion);
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
                 notificarLayoutCaja();
                 const ef = Number(res?.liquidacion?.total_efectivo_rendido ?? datosLiquidacion?.efectivoRendido ?? 0);
                 setNotificacion({
@@ -285,7 +248,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const resolverIncidencia = useCallback(
@@ -294,7 +257,8 @@ export function useCajaPlanta() {
             setGuardando(true);
             try {
                 await resolverIncidenciaApi(token, idIncidencia, payload);
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
+                notificarLayoutCaja();
                 setNotificacion({
                     tipo: 'exito',
                     titulo: 'Incidencia Resuelta',
@@ -309,7 +273,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     const cerrarTurnoConArqueo = useCallback(
@@ -321,7 +285,7 @@ export function useCajaPlanta() {
                     montoContado: Number(datosArqueo.totalContado || 0).toFixed(2),
                     observaciones: datosArqueo.observaciones || '',
                 });
-                await cargarEstadoCaja();
+                await cargarEstadoCaja({ force: true });
                 notificarLayoutCaja();
                 setModalCierreOpen(false);
                 setNotificacion({
@@ -336,7 +300,7 @@ export function useCajaPlanta() {
                 setGuardando(false);
             }
         },
-        [token, cargarEstadoCaja]
+        [token, cargarEstadoCaja, notificarLayoutCaja]
     );
 
     return {
@@ -381,6 +345,6 @@ export function useCajaPlanta() {
         registrarNuevoGasto,
         anularGasto,
         cerrarTurnoConArqueo,
-        recargarCaja: cargarEstadoCaja,
+        recargarCaja: () => cargarEstadoCaja({ force: true }),
     };
 }

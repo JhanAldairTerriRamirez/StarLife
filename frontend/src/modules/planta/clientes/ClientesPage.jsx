@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '../../../context/AuthContext';
-import { getClientesCajaApi } from '../../../api/caja.api';
+import { useCajaData } from '../../../context/CajaDataContext';
 import ClientesMetricsStrip from './components/ClientesMetricsStrip';
 import FichaClienteFlyout from './components/FichaClienteFlyout';
 import StatusBadge from '../../../components/ui/StatusBadge';
@@ -11,29 +10,25 @@ import { formatearSoles } from '../../../utils/formatters';
 import { FIGMA_ICONS } from '../../../assets/figma';
 
 export default function ClientesPage() {
-    const { token } = useAuth();
-    const [clientes, setClientes] = useState([]);
-    const [cargando, setCargando] = useState(false);
+    const cajaData = useCajaData();
+    const clientes = useMemo(
+        () => (Array.isArray(cajaData?.clientesCaja) ? cajaData.clientesCaja : []),
+        [cajaData?.clientesCaja]
+    );
+    const cargando = Boolean(cajaData?.cargandoClientes);
+    const cargarClientesCaja = cajaData?.cargarClientesCaja;
+
     const [busqueda, setBusqueda] = useState('');
     const [filtroTipo, setFiltroTipo] = useState('TODOS'); // 'TODOS' | 'CUSTODIA' | 'INACTIVOS'
     const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
 
-    const cargarClientes = useCallback(async () => {
-        if (!token) return;
-        setCargando(true);
-        try {
-            const data = await getClientesCajaApi(token);
-            setClientes(Array.isArray(data?.clientes) ? data.clientes : []);
-        } catch (err) {
-            toast.error(err.message || 'No se pudo cargar el directorio real de clientes.');
-        } finally {
-            setCargando(false);
-        }
-    }, [token]);
-
     useEffect(() => {
-        cargarClientes();
-    }, [cargarClientes]);
+        cargarClientesCaja?.({ soloSiFaltaOExpira: true, silencioso: true });
+    }, [cargarClientesCaja]);
+
+    const cargarClientes = () => {
+        cargarClientesCaja?.({ force: true });
+    };
 
     const clientesFiltrados = useMemo(() => {
         return clientes.filter((c) => {

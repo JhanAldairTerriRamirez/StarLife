@@ -7,7 +7,7 @@ import BackgroundOndasAgua from '../../components/ui/BackgroundOndasAgua';
 import { obtenerPedidos, esPedidoResuelto } from '../../utils/mockPedidos';
 import { FIGMA_ICONS } from '../../assets/figma';
 import { useAuth } from '../../context/AuthContext';
-import { getPagosDigitalesApi, getTurnoActivoApi } from '../../api/caja.api';
+import { CajaDataProvider, useCajaData } from '../../context/CajaDataContext';
 
 function obtenerInicialesNombre(nombre = '') {
     const partes = String(nombre).trim().split(/\s+/).filter(Boolean);
@@ -16,10 +16,11 @@ function obtenerInicialesNombre(nombre = '') {
     return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
 }
 
-export default function LayoutPlanta() {
+function LayoutPlantaContenido() {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, token, logout } = useAuth();
+    const cajaData = useCajaData();
     const [sidebarAbiertoMovil, setSidebarAbiertoMovil] = useState(false);
 
     const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
@@ -37,8 +38,7 @@ export default function LayoutPlanta() {
     const estaExpandido = menuExpandido || sidebarAbiertoMovil;
 
     const [pedidos, setPedidos] = useState(() => (token ? [] : obtenerPedidos()));
-    const [yapePendientesReal, setYapePendientesReal] = useState(0);
-    const [turnoActivo, setTurnoActivo] = useState(() => {
+    const [turnoActivoLocal, setTurnoActivoLocal] = useState(() => {
         if (token) return null;
         try {
             const data = localStorage.getItem('starlife_caja_turno_activo');
@@ -49,45 +49,13 @@ export default function LayoutPlanta() {
     });
 
     useEffect(() => {
-        if (token) {
-            let activo = true;
-            const sincronizarPlanta = async () => {
-                try {
-                    const [resPagos, resTurno] = await Promise.all([
-                        getPagosDigitalesApi(token).catch(() => null),
-                        getTurnoActivoApi(token).catch(() => null),
-                    ]);
-                    if (!activo) return;
-                    if (Array.isArray(resPagos?.pendientes)) {
-                        setYapePendientesReal(resPagos.pendientes.length);
-                    }
-                    if (resTurno?.turno) {
-                        setTurnoActivo({ estado: resTurno.turno.estado || 'CERRADO' });
-                    } else if (resTurno) {
-                        setTurnoActivo({ estado: 'CERRADO' });
-                    }
-                } catch {
-                    // Silencioso en sidebar; Caja muestra errores detallados
-                }
-            };
-
-            sincronizarPlanta();
-            const interval = setInterval(sincronizarPlanta, 30000);
-            window.addEventListener('starlife_caja_digitales_actualizados', sincronizarPlanta);
-            window.addEventListener('starlife_caja_updated', sincronizarPlanta);
-            return () => {
-                activo = false;
-                clearInterval(interval);
-                window.removeEventListener('starlife_caja_digitales_actualizados', sincronizarPlanta);
-                window.removeEventListener('starlife_caja_updated', sincronizarPlanta);
-            };
-        }
+        if (token) return undefined;
 
         const cargar = () => {
             setPedidos(obtenerPedidos());
             try {
                 const data = localStorage.getItem('starlife_caja_turno_activo');
-                if (data) setTurnoActivo(JSON.parse(data));
+                if (data) setTurnoActivoLocal(JSON.parse(data));
             } catch {
                 // Ignore parse errors
             }
@@ -102,6 +70,9 @@ export default function LayoutPlanta() {
             window.removeEventListener('storage', cargar);
         };
     }, [token]);
+
+    const turnoActivo = token ? cajaData?.turno : turnoActivoLocal;
+    const yapePendientesReal = Array.isArray(cajaData?.yapePendientes) ? cajaData.yapePendientes.length : 0;
 
     const yapePendientes = useMemo(() => {
         if (token) return yapePendientesReal;
@@ -194,6 +165,8 @@ export default function LayoutPlanta() {
             <button
                 key={enlace.to}
                 type="button"
+                onMouseEnter={() => cajaData?.prefetchPorRuta?.(enlace.to)}
+                onFocus={() => cajaData?.prefetchPorRuta?.(enlace.to)}
                 onClick={() => {
                     navigate(enlace.to);
                     setSidebarAbiertoMovil(false);
@@ -556,5 +529,13 @@ export default function LayoutPlanta() {
                 </main>
             </div>
         </div>
+    );
+}
+
+export default function LayoutPlanta() {
+    return (
+        <CajaDataProvider>
+            <LayoutPlantaContenido />
+        </CajaDataProvider>
     );
 }
