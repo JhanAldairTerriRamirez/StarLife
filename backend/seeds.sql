@@ -83,7 +83,7 @@ ON CONFLICT (placa_rodaje) DO UPDATE
 SET capacidad_bidones = EXCLUDED.capacidad_bidones;
 
 -- 6. BALANCE PATRIMONIAL INICIAL DE BIDONES
--- Regla: TODOS LOS 69 BIDONES DE LA PLANTA ESTÁN VACÍOS
--- 0 Llenos + 69 Vacíos en planta + 0 en clientes + 0 mermas = 69 Total
+-- Regla: TODOS LOS 100 BIDONES DE LA PLANTA ESTÁN VACÍOS
+-- 0 Llenos + 100 Vacíos en planta + 0 en clientes + 0 mermas = 100 Total
 INSERT INTO inventario_bidon (stock_llenos_planta, stock_vacios_planta, stock_clientes_custodia, stock_mermas_bajas, total_parque_empresa)
-VALUES (0, 69, 0, 0, 69);
+VALUES (0, 100, 0, 0, 100);

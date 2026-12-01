@@ -10,7 +10,7 @@ export default function BalanceMetricStrip({
     stockEnRuta = 0,
     stockCustodia = 0,
     stockMermas = 0,
-    totalParque = 3000
+    totalParque = 100
 }) {
     const totalCalculado = stockLlenos + stockVacios + stockEnRuta + stockCustodia + stockMermas;
     const isCuadrado = totalCalculado === totalParque;

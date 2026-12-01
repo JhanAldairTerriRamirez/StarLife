@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
-import { RefreshCw, AlertTriangle, Eye, Lock } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Eye } from 'lucide-react';
 import BalanceMetricStrip from './components/BalanceMetricStrip';
 import InventarioSkeleton from './components/InventarioSkeleton';
 import ModalLlenadoRapido from './components/ModalLlenadoRapido';
@@ -24,12 +24,12 @@ const STORAGE_INVENTARIO_KEY = 'starlife_inventario_stock';
 const STORAGE_MOVIMIENTOS_KEY = 'starlife_inventario_movimientos';
 
 const STOCK_DEFAULT = {
-    llenos: 450,
-    vacios: 320,
+    llenos: 0,
+    vacios: 100,
     enRuta: 0,
-    custodia: 2180,
-    mermas: 50,
-    totalParque: 3000
+    custodia: 0,
+    mermas: 0,
+    totalParque: 100
 };
 
 const MOVIMIENTOS_INICIALES = [
@@ -472,18 +472,6 @@ export default function InventarioPage() {
                 </div>
             )}
 
-            {tieneRolInventario && (
-                <div
-                    role="status"
-                    className="bg-sky-50/80 border border-sky-200 rounded-[12px] p-3 text-xs text-sky-950 flex items-start gap-2"
-                >
-                    <Lock className="size-4 shrink-0 mt-0.5 text-[#0369a1]" aria-hidden="true" />
-                    <span>
-                        <strong>Inventario conectado a BD (`inventario_bidon`, 5 stocks).</strong> Llenado rápido, declaración/anulación de mermas y <em>Cuadre diario</em> activos en vivo.
-                    </span>
-                </div>
-            )}
-
             {sinBalanceInicial && (
                 <div
                     role="alert"
@@ -491,7 +479,7 @@ export default function InventarioPage() {
                 >
                     <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
                     <span>
-                        No existe ningún registro maestro en <code>inventario_bidon</code>. Ejecuta el seed inicial en el entorno correspondiente antes de operar llenados.
+                        No hay un balance inicial de inventario registrado. Configura el stock inicial antes de registrar llenados.
                     </span>
                 </div>
             )}
@@ -612,7 +600,7 @@ export default function InventarioPage() {
                                 Últimos Cuadres Diarios ({cuadresBackend.length})
                             </h2>
                             <span className="text-[12px] text-[#64748b] block">
-                                Conteos físicos auditados contra el balance de 5 stocks (Llenos + Vacíos + En Ruta).
+                                Conteos físicos auditados frente al stock registrado en planta y reparto.
                             </span>
                         </div>
                     </div>

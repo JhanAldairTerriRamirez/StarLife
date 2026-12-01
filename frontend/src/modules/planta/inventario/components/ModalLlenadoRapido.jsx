@@ -13,7 +13,7 @@ export default function ModalLlenadoRapido({
     guardando = false,
 }) {
     const [cantidad, setCantidad] = useState('50');
-    const [responsable, setResponsable] = useState('Juan Paredes (Operador de Envasado)');
+    const [responsable, setResponsable] = useState('Operador de Planta');
     const [error, setError] = useState(null);
     const enviandoRef = useRef(false);
     const requestIdRef = useRef(null);
@@ -72,11 +72,16 @@ export default function ModalLlenadoRapido({
         if (!guardando) onClose();
     };
 
+    const cantPreview = parseInt(cantidad, 10);
+    const mostrarResumenRestante =
+        Number.isInteger(cantPreview) && cantPreview > 0 && cantPreview <= stockVaciosDisponibles;
+    const vaciosRestantes = mostrarResumenRestante ? stockVaciosDisponibles - cantPreview : stockVaciosDisponibles;
+
     return (
         <ModalDialog
             isOpen={isOpen}
             onClose={handleSafeClose}
-            title="Llenado Rápido de Bidones 20L"
+            title="Registrar llenado de bidones"
             maxWidth="max-w-md"
             footer={
                 <>
@@ -84,88 +89,97 @@ export default function ModalLlenadoRapido({
                         Cancelar
                     </Button>
                     <Button variant="primary" type="submit" form="form-llenado-rapido" icon={Droplets} disabled={guardando || stockVaciosDisponibles <= 0}>
-                        {guardando ? 'Registrando...' : 'Registrar lote envasado'}
+                        {guardando ? 'Registrando...' : 'Registrar llenado'}
                     </Button>
                 </>
             }
         >
-            <form id="form-llenado-rapido" onSubmit={handleSubmit} className="space-y-4 text-xs">
-                {/* Explicación de Transferencia Atómica */}
-                <div className="p-3 bg-sky-50 border border-sky-200 rounded-lg text-sky-900 space-y-1">
-                    <span className="font-bold block">
-                        Transferencia Inmediata de Stock
-                    </span>
-                    <p className="text-slate-600">
-                        Los bidones se descuentan de <strong>Vacíos en Planta</strong> y se acreditan a <strong>Llenos en Planta</strong> listos para despacho.
-                    </p>
-                </div>
+            <form id="form-llenado-rapido" onSubmit={handleSubmit} className="space-y-4">
+                <p className="text-[13px] leading-[19px] text-slate-600">
+                    Convierte bidones vacíos disponibles en stock lleno listo para despacho.
+                </p>
 
-                <div className="space-y-1">
-                    <label htmlFor="cantidad-llenado" className="font-semibold text-slate-700 block">
-                        Cantidad de bidones envasados
+                <div className="space-y-2">
+                    <label htmlFor="cantidad-llenado" className="text-[13px] font-semibold text-slate-700 block">
+                        Cantidad de bidones a llenar
                     </label>
                     <input
                         id="cantidad-llenado"
                         type="number"
                         min="1"
                         max={Math.max(1, stockVaciosDisponibles)}
+                        placeholder="Ej. 25"
                         value={cantidad}
                         disabled={guardando}
                         onChange={(e) => {
                             setCantidad(e.target.value);
                             setError(null);
                         }}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 font-sans font-semibold text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none disabled:bg-slate-50"
+                        className="w-full h-10 px-3 rounded-[10px] border border-slate-200 font-sans font-semibold text-[15px] tabular-nums text-slate-900 hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20 focus:outline-none disabled:bg-slate-50 transition-all"
                         required
                         autoFocus
                     />
-                    <div className="flex justify-between items-center text-xs text-slate-500 pt-0.5">
-                        <span>Vacíos disponibles: <strong className="tabular-nums font-semibold text-slate-800">{stockVaciosDisponibles} bidones</strong></span>
-                        <div className="flex gap-1">
-                            {['25', '50', '100'].map((btnVal) => (
-                                <button
-                                    key={btnVal}
-                                    type="button"
-                                    disabled={guardando}
-                                    onClick={() => {
-                                        setCantidad(btnVal);
-                                        setError(null);
-                                    }}
-                                    className="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold tabular-nums text-slate-700 cursor-pointer disabled:opacity-50"
-                                >
-                                    +{btnVal}
-                                </button>
-                            ))}
+                    <div className="flex flex-wrap justify-between items-center gap-2 text-[12px] text-slate-500 pt-0.5">
+                        <span>
+                            Vacíos disponibles:{' '}
+                            <strong className="tabular-nums font-semibold text-slate-900">
+                                {stockVaciosDisponibles} {stockVaciosDisponibles === 1 ? 'bidón' : 'bidones'}
+                            </strong>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                            {['25', '50', '100'].map((btnVal) => {
+                                const disabledPreset = guardando || Number(btnVal) > stockVaciosDisponibles;
+                                const activePreset = String(cantidad).trim() === btnVal;
+                                return (
+                                    <button
+                                        key={btnVal}
+                                        type="button"
+                                        disabled={disabledPreset}
+                                        onClick={() => {
+                                            setCantidad(btnVal);
+                                            setError(null);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-[7px] border text-[12px] font-semibold tabular-nums transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                            activePreset
+                                                ? 'bg-[#f0f7ff] border-[#93c5fd] text-[#0369a1]'
+                                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                                        }`}
+                                    >
+                                        {btnVal}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                     {error && (
-                        <p role="alert" className="text-xs text-rose-600 font-medium mt-1">{error}</p>
+                        <p role="alert" className="text-[12px] text-rose-600 font-medium pt-0.5">{error}</p>
                     )}
                 </div>
 
-                {modoBackend ? (
-                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 space-y-0.5">
-                        <p>
-                            <strong className="text-slate-800">Operador conectado:</strong> {operadorNombre || 'Planta'}
-                        </p>
-                        <p>
-                            <strong className="text-slate-800">Movimiento BD:</strong> Ingreso por Llenado/Producción (Área de Vacíos Planta → Almacén Llenos Planta)
-                        </p>
-                    </div>
-                ) : (
-                    <div className="space-y-1">
-                        <label htmlFor="operador-responsable" className="font-semibold text-slate-700 block">
-                            Operador de línea de llenado (vista previa local)
+                {!modoBackend ? (
+                    <div className="space-y-1.5">
+                        <label htmlFor="operador-responsable" className="text-[13px] font-semibold text-slate-700 block">
+                            Responsable del registro
                         </label>
                         <input
                             id="operador-responsable"
                             type="text"
                             value={responsable}
                             onChange={(e) => setResponsable(e.target.value)}
-                            className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 hover:border-slate-300 focus:border-sky-700 focus:ring-2 focus:ring-sky-700 focus:outline-none"
+                            className="w-full h-10 px-3 rounded-[10px] border border-slate-200 text-[13px] text-slate-900 hover:border-slate-300 focus:border-[#0369a1] focus:ring-2 focus:ring-[#0369a1]/20 focus:outline-none transition-all"
                             required
                         />
                     </div>
+                ) : (
+                    mostrarResumenRestante && (
+                        <p className="text-[12px] leading-[18px] text-slate-500 pt-1 border-t border-slate-100">
+                            Al confirmar quedarán{' '}
+                            <strong className="font-semibold text-slate-800 tabular-nums">
+                                {vaciosRestantes} {vaciosRestantes === 1 ? 'bidón vacío' : 'bidones vacíos'}
+                            </strong>{' '}
+                            en planta.
+                        </p>
+                    )
                 )}
             </form>
         </ModalDialog>
