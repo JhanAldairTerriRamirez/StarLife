@@ -129,29 +129,31 @@ function LayoutPlantaContenido() {
     }, [yapePendientes, rolUsuario]);
 
     const grupoGestion = useMemo(
-        () => [
-            {
-                to: '/planta/clientes',
-                label: 'Clientes',
-                iconIdle: FIGMA_ICONS.clientesIdle,
-                iconActive: FIGMA_ICONS.clientesActive,
-                badgeCount: 0,
-            },
-            {
-                to: '/planta/reportes',
-                label: 'Reportes',
-                iconIdle: FIGMA_ICONS.reportesIdle,
-                iconActive: FIGMA_ICONS.reportesActive,
-                badgeCount: 0,
-            },
-            {
-                to: '/planta/configuracion',
-                label: 'Configuración',
-                iconIdle: FIGMA_ICONS.configIdle,
-                iconActive: FIGMA_ICONS.configActive,
-                badgeCount: 0,
-            },
-        ],
+        () =>
+            [
+                {
+                    to: '/planta/clientes',
+                    label: 'Clientes',
+                    iconIdle: FIGMA_ICONS.clientesIdle,
+                    iconActive: FIGMA_ICONS.clientesActive,
+                    badgeCount: 0,
+                },
+                {
+                    to: '/planta/reportes',
+                    label: 'Reportes',
+                    iconIdle: FIGMA_ICONS.reportesIdle,
+                    iconActive: FIGMA_ICONS.reportesActive,
+                    badgeCount: 0,
+                },
+                {
+                    to: '/planta/configuracion',
+                    label: 'Configuración',
+                    iconIdle: FIGMA_ICONS.configIdle,
+                    iconActive: FIGMA_ICONS.configActive,
+                    badgeCount: 0,
+                    hidden: true,
+                },
+            ].filter((item) => !item.hidden),
         []
     );
 
