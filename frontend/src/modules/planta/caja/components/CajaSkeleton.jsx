@@ -51,17 +51,17 @@ export default function CajaSkeleton() {
                 ))}
             </div>
 
-            {/* 3. Barra de pestañas píldora */}
-            <div className="inline-flex h-[36px] items-center rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] gap-[6px]">
-                <ShimmerBox className="h-[26px] w-[142px] rounded-[999px]" />
-                <ShimmerBox className="h-[26px] w-[164px] rounded-[999px]" />
-                <ShimmerBox className="h-[26px] w-[104px] rounded-[999px]" />
-                <ShimmerBox className="h-[26px] w-[150px] rounded-[999px]" />
+            {/* 3. Barra de pestañas */}
+            <div className="inline-flex h-[40px] items-center rounded-[12px] bg-[#f1f5f9] p-[4px] border border-[#e2e8f0]/90 gap-[6px]">
+                <ShimmerBox className="h-[30px] w-[124px] rounded-[8px]" />
+                <ShimmerBox className="h-[30px] w-[132px] rounded-[8px]" />
+                <ShimmerBox className="h-[30px] w-[92px] rounded-[8px]" />
+                <ShimmerBox className="h-[30px] w-[118px] rounded-[8px]" />
             </div>
 
-            {/* 4. Panel principal 2 columnas (Bandeja + Detalle) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px]">
-                <div className="lg:col-span-5 bg-white border border-[#dce5ef] rounded-[12px] p-[16px] space-y-3 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+            {/* 4. Panel principal 2 columnas separadas (Opción A) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-[16px]">
+                <div className="lg:col-span-5 bg-white border border-[#dce5ef] rounded-[16px] p-[16px] space-y-3 shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)]">
                     <div className="flex items-center justify-between pb-2 border-b border-[#f1f5f9]">
                         <ShimmerBox className="h-[16px] w-[160px] rounded-[6px]" />
                         <ShimmerBox className="h-[22px] w-[68px] rounded-[999px]" />
@@ -81,7 +81,7 @@ export default function CajaSkeleton() {
                     ))}
                 </div>
 
-                <div className="lg:col-span-7 bg-white border border-[#dce5ef] rounded-[12px] p-[20px] space-y-5 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                <div className="lg:col-span-7 bg-white border border-[#dce5ef] rounded-[16px] p-[20px] space-y-5 shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)]">
                     <div className="flex items-center justify-between pb-3 border-b border-[#f1f5f9]">
                         <div className="space-y-2">
                             <ShimmerBox className="h-[18px] w-[180px] rounded-[6px]" />

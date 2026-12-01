@@ -149,25 +149,21 @@ export default function BandejaValidacionYape({
         !['undefined', 'null', 'nullnull'].includes(opLimpio.toLowerCase());
 
     return (
-        <div className="border border-[#dce5ef] rounded-[12px] bg-white overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[560px]">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-[16px] items-stretch">
             {/* PANEL MAESTRO (5 cols) */}
-            <div
-                className={`md:col-span-5 border-b md:border-b-0 md:border-r border-[#e2e8f0] flex flex-col ${
-                    listaFiltrada.length === 0 ? 'bg-white' : 'bg-[#f8fafc]'
-                }`}
-            >
+            <div className="md:col-span-5 bg-white border border-[#dce5ef] rounded-[16px] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)] flex flex-col min-h-[560px] overflow-hidden">
                 {/* Controles superiores: Subtabs + Buscador */}
-                <div className="p-[12px] border-b border-[#e2e8f0] bg-white space-y-[8px]">
-                    <div className="flex items-center gap-[4px] bg-[#f1f5f9] p-[4px] rounded-[999px] text-[12px] leading-[16px] border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
+                <div className="p-[14px] pb-[10px] space-y-[10px]">
+                    <div className="flex items-center gap-[4px] bg-[#f1f5f9] p-[4px] rounded-[10px] text-[12px] leading-[16px] border border-[#e2e8f0]/90">
                         <button
                             type="button"
                             onClick={() => {
                                 setSubTab('pendientes');
                                 onSeleccionarPedido?.(null);
                             }}
-                            className={`flex-1 py-[6px] px-[12px] rounded-[999px] transition-all text-center cursor-pointer ${
+                            className={`flex-1 py-[6px] px-[12px] rounded-[7px] transition-all text-center cursor-pointer ${
                                 subTab === 'pendientes'
-                                    ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
+                                    ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_2px_0px_rgba(15,23,42,0.06)] border border-[#e2e8f0]'
                                     : 'text-[#475569] hover:text-[#0f172a] hover:bg-white/60 font-medium border border-transparent'
                             }`}
                         >
@@ -179,9 +175,9 @@ export default function BandejaValidacionYape({
                                 setSubTab('validados');
                                 onSeleccionarPedido?.(null);
                             }}
-                            className={`flex-1 py-[6px] px-[12px] rounded-[999px] transition-all text-center cursor-pointer ${
+                            className={`flex-1 py-[6px] px-[12px] rounded-[7px] transition-all text-center cursor-pointer ${
                                 subTab === 'validados'
-                                    ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
+                                    ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_2px_0px_rgba(15,23,42,0.06)] border border-[#e2e8f0]'
                                     : 'text-[#475569] hover:text-[#0f172a] hover:bg-white/60 font-medium border border-transparent'
                             }`}
                         >
@@ -189,11 +185,11 @@ export default function BandejaValidacionYape({
                         </button>
                     </div>
 
-                    <div className="relative h-[30px]">
+                    <div className="relative h-[34px]">
                         <img
                             src={FIGMA_ICONS.searchMuted}
                             alt=""
-                            className="size-[14px] absolute left-[10px] top-1/2 -translate-y-1/2 pointer-events-none"
+                            className="size-[14px] absolute left-[11px] top-1/2 -translate-y-1/2 pointer-events-none"
                             aria-hidden="true"
                         />
                         <input
@@ -201,24 +197,25 @@ export default function BandejaValidacionYape({
                             placeholder="Buscar cliente o código..."
                             value={filtroTexto}
                             onChange={(e) => setFiltroTexto(e.target.value)}
-                            className="w-full h-[30px] pl-[32px] pr-[12px] rounded-[6px] border border-[#e2e8f0] text-[12px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-700/20 focus:border-[#0369a1] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] transition-all bg-white"
+                            className="w-full h-[34px] pl-[34px] pr-[12px] rounded-[8px] border border-[#e2e8f0] text-[12px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-700/20 focus:border-[#0369a1] bg-[#f8fafc] focus:bg-white transition-all"
                         />
                     </div>
                 </div>
 
-                {/* Lista de comprobantes o Estado Vacío 01B */}
-                <div className="flex-1 overflow-y-auto divide-y divide-[#e2e8f0] max-h-[520px] flex flex-col">
+                {/* Lista de comprobantes o Estado Vacío */}
+                <div className="flex-1 overflow-y-auto max-h-[460px] px-[12px] pb-[14px] space-y-[8px] flex flex-col">
                     {listaFiltrada.length === 0 ? (
-                        <EmptyState
-                            variant="complete"
-                            title={subTab === 'pendientes' ? '¡No hay pagos pendientes por validar!' : 'Sin comprobantes validados'}
-                            description={
-                                subTab === 'pendientes'
-                                    ? 'No hay comprobantes pendientes de validación.'
-                                    : 'No se encontraron comprobantes validados.'
-                            }
-                            className="pt-[40px] pb-[24px] px-[24px] flex-1"
-                        />
+                        <div className="flex-1 rounded-[12px] bg-[#f8fafc]/80 border border-[#e2e8f0]/70 flex items-center justify-center p-[24px]">
+                            <EmptyState
+                                variant="complete"
+                                title={subTab === 'pendientes' ? '¡No hay pagos pendientes por validar!' : 'Sin comprobantes validados'}
+                                description={
+                                    subTab === 'pendientes'
+                                        ? 'No hay comprobantes pendientes de validación.'
+                                        : 'No se encontraron comprobantes validados.'
+                                }
+                            />
+                        </div>
                     ) : (
                         listaFiltrada.map((item) => {
                             const isSelected =
@@ -231,10 +228,10 @@ export default function BandejaValidacionYape({
                                     key={item.id || item.codigo}
                                     type="button"
                                     onClick={() => onSeleccionarPedido(item.id || item.codigo)}
-                                    className={`w-full text-left p-[12px] transition-colors cursor-pointer block border-l-2 ${
+                                    className={`w-full text-left p-[12px] rounded-[10px] border transition-all cursor-pointer block ${
                                         isSelected
-                                            ? 'bg-white border-l-[#0369a1] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]'
-                                            : 'border-l-transparent hover:bg-slate-100/80'
+                                            ? 'bg-[#f0f9ff] border-[#7dd3fc] shadow-[0px_1px_3px_0px_rgba(3,105,161,0.08)]'
+                                            : 'bg-[#f8fafc]/80 border-[#e2e8f0]/80 hover:bg-white hover:border-[#cbd5e1] hover:shadow-[0px_1px_2px_0px_rgba(15,23,42,0.04)]'
                                     }`}
                                 >
                                     <div className="flex items-start justify-between gap-[8px]">
@@ -260,20 +257,20 @@ export default function BandejaValidacionYape({
                                                 {formatearSoles(item.total || 0)}
                                             </span>
                                             <span className="text-[12px] leading-[16px] text-[#64748b] block">
-                                                {item.cantidad} env.
+                                                {item.cantidad} {Number(item.cantidad) === 1 ? 'bidón' : 'bidones'}
                                             </span>
                                         </div>
                                     </div>
 
-                                    <div className="mt-[4px] flex items-center justify-between text-[12px] leading-[16px]">
+                                    <div className="mt-[6px] flex items-center justify-between text-[12px] leading-[16px]">
                                         <span className="text-[#64748b] truncate max-w-[170px]">
                                             {item.telefono}
                                         </span>
                                         <span
-                                            className={`px-[8px] py-[2px] rounded-[6px] text-[12px] leading-[16px] font-medium border shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] ${
+                                            className={`px-[8px] py-[2px] rounded-[6px] text-[12px] leading-[16px] font-medium border ${
                                                 esPagado
                                                     ? 'bg-white text-[#334155] border-[#e2e8f0]'
-                                                    : 'bg-white text-[#92400e] border-[rgba(253,230,138,0.8)]'
+                                                    : 'bg-[#fffbeb] text-[#92400e] border-[#fde68a]'
                                             }`}
                                         >
                                             {esPagado ? `Op #${item.codigoOperacion || 'OK'}` : 'Por validar'}
@@ -287,11 +284,11 @@ export default function BandejaValidacionYape({
             </div>
 
             {/* PANEL DETALLE (7 cols) */}
-            <div className="md:col-span-7 flex flex-col justify-between bg-white min-h-[560px]">
+            <div className="md:col-span-7 bg-white border border-[#dce5ef] rounded-[16px] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)] flex flex-col justify-between min-h-[560px] overflow-hidden">
                 {pedidoDetalle ? (
                     <>
                         {/* Cabecera del detalle */}
-                        <div className="p-[16px] border-b border-[#e2e8f0]">
+                        <div className="p-[18px] pb-[12px]">
                             <div className="flex items-start justify-between gap-[12px]">
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-[8px]">
@@ -330,9 +327,9 @@ export default function BandejaValidacionYape({
                         </div>
 
                         {/* Cuerpo: Tarjetas Receptor / Origen + Comprobante Adjunto */}
-                        <div className="p-[16px] flex-1 space-y-[16px] overflow-y-auto">
+                        <div className="px-[18px] py-[6px] flex-1 space-y-[14px] overflow-y-auto">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px] text-[12px] leading-[16px]">
-                                <div className="border border-[#e2e8f0] rounded-[8px] p-[12px] space-y-[6px] bg-[#f8fafc]">
+                                <div className="border border-[#e2e8f0] rounded-[12px] p-[14px] space-y-[6px] bg-[#f8fafc]">
                                     <span className="text-[12px] font-semibold text-[#64748b] uppercase tracking-[0.6px] block">
                                         Receptor
                                     </span>
@@ -354,7 +351,7 @@ export default function BandejaValidacionYape({
                                     </div>
                                 </div>
 
-                                <div className="border border-[#e2e8f0] rounded-[8px] p-[12px] space-y-[10px] bg-[#f8fafc] flex flex-col justify-between">
+                                <div className="border border-[#e2e8f0] rounded-[12px] p-[14px] space-y-[10px] bg-[#f8fafc] flex flex-col justify-between">
                                     <div>
                                         <span className="text-[12px] font-semibold text-[#64748b] uppercase tracking-[0.6px] block">
                                             Origen
@@ -441,7 +438,7 @@ export default function BandejaValidacionYape({
                         </div>
 
                         {/* Pie de acciones principales */}
-                        <div className="p-[12px] border-t border-[#e2e8f0] bg-[#f8fafc] space-y-[8px]">
+                        <div className="mx-[18px] mb-[18px] mt-[10px] p-[14px] rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc] space-y-[8px]">
                             {!estaValidadoDigital(pedidoDetalle) ? (
                                 <form onSubmit={handleConfirmar} className="space-y-[8px]">
                                     <div className="flex flex-col sm:flex-row gap-[8px]">
@@ -508,12 +505,15 @@ export default function BandejaValidacionYape({
                         </div>
                     </>
                 ) : (
-                    <EmptyState
-                        variant="guide"
-                        title="Bandeja de Validación de Comprobantes"
-                        description="Selecciona un pedido de la lista para inspeccionar y validar."
-                        className="pt-[131px] pb-[24px] px-[32px] flex-1"
-                    />
+                    <div className="p-[16px] flex-1 flex flex-col">
+                        <div className="flex-1 rounded-[12px] bg-[#f8fafc]/80 border border-[#e2e8f0]/70 flex items-center justify-center p-[24px]">
+                            <EmptyState
+                                variant="guide"
+                                title="Bandeja de Validación de Comprobantes"
+                                description="Selecciona un pedido de la lista para inspeccionar y validar."
+                            />
+                        </div>
+                    </div>
                 )}
             </div>
 

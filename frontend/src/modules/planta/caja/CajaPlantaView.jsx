@@ -60,25 +60,25 @@ export default function CajaPlantaView() {
     const tabs = [
         {
             id: 'digitales',
-            label: 'Validación digital',
+            label: 'Pagos digitales',
             iconSrc: FIGMA_ICONS.tabDigital,
             badge: yapePendientes.length
         },
         {
             id: 'choferes',
-            label: 'Liquidación de choferes',
+            label: 'Cierre de rutas',
             iconSrc: FIGMA_ICONS.tabChoferes,
             badge: rutasPorLiquidarCount
         },
         {
             id: 'gastos',
-            label: 'Caja chica',
+            label: 'Gastos',
             iconSrc: FIGMA_ICONS.tabCajaChica,
             badge: 0
         },
         {
             id: 'historial',
-            label: 'Historial y auditoría',
+            label: 'Movimientos',
             iconSrc: FIGMA_ICONS.tabHistorial,
             badge: 0
         }
@@ -149,10 +149,10 @@ export default function CajaPlantaView() {
                 </div>
             )}
 
-            {/* 2. Pestañas estilo píldora Figma */}
+            {/* 2. Pestañas de navegación de Caja */}
             <div className="relative">
                 <div
-                    className="inline-flex h-[36px] items-center justify-start rounded-[999px] bg-[#f1f5f9] p-[4px] border border-[rgba(226,232,240,0.8)] overflow-x-auto max-w-full shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px]"
+                    className="inline-flex h-[40px] items-center justify-start rounded-[12px] bg-[#f1f5f9] p-[4px] border border-[#e2e8f0]/90 overflow-x-auto max-w-full shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] gap-[4px]"
                     role="tablist"
                     aria-label="Pestañas de operaciones de caja"
                 >
@@ -165,9 +165,9 @@ export default function CajaPlantaView() {
                                 role="tab"
                                 aria-selected={isActive}
                                 onClick={() => setTabActiva(t.id)}
-                                className={`inline-flex items-center justify-center whitespace-nowrap rounded-[999px] px-[12px] py-[4px] text-[12px] leading-[16px] transition-all duration-150 cursor-pointer select-none gap-[8px] ${
+                                className={`inline-flex items-center justify-center whitespace-nowrap rounded-[8px] px-[12px] py-[6px] text-[12px] leading-[16px] transition-all duration-150 cursor-pointer select-none gap-[8px] ${
                                     isActive
-                                        ? 'bg-white text-[#020617] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
+                                        ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_3px_0px_rgba(15,23,42,0.06)] border border-[#e2e8f0]'
                                         : 'text-[#475569] hover:text-[#0f172a] hover:bg-white/60 font-medium border border-transparent'
                                 }`}
                             >
