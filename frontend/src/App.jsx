@@ -80,12 +80,12 @@ export default function App() {
                                 />
                             </Route>
 
-                            {/* 3. Control de Inventario (ADMIN / SUPERVISOR) */}
+                            {/* 3. Control de Inventario (ADMIN / SUPERVISOR / CAJERO) */}
                             <Route
                                 element={
                                     <RequireRole
-                                        roles={['ADMINISTRADOR', 'SUPERVISOR_PLANTA']}
-                                        mensajeRestringido="Control de Inventario está restringido a Administración y Supervisión de Planta."
+                                        roles={['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO']}
+                                        mensajeRestringido="Control de Inventario está restringido al personal autorizado de Planta."
                                     />
                                 }
                             >

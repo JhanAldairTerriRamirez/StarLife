@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner';
 import { RefreshCw, AlertTriangle, Eye, Lock } from 'lucide-react';
 import BalanceMetricStrip from './components/BalanceMetricStrip';
+import InventarioSkeleton from './components/InventarioSkeleton';
 import ModalLlenadoRapido from './components/ModalLlenadoRapido';
 import ModalCuadreDiarioStepper from './components/ModalCuadreDiarioStepper';
 import ModalRegistroMerma from './components/ModalRegistroMerma';
@@ -11,14 +12,13 @@ import ModalDialog from '../../../components/ui/ModalDialog';
 import StatusBadge from '../../../components/ui/StatusBadge';
 import { FIGMA_ICONS } from '../../../assets/figma';
 import { useAuth } from '../../../context/AuthContext';
+import { useCajaData } from '../../../context/CajaDataContext';
 import {
-    getEstadoInventarioApi,
     registrarLlenadoRapidoApi,
     registrarMermaApi,
     anularMermaApi,
     registrarCuadreDiarioApi,
 } from '../../../api/inventario.api';
-import { normalizarMovimientoInventario } from './utils/inventarioHelpers';
 
 const STORAGE_INVENTARIO_KEY = 'starlife_inventario_stock';
 const STORAGE_MOVIMIENTOS_KEY = 'starlife_inventario_movimientos';
@@ -60,23 +60,33 @@ function leerMovimientosLocalPreview() {
 
 export default function InventarioPage() {
     const { token, user, loading: authLoading } = useAuth();
+    const cajaData = useCajaData();
     const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
-    const tieneRolInventario = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA'].includes(rolUsuario));
+    const tieneRolInventario = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'].includes(rolUsuario));
     const sesionSinPermiso = Boolean(token && !tieneRolInventario);
 
     // Estado vista previa local (sin sesión)
     const [stockLocal, setStockLocal] = useState(leerStockLocalPreview);
     const [movimientosLocal, setMovimientosLocal] = useState(leerMovimientosLocalPreview);
 
-    // Estado real backend
-    const [stockBackend, setStockBackend] = useState(null);
-    const [movimientosBackend, setMovimientosBackend] = useState([]);
-    const [mermasBackend, setMermasBackend] = useState([]);
-    const [cargandoBackend, setCargandoBackend] = useState(false);
-    const [errorBackend, setErrorBackend] = useState(null);
+    // Estado real persistente compartido vía CajaDataContext
+    const estadoInventario = cajaData?.estadoInventario || {
+        stock: null,
+        movimientos: [],
+        mermas: [],
+        cuadres: [],
+    };
+    const stockBackend = estadoInventario.stock || null;
+    const movimientosBackend = estadoInventario.movimientos || [];
+    const mermasBackend = estadoInventario.mermas || [];
+    const cuadresBackend = estadoInventario.cuadres || [];
+    const cargandoBackend = Boolean(cajaData?.cargandoInventario);
+    const cargandoInicial = Boolean(tieneRolInventario && cajaData?.cargandoInicialInventario);
+    const errorBackend = cajaData?.errorInventario || null;
+    const cargarEstadoInventario = cajaData?.cargarEstadoInventario;
+
     const [guardandoLlenado, setGuardandoLlenado] = useState(false);
     const [guardandoCuadre, setGuardandoCuadre] = useState(false);
-    const [cuadresBackend, setCuadresBackend] = useState([]);
     const operacionActivaRef = useRef(false);
 
     // Modales
@@ -89,30 +99,14 @@ export default function InventarioPage() {
     const [anulandoMerma, setAnulandoMerma] = useState(false);
 
     const cargarInventarioBackend = useCallback(async () => {
-        if (!token || !tieneRolInventario) return;
-        setCargandoBackend(true);
-        setErrorBackend(null);
-        try {
-            const resp = await getEstadoInventarioApi(token);
-            const data = resp?.data || {};
-            setStockBackend(data.stock || null);
-            const movs = Array.isArray(data.movimientos)
-                ? data.movimientos.map(normalizarMovimientoInventario).filter(Boolean)
-                : [];
-            setMovimientosBackend(movs);
-            setMermasBackend(Array.isArray(data.mermas) ? data.mermas : []);
-            setCuadresBackend(Array.isArray(data.cuadres) ? data.cuadres : []);
-        } catch (err) {
-            setErrorBackend(err?.message || 'No se pudo cargar el inventario desde el servidor.');
-        } finally {
-            setCargandoBackend(false);
-        }
-    }, [token, tieneRolInventario]);
+        if (!token || !tieneRolInventario || !cargarEstadoInventario) return;
+        await cargarEstadoInventario({ force: true });
+    }, [token, tieneRolInventario, cargarEstadoInventario]);
 
     useEffect(() => {
         if (authLoading || !tieneRolInventario) return;
-        cargarInventarioBackend();
-    }, [authLoading, tieneRolInventario, cargarInventarioBackend]);
+        cargarEstadoInventario?.({ soloSiFaltaOExpira: true, silencioso: true });
+    }, [authLoading, tieneRolInventario, cargarEstadoInventario]);
 
     // Persistencia localStorage SOLO en vista previa local (sin sesión autenticada)
     useEffect(() => {
@@ -220,6 +214,7 @@ export default function InventarioPage() {
                     });
                     toast.success(resp?.message || `Llenado rápido registrado: +${cantidad} bidones listos.`);
                     await cargarInventarioBackend();
+                    window.dispatchEvent(new CustomEvent('starlife_inventario_updated', { detail: { origen: 'inventario-local' } }));
                 } finally {
                     operacionActivaRef.current = false;
                     setGuardandoLlenado(false);
@@ -266,6 +261,7 @@ export default function InventarioPage() {
                     });
                     toast.success(resp?.message || 'Cuadre diario registrado.');
                     await cargarInventarioBackend();
+                    window.dispatchEvent(new CustomEvent('starlife_inventario_updated', { detail: { origen: 'inventario-local' } }));
                     return true;
                 } catch (err) {
                     toast.error(err?.message || 'No se pudo registrar el cuadre diario.');
@@ -331,6 +327,7 @@ export default function InventarioPage() {
                     });
                     toast.success(resp?.message || `Merma declarada: ${cantidad} envase(s) dados de baja.`);
                     await cargarInventarioBackend();
+                    window.dispatchEvent(new CustomEvent('starlife_inventario_updated', { detail: { origen: 'inventario-local' } }));
                 } catch (err) {
                     toast.error(err?.message || 'Error al registrar la merma en planta');
                 } finally {
@@ -382,6 +379,7 @@ export default function InventarioPage() {
             setMermaAAnular(null);
             setMotivoAnulacion('');
             await cargarInventarioBackend();
+            window.dispatchEvent(new CustomEvent('starlife_inventario_updated', { detail: { origen: 'inventario-local' } }));
         } catch (err) {
             toast.error(err?.message || 'No se pudo anular la merma.');
         } finally {
@@ -390,6 +388,10 @@ export default function InventarioPage() {
     };
 
     const sinBalanceInicial = tieneRolInventario && !cargandoBackend && !errorBackend && stockBackend === null;
+
+    if (cargandoInicial) {
+        return <InventarioSkeleton />;
+    }
 
     return (
         <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">
@@ -465,7 +467,7 @@ export default function InventarioPage() {
                 >
                     <AlertTriangle className="size-4 shrink-0 mt-0.5 text-rose-700" aria-hidden="true" />
                     <span>
-                        Tu sesión actual (rol <strong>{rolUsuario || 'invitado'}</strong>) no tiene permisos para consultar ni operar Inventario en Planta. Se requiere rol <strong>ADMINISTRADOR</strong> o <strong>SUPERVISOR_PLANTA</strong>.
+                        Tu sesión actual (rol <strong>{rolUsuario || 'invitado'}</strong>) no tiene permisos para consultar ni operar Inventario en Planta. Se requiere rol <strong>ADMINISTRADOR</strong>, <strong>SUPERVISOR_PLANTA</strong> o <strong>CAJERO</strong>.
                     </span>
                 </div>
             )}
@@ -530,7 +532,7 @@ export default function InventarioPage() {
                             Registro y Corrección de Mermas ({mermasBackend.length})
                         </h2>
                         <span className="text-xs text-slate-500">
-                            Solo Supervisor o Administrador puede anular mermas con motivo auditable.
+                            Solo personal autorizado de Planta puede anular mermas con motivo auditable.
                         </span>
                     </div>
 

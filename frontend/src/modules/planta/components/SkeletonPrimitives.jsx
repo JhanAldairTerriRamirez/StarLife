@@ -25,8 +25,15 @@ export function SkeletonPageHeader({
 }
 
 export function SkeletonMetricStrip({ count = 4 }) {
+    const gridCols =
+        count === 5
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
+            : count === 6
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[16px]">
+        <div className={`grid ${gridCols} gap-[16px]`}>
             {Array.from({ length: count }).map((_, idx) => (
                 <div
                     key={idx}

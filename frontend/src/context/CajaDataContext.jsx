@@ -10,6 +10,8 @@ import {
 } from '../api/caja.api';
 import { getDespachoContextoApi } from '../api/logistica.api';
 import { getResumenReportesApi } from '../api/reportes.api';
+import { getEstadoInventarioApi } from '../api/inventario.api';
+import { normalizarMovimientoInventario } from '../modules/planta/inventario/utils/inventarioHelpers';
 import { useAuth } from './AuthContext';
 
 export const TURNO_CERRADO_VACIO = {
@@ -32,6 +34,13 @@ const DESPACHO_CONTEXTO_VACIO = {
     choferes: [],
     pedidosDisponibles: [],
     rutas: [],
+};
+
+const INVENTARIO_ESTADO_VACIO = {
+    stock: null,
+    movimientos: [],
+    mermas: [],
+    cuadres: [],
 };
 
 const CAJA_TTL_MS = 30000;
@@ -89,6 +98,12 @@ export function CajaDataProvider({ children }) {
     const [cargandoInicialReportes, setCargandoInicialReportes] = useState(() => Boolean(token));
     const [errorReportes, setErrorReportes] = useState(null);
 
+    // Estado persistente de Control de Inventario
+    const [estadoInventario, setEstadoInventario] = useState(INVENTARIO_ESTADO_VACIO);
+    const [cargandoInventario, setCargandoInventario] = useState(false);
+    const [cargandoInicialInventario, setCargandoInicialInventario] = useState(() => Boolean(token));
+    const [errorInventario, setErrorInventario] = useState(null);
+
     // Estados de carga de Caja
     const [cargandoCaja, setCargandoCaja] = useState(false);
     const [cargandoInicialCaja, setCargandoInicialCaja] = useState(() => Boolean(token));
@@ -99,6 +114,7 @@ export function CajaDataProvider({ children }) {
         sidebarAt: 0,
         clientesAt: 0,
         despachoAt: 0,
+        inventarioAt: 0,
         reportesAt: {},
         sidebarFirma: '',
     });
@@ -107,6 +123,7 @@ export function CajaDataProvider({ children }) {
         sidebar: null,
         clientes: null,
         despacho: null,
+        inventario: null,
         reportes: {},
     });
     const userIdRef = useRef(userIdActual);
@@ -123,10 +140,18 @@ export function CajaDataProvider({ children }) {
                 sidebarAt: 0,
                 clientesAt: 0,
                 despachoAt: 0,
+                inventarioAt: 0,
                 reportesAt: {},
                 sidebarFirma: '',
             };
-            inflightRef.current = { caja: null, sidebar: null, clientes: null, despacho: null, reportes: {} };
+            inflightRef.current = {
+                caja: null,
+                sidebar: null,
+                clientes: null,
+                despacho: null,
+                inventario: null,
+                reportes: {},
+            };
             setTurno(TURNO_CERRADO_VACIO);
             setGastos([]);
             setChoferes([]);
@@ -137,18 +162,22 @@ export function CajaDataProvider({ children }) {
             setMovimientos([]);
             setClientesCaja([]);
             setContextoDespacho(DESPACHO_CONTEXTO_VACIO);
+            setEstadoInventario(INVENTARIO_ESTADO_VACIO);
             setReportesPorPeriodo({});
             setErrorDespacho(null);
+            setErrorInventario(null);
             setErrorReportes(null);
             setTabActiva('digitales');
             setCargandoCaja(false);
             setCargandoClientes(false);
             setCargandoDespacho(false);
+            setCargandoInventario(false);
             setCargandoReportes(false);
             const haySesion = Boolean(token && userIdActual);
             setCargandoInicialCaja(haySesion);
             setCargandoInicialClientes(haySesion);
             setCargandoInicialDespacho(haySesion);
+            setCargandoInicialInventario(haySesion);
             setCargandoInicialReportes(haySesion);
         }
     }, [token, userIdActual]);
@@ -541,6 +570,78 @@ export function CajaDataProvider({ children }) {
         [token, userIdActual]
     );
 
+    const cargarEstadoInventario = useCallback(
+        async ({
+            force = false,
+            soloSiFaltaOExpira = false,
+            silencioso = false,
+            ttlMs = CAJA_TTL_MS,
+        } = {}) => {
+            if (!token || !userIdActual) {
+                setCargandoInicialInventario(false);
+                return null;
+            }
+
+            const edad = Date.now() - metaRef.current.inventarioAt;
+            if (!force) {
+                if (soloSiFaltaOExpira && metaRef.current.inventarioAt > 0 && edad < ttlMs) {
+                    setCargandoInicialInventario(false);
+                    return null;
+                }
+                if (!soloSiFaltaOExpira && metaRef.current.inventarioAt > 0 && edad < MIN_REVALIDATE_MS) {
+                    setCargandoInicialInventario(false);
+                    return null;
+                }
+            }
+
+            if (inflightRef.current.inventario) {
+                return inflightRef.current.inventario;
+            }
+
+            const esPrimeraCarga = metaRef.current.inventarioAt === 0;
+            if (esPrimeraCarga) setCargandoInicialInventario(true);
+            if (!silencioso || esPrimeraCarga) setCargandoInventario(true);
+            setErrorInventario(null);
+
+            const reqUserId = userIdActual;
+            const promesa = getEstadoInventarioApi(token)
+                .then((resp) => {
+                    if (userIdRef.current !== reqUserId) return null;
+                    const data = resp?.data || {};
+                    const nextInv = {
+                        stock: data.stock || null,
+                        movimientos: Array.isArray(data.movimientos)
+                            ? data.movimientos.map(normalizarMovimientoInventario).filter(Boolean)
+                            : [],
+                        mermas: Array.isArray(data.mermas) ? data.mermas : [],
+                        cuadres: Array.isArray(data.cuadres) ? data.cuadres : [],
+                    };
+                    metaRef.current.inventarioAt = Date.now();
+                    setEstadoInventario(nextInv);
+                    return nextInv;
+                })
+                .catch((err) => {
+                    if (userIdRef.current === reqUserId && !silencioso) {
+                        setErrorInventario(err?.message || 'No se pudo cargar el inventario desde el servidor.');
+                    }
+                    return null;
+                })
+                .finally(() => {
+                    if (inflightRef.current.inventario === promesa) {
+                        inflightRef.current.inventario = null;
+                    }
+                    if (userIdRef.current === reqUserId) {
+                        setCargandoInventario(false);
+                        setCargandoInicialInventario(false);
+                    }
+                });
+
+            inflightRef.current.inventario = promesa;
+            return promesa;
+        },
+        [token, userIdActual]
+    );
+
     const aplicarTurnoAbiertoLocal = useCallback((turnoCreado) => {
         if (!turnoCreado) return;
         const ts = Date.now();
@@ -561,6 +662,7 @@ export function CajaDataProvider({ children }) {
         metaRef.current.sidebarAt = 0;
         metaRef.current.clientesAt = 0;
         metaRef.current.despachoAt = 0;
+        metaRef.current.inventarioAt = 0;
         metaRef.current.reportesAt = {};
     }, []);
 
@@ -569,6 +671,8 @@ export function CajaDataProvider({ children }) {
             if (!token || !userIdActual || typeof ruta !== 'string') return;
             if (ruta.startsWith('/planta/caja')) {
                 cargarEstadoCaja({ soloSiFaltaOExpira: true, silencioso: true });
+            } else if (ruta.startsWith('/planta/inventario')) {
+                cargarEstadoInventario({ soloSiFaltaOExpira: true, silencioso: true });
             } else if (ruta.startsWith('/planta/clientes')) {
                 cargarClientesCaja({ soloSiFaltaOExpira: true, silencioso: true });
             } else if (ruta.startsWith('/planta/despacho')) {
@@ -577,7 +681,7 @@ export function CajaDataProvider({ children }) {
                 cargarReportePeriodo('mes', { soloSiFaltaOExpira: true, silencioso: true });
             }
         },
-        [token, userIdActual, cargarEstadoCaja, cargarClientesCaja, cargarContextoDespacho, cargarReportePeriodo]
+        [token, userIdActual, cargarEstadoCaja, cargarEstadoInventario, cargarClientesCaja, cargarContextoDespacho, cargarReportePeriodo]
     );
 
     // Sincronización periódica y escucha de eventos de otros módulos
@@ -589,6 +693,7 @@ export function CajaDataProvider({ children }) {
             if (origen === 'caja-local') {
                 metaRef.current.clientesAt = 0;
                 metaRef.current.despachoAt = 0;
+                metaRef.current.inventarioAt = 0;
                 metaRef.current.reportesAt = {};
                 return;
             }
@@ -596,8 +701,14 @@ export function CajaDataProvider({ children }) {
                 metaRef.current.cajaAt = 0;
                 metaRef.current.sidebarAt = 0;
                 metaRef.current.clientesAt = 0;
+                metaRef.current.inventarioAt = 0;
                 metaRef.current.reportesAt = {};
                 sincronizarSidebarCaja({ force: true });
+                return;
+            }
+            if (origen === 'inventario-local') {
+                metaRef.current.despachoAt = 0;
+                metaRef.current.reportesAt = {};
                 return;
             }
             invalidarCacheCaja();
@@ -611,10 +722,12 @@ export function CajaDataProvider({ children }) {
 
         window.addEventListener('starlife_caja_digitales_actualizados', handleEventoCaja);
         window.addEventListener('starlife_caja_updated', handleEventoCaja);
+        window.addEventListener('starlife_inventario_updated', handleEventoCaja);
         return () => {
             clearInterval(interval);
             window.removeEventListener('starlife_caja_digitales_actualizados', handleEventoCaja);
             window.removeEventListener('starlife_caja_updated', handleEventoCaja);
+            window.removeEventListener('starlife_inventario_updated', handleEventoCaja);
         };
     }, [token, userIdActual, invalidarCacheCaja, sincronizarSidebarCaja]);
 
@@ -641,6 +754,10 @@ export function CajaDataProvider({ children }) {
             cargandoDespacho,
             cargandoInicialDespacho,
             errorDespacho,
+            estadoInventario,
+            cargandoInventario,
+            cargandoInicialInventario,
+            errorInventario,
             reportesPorPeriodo,
             cargandoReportes,
             cargandoInicialReportes,
@@ -649,6 +766,7 @@ export function CajaDataProvider({ children }) {
             sincronizarSidebarCaja,
             cargarClientesCaja,
             cargarContextoDespacho,
+            cargarEstadoInventario,
             cargarReportePeriodo,
             aplicarTurnoAbiertoLocal,
             invalidarCacheCaja,
@@ -673,6 +791,10 @@ export function CajaDataProvider({ children }) {
             cargandoDespacho,
             cargandoInicialDespacho,
             errorDespacho,
+            estadoInventario,
+            cargandoInventario,
+            cargandoInicialInventario,
+            errorInventario,
             reportesPorPeriodo,
             cargandoReportes,
             cargandoInicialReportes,
@@ -681,6 +803,7 @@ export function CajaDataProvider({ children }) {
             sincronizarSidebarCaja,
             cargarClientesCaja,
             cargarContextoDespacho,
+            cargarEstadoInventario,
             cargarReportePeriodo,
             aplicarTurnoAbiertoLocal,
             invalidarCacheCaja,

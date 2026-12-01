@@ -16,7 +16,7 @@ router.get(
     inventarioController.getEstado
 );
 
-router.use(requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA'));
+router.use(requireRole('ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'));
 
 /**
  * @route   POST /api/inventario/llenado

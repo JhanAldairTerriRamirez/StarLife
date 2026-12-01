@@ -94,8 +94,8 @@ function LayoutPlantaContenido() {
         });
     };
 
-    const grupoOperaciones = useMemo(() => {
-        const items = [
+    const grupoOperaciones = useMemo(
+        () => [
             {
                 to: '/planta/caja',
                 label: 'Caja',
@@ -103,21 +103,16 @@ function LayoutPlantaContenido() {
                 iconActive: FIGMA_ICONS.cajaActive,
                 badgeCount: yapePendientes,
             },
-        ];
-
-        // Inventario requiere ADMINISTRADOR o SUPERVISOR_PLANTA según backend
-        if (rolUsuario !== 'CAJERO') {
-            items.push({
+            {
                 to: '/planta/inventario',
                 label: 'Inventario',
                 iconIdle: FIGMA_ICONS.inventarioIdle,
                 iconActive: FIGMA_ICONS.inventarioActive,
                 badgeCount: 0,
-            });
-        }
-
-        return items;
-    }, [yapePendientes, rolUsuario]);
+            },
+        ],
+        [yapePendientes]
+    );
 
     const grupoGestion = useMemo(
         () =>
