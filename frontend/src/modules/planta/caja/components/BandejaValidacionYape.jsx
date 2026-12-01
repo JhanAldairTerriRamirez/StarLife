@@ -229,7 +229,7 @@ export default function BandejaValidacionYape({
                                 <button
                                     key={item.id || item.codigo}
                                     type="button"
-                                    onClick={() => onSeleccionarPedido(item.id || item.codigo)}
+                                    onClick={() => onSeleccionarPedido(isSelected ? null : (item.id || item.codigo))}
                                     className={`w-full text-left p-[14px] rounded-[12px] border transition-all duration-150 cursor-pointer block space-y-[8px] ${
                                         isSelected
                                             ? 'bg-[#f0f9ff]/90 border-[#0369a1] ring-1 ring-[#0369a1]/20 shadow-[0px_2px_8px_0px_rgba(3,105,161,0.10)]'
@@ -293,226 +293,258 @@ export default function BandejaValidacionYape({
 
             {/* PANEL DETALLE (7 cols) */}
             <div className="md:col-span-7 bg-white border border-[#dce5ef] rounded-[16px] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)] flex flex-col justify-between min-h-[560px] overflow-hidden">
-                {pedidoDetalle ? (
-                    <>
-                        {/* Cabecera del detalle */}
-                        <div className="p-[18px] pb-[12px]">
-                            <div className="flex items-start justify-between gap-[12px]">
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-[8px]">
-                                        <span className="text-[14px] leading-[20px] font-bold text-[#0f172a]">
-                                            {pedidoDetalle.codigo}
-                                        </span>
-                                        <span className="text-[#cbd5e1] text-[16px] leading-[24px]">·</span>
-                                        <span className="text-[12px] leading-[16px] text-[#475569]">
-                                            Turno: {pedidoDetalle.turno || 'Mañana'}
-                                        </span>
-                                    </div>
-                                    <h2
-                                        className="font-heading text-[16px] leading-[24px] tracking-[-0.4px] font-semibold text-[#0f172a] mt-[2px] break-words"
-                                        title={pedidoDetalle.negocio || 'Cliente'}
-                                    >
-                                        {pedidoDetalle.negocio || 'Cliente'}
-                                    </h2>
-                                    <p
-                                        className="text-[14px] leading-[20px] text-[#64748b] truncate"
-                                        title={pedidoDetalle.direccion || 'Entrega en planta / ruta'}
-                                    >
-                                        {pedidoDetalle.direccion || 'Entrega en planta / ruta'}
-                                    </p>
-                                </div>
+                {pedidoDetalle ? (() => {
+                    const estaValidado = estaValidadoDigital(pedidoDetalle);
+                    const telefonoLimpio = (pedidoDetalle.telefono || '').trim();
+                    const encargadoDistinto =
+                        pedidoDetalle.encargado &&
+                        pedidoDetalle.encargado.trim() &&
+                        pedidoDetalle.encargado.trim().toLowerCase() !== (pedidoDetalle.negocio || '').trim().toLowerCase()
+                            ? pedidoDetalle.encargado.trim()
+                            : null;
+                    const cantBidones = Number(pedidoDetalle.cantidad || 0);
 
-                                <div className="text-right shrink-0">
-                                    <span className="text-[12px] leading-[16px] text-[#64748b] block">Total a validar</span>
-                                    <span className="font-sans font-bold tabular-nums text-right text-[20px] leading-[28px] text-[#0f172a] block">
-                                        {formatearSoles(pedidoDetalle.total || 0)}
-                                    </span>
-                                    <span className="text-[12px] leading-[16px] text-[#64748b] block">
-                                        {pedidoDetalle.cantidad} bidones de 20L
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Cuerpo: Tarjetas Receptor / Origen + Comprobante Adjunto */}
-                        <div className="px-[18px] py-[6px] flex-1 space-y-[14px] overflow-y-auto">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px] text-[12px] leading-[16px]">
-                                <div className="border border-[#e2e8f0] rounded-[12px] p-[14px] space-y-[6px] bg-[#f8fafc]">
-                                    <span className="text-[12px] font-semibold text-[#64748b] uppercase tracking-[0.6px] block">
-                                        Receptor
-                                    </span>
-                                    <div className="flex justify-between pt-[2px]">
-                                        <span className="text-[#64748b]">Contacto:</span>
-                                        <span className="font-medium text-[#1e293b]">
-                                            {pedidoDetalle.encargado || 'Titular'}
-                                        </span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-[#64748b]">Teléfono:</span>
-                                        <span className="font-medium text-[#1e293b] tabular-nums">
-                                            {pedidoDetalle.telefono || 'Sin teléfono'}
-                                        </span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-[#64748b]">Canje envases:</span>
-                                        <span className="font-medium text-[#1e293b]">1x1 Multimarca</span>
-                                    </div>
-                                </div>
-
-                                <div className="border border-[#e2e8f0] rounded-[12px] p-[14px] space-y-[10px] bg-[#f8fafc] flex flex-col justify-between">
-                                    <div>
-                                        <span className="text-[12px] font-semibold text-[#64748b] uppercase tracking-[0.6px] block">
-                                            Origen
-                                        </span>
-                                        <p className="text-[#475569] text-[12px] mt-[6px] flex items-center gap-[6px] flex-wrap">
-                                            <span>Vía WhatsApp / Yape</span>
-                                            <span className="inline-block px-[6px] py-[2px] rounded-[4px] text-[12px] leading-[16px] font-medium bg-[#fffbeb] text-[#b45309]">
-                                                Esperando en Chat
+                    return (
+                        <>
+                            <div className="p-[20px] flex-1 space-y-[18px] overflow-y-auto">
+                                {/* Cabecera limpia sin caja envolvente */}
+                                <div className="flex items-start justify-between gap-[16px]">
+                                    <div className="min-w-0 space-y-[4px]">
+                                        <div className="flex items-center gap-[8px] flex-wrap">
+                                            <span className="text-[14px] leading-[20px] font-bold text-[#0f172a] tracking-[-0.1px]">
+                                                {pedidoDetalle.codigo}
                                             </span>
+                                            <span
+                                                className={`inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-[6px] text-[11px] leading-[16px] font-semibold border ${
+                                                    estaValidado
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                }`}
+                                            >
+                                                <span
+                                                    className={`size-[6px] rounded-full ${
+                                                        estaValidado ? 'bg-emerald-500' : 'bg-amber-500'
+                                                    }`}
+                                                    aria-hidden="true"
+                                                />
+                                                <span>{estaValidado ? 'Validado' : 'Por validar'}</span>
+                                            </span>
+                                        </div>
+
+                                        <h2
+                                            className="font-heading text-[18px] leading-[24px] tracking-[-0.35px] font-bold text-[#0f172a] break-words"
+                                            title={pedidoDetalle.negocio || 'Cliente'}
+                                        >
+                                            {pedidoDetalle.negocio || 'Cliente'}
+                                        </h2>
+
+                                        <p
+                                            className="text-[13px] leading-[18px] text-[#64748b] truncate"
+                                            title={pedidoDetalle.direccion || 'Entrega en planta / ruta'}
+                                        >
+                                            {pedidoDetalle.direccion || 'Entrega en planta / ruta'}
                                         </p>
                                     </div>
-                                    <a
-                                        href={`https://wa.me/51${(pedidoDetalle.telefono || '942909367').replace(/\D/g, '')}?text=${encodeURIComponent(
-                                            `Hola ${pedidoDetalle.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar tu pedido ${pedidoDetalle.codigo} por S/ ${(Number(pedidoDetalle.total) || 0).toFixed(2)}, confírmanos tu constancia de pago o N° de operación.`
-                                        )}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="h-[32px] px-[10px] rounded-[8px] border border-[#e2e8f0] bg-white text-[#334155] hover:bg-slate-100 text-[12px] font-medium transition-colors flex items-center justify-center gap-[6px] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]"
-                                    >
-                                        <img src={FIGMA_ICONS.externalLink} alt="" className="size-[14px]" aria-hidden="true" />
-                                        <span>Abrir chat de WhatsApp</span>
-                                    </a>
+
+                                    <div className="text-right shrink-0">
+                                        <span className="text-[12px] leading-[16px] font-medium text-[#64748b] block">
+                                            {estaValidado ? 'Monto validado' : 'Monto a validar'}
+                                        </span>
+                                        <span className="font-sans font-bold tabular-nums text-[22px] leading-[28px] tracking-[-0.4px] text-[#0f172a] block mt-[2px]">
+                                            {formatearSoles(pedidoDetalle.total || 0)}
+                                        </span>
+                                        <span className="text-[12px] leading-[16px] text-[#64748b] block tabular-nums">
+                                            {cantBidones} {cantBidones === 1 ? 'bidón de 20L' : 'bidones de 20L'}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* Resumen de metadatos en grilla plana (sin tarjetas dentro de tarjetas) */}
+                                <div className="py-[14px] border-y border-[#f1f5f9] grid grid-cols-1 sm:grid-cols-3 gap-x-[16px] gap-y-[12px]">
+                                    <div className="min-w-0">
+                                        <span className="text-[11px] leading-[16px] font-semibold uppercase tracking-[0.4px] text-[#64748b] block">
+                                            Método de pago
+                                        </span>
+                                        <span className="text-[13px] leading-[18px] font-medium text-[#0f172a] block mt-[2px]">
+                                            {pedidoDetalle.metodoPago || 'Yape'}
+                                        </span>
+                                    </div>
+
+                                    <div className="min-w-0">
+                                        <span className="text-[11px] leading-[16px] font-semibold uppercase tracking-[0.4px] text-[#64748b] block">
+                                            Entrega programada
+                                        </span>
+                                        <span className="text-[13px] leading-[18px] font-medium text-[#0f172a] block mt-[2px] truncate" title={pedidoDetalle.turno || 'Por confirmar'}>
+                                            {pedidoDetalle.turno || 'Por confirmar'}
+                                        </span>
+                                    </div>
+
+                                    <div className="min-w-0">
+                                        <span className="text-[11px] leading-[16px] font-semibold uppercase tracking-[0.4px] text-[#64748b] block">
+                                            Contacto
+                                        </span>
+                                        <div className="mt-[2px] flex items-center gap-[8px] flex-wrap">
+                                            <span className="text-[13px] leading-[18px] font-medium text-[#0f172a] tabular-nums truncate">
+                                                {telefonoLimpio || encargadoDistinto || 'No registrado'}
+                                            </span>
+                                            {!estaValidado && telefonoLimpio && (
+                                                <a
+                                                    href={`https://wa.me/51${telefonoLimpio.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                                        `Hola ${pedidoDetalle.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar tu pedido ${pedidoDetalle.codigo} por S/ ${(Number(pedidoDetalle.total) || 0).toFixed(2)}, confírmanos tu constancia de pago o N° de operación.`
+                                                    )}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-[4px] text-[12px] leading-[16px] font-medium text-[#0369a1] hover:text-sky-800 hover:underline shrink-0"
+                                                >
+                                                    <img src={FIGMA_ICONS.externalLink} alt="" className="size-[12px]" aria-hidden="true" />
+                                                    <span>WhatsApp</span>
+                                                </a>
+                                            )}
+                                        </div>
+                                        {encargadoDistinto && telefonoLimpio && (
+                                            <span className="text-[11px] leading-[16px] text-[#64748b] block truncate">
+                                                {encargadoDistinto}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Comprobante de pago (superficie única, sin doble caja anidada) */}
+                                <div className="space-y-[8px]">
+                                    <div className="flex items-center justify-between text-[13px] leading-[18px]">
+                                        <span className="font-semibold text-[#0f172a]">Comprobante de pago</span>
+                                        {!estaValidado && (
+                                            <label className="text-[#0369a1] hover:text-sky-800 text-[12px] font-medium cursor-pointer inline-flex items-center gap-[5px]">
+                                                <img src={FIGMA_ICONS.paperclipBlue} alt="" className="size-[12px]" aria-hidden="true" />
+                                                <span>{fotoActual ? 'Cambiar imagen' : 'Adjuntar imagen'}</span>
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={handleFileChange}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    {fotoActual ? (
+                                        <div className="relative rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc] p-[12px] flex items-center justify-center overflow-hidden">
+                                            <img
+                                                src={fotoActual}
+                                                alt="Comprobante de pago"
+                                                className="max-h-[210px] w-auto object-contain rounded-[8px]"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setModalZoomFoto(fotoActual)}
+                                                className="absolute top-[10px] right-[10px] h-[28px] px-[10px] rounded-[6px] bg-slate-900/80 hover:bg-slate-900 text-white text-[12px] font-medium flex items-center gap-[5px] cursor-pointer transition-colors"
+                                            >
+                                                <Maximize2 className="size-[12px]" />
+                                                <span>Ampliar</span>
+                                            </button>
+                                        </div>
+                                    ) : estaValidado ? (
+                                        <div className="rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc]/60 px-[16px] py-[22px] text-center text-[12px] leading-[18px] text-[#64748b]">
+                                            Validado directamente con código de operación (sin imagen adjunta).
+                                        </div>
+                                    ) : (
+                                        <div
+                                            onPaste={handlePaste}
+                                            tabIndex={0}
+                                            className="rounded-[12px] border border-dashed border-[#cbd5e1] bg-[#f8fafc]/70 hover:border-[#94a3b8] p-[18px] flex flex-col items-center text-center gap-[6px] focus:outline-none focus:ring-2 focus:ring-[#0369a1]/25 transition-colors"
+                                        >
+                                            <div className="relative size-[52px] shrink-0 overflow-hidden">
+                                                <div className="absolute inset-[5.11%_2.9%_4.55%_2.9%]">
+                                                    <img
+                                                        alt=""
+                                                        className="block max-w-none size-full"
+                                                        src={FIGMA_ILLUS.attachVoucher}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <p className="font-semibold text-[13px] leading-[18px] text-[#17356b]">
+                                                Sin imagen adjunta
+                                            </p>
+                                            <p className="text-[12px] leading-[18px] text-[#5c7290] max-w-[340px]">
+                                                Pega una captura con <span className="font-semibold text-[#17356b]">Ctrl+V</span>, adjunta un archivo o valida directo con el N° de operación.
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
-                            {/* Zona Comprobante Adjunto */}
-                            <div
-                                onPaste={handlePaste}
-                                tabIndex={0}
-                                className="border border-[#e1eafe] rounded-[12px] p-[14px] bg-[#f7faff] space-y-[12px] focus:outline-none focus:ring-1 focus:ring-[#0369a1]"
-                            >
-                                <div className="flex items-center justify-between text-[12px] leading-[16px]">
-                                    <span className="font-medium text-[#334155]">Comprobante adjunto</span>
-                                    <label className="text-[#0369a1] hover:text-sky-800 font-medium cursor-pointer inline-flex items-center gap-[4px]">
-                                        <img src={FIGMA_ICONS.paperclipBlue} alt="" className="size-[12px]" aria-hidden="true" />
-                                        <span>{fotoActual ? 'Cambiar archivo' : 'Adjuntar comprobante'}</span>
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={handleFileChange}
-                                            className="hidden"
-                                        />
-                                    </label>
-                                </div>
-
-                                {fotoActual ? (
-                                    <div className="relative border border-[#dce5ef] rounded-[8px] overflow-hidden bg-white max-h-[180px] flex items-center justify-center">
-                                        <img
-                                            src={fotoActual}
-                                            alt="Comprobante"
-                                            className="max-h-[180px] w-auto object-contain"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setModalZoomFoto(fotoActual)}
-                                            className="absolute top-2 right-2 h-7 px-2 rounded bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
-                                        >
-                                            <Maximize2 className="w-3 h-3" />
-                                            <span>Ampliar</span>
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <div className="py-[12px] flex flex-col items-center text-center gap-[6px]">
-                                        <div className="relative size-[64px] shrink-0 overflow-hidden">
-                                            <div className="absolute inset-[5.11%_2.9%_4.55%_2.9%]">
-                                                <img
-                                                    alt=""
-                                                    className="block max-w-none size-full"
-                                                    src={FIGMA_ILLUS.attachVoucher}
+                            {/* Pie de acciones principales (sin doble caja anidada) */}
+                            <div className="px-[20px] pb-[20px] pt-[14px] border-t border-[#f1f5f9]">
+                                {!estaValidado ? (
+                                    <form onSubmit={handleConfirmar} className="space-y-[8px]">
+                                        <div className="flex flex-col sm:flex-row gap-[8px]">
+                                            <div className="flex-1">
+                                                <input
+                                                    ref={inputCodigoRef}
+                                                    type="text"
+                                                    placeholder="N° de operación (mínimo 6 caracteres)"
+                                                    value={codigoOperacionInput}
+                                                    onChange={(e) => {
+                                                        setCodigoOperacionInput(e.target.value);
+                                                        if (errorValidacion) setErrorValidacion('');
+                                                    }}
+                                                    className={`w-full h-[40px] px-[12px] rounded-[8px] border text-[14px] text-[#0f172a] placeholder:text-[#9ca3af] font-medium tabular-nums bg-white focus:outline-none ${
+                                                        errorValidacion
+                                                            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500'
+                                                            : 'border-[#e2e8f0] focus:ring-2 focus:ring-[#0369a1] focus:border-[#0369a1]'
+                                                    }`}
                                                 />
                                             </div>
+
+                                            <button
+                                                type="submit"
+                                                disabled={!isCodigoValido || !turnoAbierto || guardando}
+                                                className={`h-[40px] px-[16px] rounded-[8px] text-white text-[14px] leading-[20px] font-semibold transition-all duration-140 flex items-center justify-center shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 ${
+                                                    isCodigoValido && turnoAbierto && !guardando
+                                                        ? 'bg-[#0369a1] hover:bg-sky-600 active:bg-sky-800 cursor-pointer'
+                                                        : 'bg-[#cbd5e1] text-white cursor-not-allowed opacity-60'
+                                                }`}
+                                            >
+                                                <span>{!turnoAbierto ? 'Abre caja para validar' : guardando ? 'Validando...' : 'Validar pago'}</span>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setMostrarRechazoModal(true)}
+                                                className="h-[40px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[#334155] text-[12px] leading-[16px] font-semibold transition-all duration-140 cursor-pointer shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0"
+                                            >
+                                                Rechazar
+                                            </button>
                                         </div>
-                                        <p className="font-semibold text-[13px] leading-[20px] text-[#17356b]">
-                                            ¿Recibiste la captura en WhatsApp?
-                                        </p>
-                                        <p className="text-[12px] leading-[18px] text-[#5c7290]">
-                                            Sin imagen adjunta. Puedes pegar con{' '}
-                                            <span className="font-semibold text-[#17356b]">Ctrl+V</span>{' '}
-                                            o validar directamente con el N° de operación.
-                                        </p>
+
+                                        {errorValidacion ? (
+                                            <span className="text-[12px] leading-[16px] text-rose-600 font-medium block">
+                                                {errorValidacion}
+                                            </span>
+                                        ) : (
+                                            <span className="text-[12px] leading-[16px] text-[#64748b] block">
+                                                Ingresa el código de operación real (mínimo 6 caracteres alfanuméricos). Presiona Enter para validar.
+                                            </span>
+                                        )}
+                                    </form>
+                                ) : (
+                                    <div className="px-[14px] py-[11px] rounded-[10px] bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-[12px] text-[13px] leading-[18px] text-emerald-900">
+                                        <span className="font-medium inline-flex items-center gap-[8px]">
+                                            <span className="size-[7px] rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                                            <span>
+                                                Pago validado · N° Operación:{' '}
+                                                <strong className="tabular-nums font-bold">
+                                                    #{pedidoDetalle.codigoOperacion || 'S/N'}
+                                                </strong>
+                                            </span>
+                                        </span>
+                                        <span className="font-semibold text-emerald-800 shrink-0">Despacho autorizado</span>
                                     </div>
                                 )}
                             </div>
-                        </div>
-
-                        {/* Pie de acciones principales */}
-                        <div className="mx-[18px] mb-[18px] mt-[10px] p-[14px] rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc] space-y-[8px]">
-                            {!estaValidadoDigital(pedidoDetalle) ? (
-                                <form onSubmit={handleConfirmar} className="space-y-[8px]">
-                                    <div className="flex flex-col sm:flex-row gap-[8px]">
-                                        <div className="flex-1">
-                                            <input
-                                                ref={inputCodigoRef}
-                                                type="text"
-                                                placeholder="N° de operación (mínimo 6 caracteres)"
-                                                value={codigoOperacionInput}
-                                                onChange={(e) => {
-                                                    setCodigoOperacionInput(e.target.value);
-                                                    if (errorValidacion) setErrorValidacion('');
-                                                }}
-                                                className={`w-full h-[40px] px-[12px] rounded-[8px] border text-[14px] text-[#0f172a] placeholder:text-[#9ca3af] font-medium tabular-nums bg-white focus:outline-none ${
-                                                    errorValidacion
-                                                        ? 'border-rose-400 focus:ring-2 focus:ring-rose-500'
-                                                        : 'border-[#e2e8f0] focus:ring-2 focus:ring-[#0369a1] focus:border-[#0369a1]'
-                                                }`}
-                                            />
-                                        </div>
-
-                                        <button
-                                            type="submit"
-                                            disabled={!isCodigoValido || !turnoAbierto || guardando}
-                                            className={`h-[40px] px-[16px] rounded-[8px] text-white text-[14px] leading-[20px] font-semibold transition-all duration-140 flex items-center justify-center shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0 ${
-                                                isCodigoValido && turnoAbierto && !guardando
-                                                    ? 'bg-[#0369a1] hover:bg-sky-600 active:bg-sky-800 cursor-pointer'
-                                                    : 'bg-[#cbd5e1] text-white cursor-not-allowed opacity-60'
-                                            }`}
-                                        >
-                                            <span>{!turnoAbierto ? 'Abre caja para validar' : guardando ? 'Validando...' : 'Validar pago'}</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => setMostrarRechazoModal(true)}
-                                            className="h-[40px] px-[12px] rounded-[8px] border border-[#e2e8f0] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[#334155] text-[12px] leading-[16px] font-semibold transition-all duration-140 cursor-pointer shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)] active:scale-[0.98] shrink-0"
-                                        >
-                                            Rechazar
-                                        </button>
-                                    </div>
-
-                                    {errorValidacion ? (
-                                        <span className="text-[12px] leading-[16px] text-rose-600 font-medium block">
-                                            {errorValidacion}
-                                        </span>
-                                    ) : (
-                                        <span className="text-[12px] leading-[16px] text-[#64748b] block">
-                                            Ingresa el código de operación o comprobante real (mínimo 6 caracteres alfanuméricos). Presiona Enter para validar.
-                                        </span>
-                                    )}
-                                </form>
-                            ) : (
-                                <div className="p-2.5 rounded-[8px] bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-800">
-                                    <span className="font-medium">
-                                        Pago validado · N° Operación:{' '}
-                                        <strong className="tabular-nums">
-                                            #{pedidoDetalle.codigoOperacion || 'S/N'}
-                                        </strong>
-                                    </span>
-                                    <span className="font-semibold text-emerald-900">Despacho autorizado</span>
-                                </div>
-                            )}
-                        </div>
-                    </>
-                ) : (
+                        </>
+                    );
+                })() : (
                     <EmptyState
                         variant="guide"
                         title="Bandeja de Validación de Comprobantes"
