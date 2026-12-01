@@ -230,10 +230,10 @@ export default function BandejaValidacionYape({
                                     key={item.id || item.codigo}
                                     type="button"
                                     onClick={() => onSeleccionarPedido(isSelected ? null : (item.id || item.codigo))}
-                                    className={`w-full text-left p-[14px] rounded-[12px] border transition-all duration-150 cursor-pointer block space-y-[8px] ${
+                                    className={`w-full text-left p-[14px] rounded-[12px] border transition-all duration-150 cursor-pointer block space-y-[8px] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25 ${
                                         isSelected
-                                            ? 'bg-[#f0f9ff]/90 border-[#0369a1] ring-1 ring-[#0369a1]/20 shadow-[0px_2px_8px_0px_rgba(3,105,161,0.10)]'
-                                            : 'bg-white border-[#dce5ef] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.05)] hover:border-[#94a3b8] hover:shadow-[0px_3px_10px_0px_rgba(15,23,42,0.07)]'
+                                            ? 'bg-[#f4f8fd] border-[#bfd7f6] shadow-[0px_1px_4px_0px_rgba(3,105,161,0.06)]'
+                                            : 'bg-white border-[#e2e8f0] shadow-[0px_1px_2px_0px_rgba(15,23,42,0.03)] hover:border-[#cbd5e1] hover:bg-[#fafcff]'
                                     }`}
                                 >
                                     <div className="flex items-center justify-between gap-[8px]">
@@ -269,19 +269,11 @@ export default function BandejaValidacionYape({
                                             {metaSecundaria}
                                         </span>
                                         <span
-                                            className={`inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-[6px] text-[12px] leading-[16px] font-semibold border shrink-0 tabular-nums ${
-                                                esPagado
-                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                            className={`text-[12px] leading-[16px] font-semibold shrink-0 tabular-nums ${
+                                                esPagado ? 'text-emerald-700' : 'text-amber-700'
                                             }`}
                                         >
-                                            <span
-                                                className={`size-[6px] rounded-full ${
-                                                    esPagado ? 'bg-emerald-500' : 'bg-amber-500'
-                                                }`}
-                                                aria-hidden="true"
-                                            />
-                                            <span>{esPagado ? `Op #${item.codigoOperacion || 'OK'}` : 'Por validar'}</span>
+                                            {esPagado ? `Op #${item.codigoOperacion || 'OK'}` : 'Por validar'}
                                         </span>
                                     </div>
                                 </button>
@@ -315,19 +307,13 @@ export default function BandejaValidacionYape({
                                                 {pedidoDetalle.codigo}
                                             </span>
                                             <span
-                                                className={`inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-[6px] text-[11px] leading-[16px] font-semibold border ${
+                                                className={`inline-flex items-center px-[8px] py-[2px] rounded-[6px] text-[11px] leading-[16px] font-semibold ${
                                                     estaValidado
-                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                        ? 'bg-emerald-50 text-emerald-700'
+                                                        : 'bg-amber-50 text-amber-800'
                                                 }`}
                                             >
-                                                <span
-                                                    className={`size-[6px] rounded-full ${
-                                                        estaValidado ? 'bg-emerald-500' : 'bg-amber-500'
-                                                    }`}
-                                                    aria-hidden="true"
-                                                />
-                                                <span>{estaValidado ? 'Validado' : 'Por validar'}</span>
+                                                {estaValidado ? 'Validado' : 'Por validar'}
                                             </span>
                                         </div>
 
@@ -529,14 +515,11 @@ export default function BandejaValidacionYape({
                                     </form>
                                 ) : (
                                     <div className="px-[14px] py-[11px] rounded-[10px] bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-[12px] text-[13px] leading-[18px] text-emerald-900">
-                                        <span className="font-medium inline-flex items-center gap-[8px]">
-                                            <span className="size-[7px] rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-                                            <span>
-                                                Pago validado · N° Operación:{' '}
-                                                <strong className="tabular-nums font-bold">
-                                                    #{pedidoDetalle.codigoOperacion || 'S/N'}
-                                                </strong>
-                                            </span>
+                                        <span className="font-medium">
+                                            Pago validado · N° Operación:{' '}
+                                            <strong className="tabular-nums font-bold">
+                                                #{pedidoDetalle.codigoOperacion || 'S/N'}
+                                            </strong>
                                         </span>
                                         <span className="font-semibold text-emerald-800 shrink-0">Despacho autorizado</span>
                                     </div>
