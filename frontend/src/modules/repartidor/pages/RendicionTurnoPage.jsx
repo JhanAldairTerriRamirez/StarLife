@@ -9,6 +9,7 @@ import BannerErrorLogistica from '../components/BannerErrorLogistica';
 import BannerModoPreview from '../components/BannerModoPreview';
 import SelectorRutaDia from '../components/SelectorRutaDia';
 import ResumenRendicionCard from '../components/ResumenRendicionCard';
+import { formatearFechaCorta } from '../../../utils/formatters';
 import { obtenerBadgeRutaConIcono, obtenerBadgeVisitaConIcono } from '../utils/estadoBadges';
 
 export default function RendicionTurnoPage() {
@@ -146,7 +147,10 @@ export default function RendicionTurnoPage() {
                                 {badge.label}
                             </StatusBadge>
                             <span className="text-xs font-semibold text-slate-500">
-                                Turno {rutaActiva.turnoDespacho} · {rutaActiva.fechaDespacho}
+                                Turno {rutaActiva.turnoDespacho} ·{' '}
+                                {/^\d{4}-\d{2}-\d{2}$/.test(String(rutaActiva.fechaDespacho || ''))
+                                    ? formatearFechaCorta(`${rutaActiva.fechaDespacho}T12:00:00`)
+                                    : rutaActiva.fechaDespacho}
                             </span>
                         </div>
                         <h2 className="text-lg sm:text-xl font-bold text-[#0f172a] font-heading">
@@ -173,10 +177,10 @@ export default function RendicionTurnoPage() {
                 {rutaActiva.estadoRuta === 'Planificada' && (
                     <div className="bg-slate-50 border border-slate-200 rounded-[14px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <p className="text-xs sm:text-sm text-slate-600">
-                            Esta ruta aún no ha salido de Planta. Inicia la ruta desde la vista principal para ejecutar entregas.
+                            Esta ruta está pendiente de salida. Inicia el recorrido para comenzar a registrar tus entregas.
                         </p>
                         <Button variant="primary" onClick={() => navigate('/reparto')} className="shrink-0">
-                            Ir a Ruta del Turno
+                            Ir a iniciar ruta
                         </Button>
                     </div>
                 )}
@@ -214,7 +218,7 @@ export default function RendicionTurnoPage() {
                                 disabled={Boolean(accionEnCurso)}
                                 className="shrink-0"
                             >
-                                Completar Paradas Pendientes
+                                Completar paradas pendientes
                             </Button>
                         ) : (
                             <Button
@@ -226,7 +230,7 @@ export default function RendicionTurnoPage() {
                                 disabled={Boolean(accionEnCurso) || bloqueoPorIncertidumbre}
                                 className="shrink-0"
                             >
-                                {accionEnCurso === 'completar' ? 'Finalizando...' : 'Finalizar Reparto'}
+                                {accionEnCurso === 'completar' ? 'Finalizando...' : 'Finalizar reparto'}
                             </Button>
                         )}
                     </div>
