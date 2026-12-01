@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCajaData } from '../../../context/CajaDataContext';
 import ClientesMetricsStrip from './components/ClientesMetricsStrip';
+import ClientesSkeleton from './components/ClientesSkeleton';
 import FichaClienteFlyout from './components/FichaClienteFlyout';
 import StatusBadge from '../../../components/ui/StatusBadge';
 import Button from '../../../components/ui/Button';
@@ -16,6 +17,7 @@ export default function ClientesPage() {
         [cajaData?.clientesCaja]
     );
     const cargando = Boolean(cajaData?.cargandoClientes);
+    const cargandoInicial = Boolean(cajaData?.cargandoInicialClientes);
     const cargarClientesCaja = cajaData?.cargarClientesCaja;
 
     const [busqueda, setBusqueda] = useState('');
@@ -68,6 +70,10 @@ export default function ClientesPage() {
         document.body.removeChild(link);
         toast.success('Archivo CSV de clientes descargado correctamente.');
     };
+
+    if (cargandoInicial) {
+        return <ClientesSkeleton />;
+    }
 
     return (
         <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">

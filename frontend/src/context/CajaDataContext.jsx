@@ -8,6 +8,8 @@ import {
     getRutasPendientesApi,
     getTurnoActivoApi,
 } from '../api/caja.api';
+import { getDespachoContextoApi } from '../api/logistica.api';
+import { getResumenReportesApi } from '../api/reportes.api';
 import { useAuth } from './AuthContext';
 
 export const TURNO_CERRADO_VACIO = {
@@ -22,6 +24,14 @@ export const TURNO_CERRADO_VACIO = {
     totalEfectivoChoferes: 0,
     totalDigitalValidado: 0,
     efectivoTeorico: 0,
+};
+
+const DESPACHO_CONTEXTO_VACIO = {
+    fechaHoyPeru: '',
+    vehiculos: [],
+    choferes: [],
+    pedidosDisponibles: [],
+    rutas: [],
 };
 
 const CAJA_TTL_MS = 30000;
@@ -65,8 +75,21 @@ export function CajaDataProvider({ children }) {
     // Directorio de clientes asociado al módulo de Caja
     const [clientesCaja, setClientesCaja] = useState([]);
     const [cargandoClientes, setCargandoClientes] = useState(false);
+    const [cargandoInicialClientes, setCargandoInicialClientes] = useState(() => Boolean(token));
 
-    // Estados de carga
+    // Contexto persistente de Despacho
+    const [contextoDespacho, setContextoDespacho] = useState(DESPACHO_CONTEXTO_VACIO);
+    const [cargandoDespacho, setCargandoDespacho] = useState(false);
+    const [cargandoInicialDespacho, setCargandoInicialDespacho] = useState(() => Boolean(token));
+    const [errorDespacho, setErrorDespacho] = useState(null);
+
+    // Reportes persistentes por periodo ('hoy' | 'semana' | 'mes' | 'todo')
+    const [reportesPorPeriodo, setReportesPorPeriodo] = useState({});
+    const [cargandoReportes, setCargandoReportes] = useState(false);
+    const [cargandoInicialReportes, setCargandoInicialReportes] = useState(() => Boolean(token));
+    const [errorReportes, setErrorReportes] = useState(null);
+
+    // Estados de carga de Caja
     const [cargandoCaja, setCargandoCaja] = useState(false);
     const [cargandoInicialCaja, setCargandoInicialCaja] = useState(() => Boolean(token));
 
@@ -75,12 +98,16 @@ export function CajaDataProvider({ children }) {
         cajaAt: 0,
         sidebarAt: 0,
         clientesAt: 0,
+        despachoAt: 0,
+        reportesAt: {},
         sidebarFirma: '',
     });
     const inflightRef = useRef({
         caja: null,
         sidebar: null,
         clientes: null,
+        despacho: null,
+        reportes: {},
     });
     const userIdRef = useRef(userIdActual);
     userIdRef.current = userIdActual;
@@ -95,9 +122,11 @@ export function CajaDataProvider({ children }) {
                 cajaAt: 0,
                 sidebarAt: 0,
                 clientesAt: 0,
+                despachoAt: 0,
+                reportesAt: {},
                 sidebarFirma: '',
             };
-            inflightRef.current = { caja: null, sidebar: null, clientes: null };
+            inflightRef.current = { caja: null, sidebar: null, clientes: null, despacho: null, reportes: {} };
             setTurno(TURNO_CERRADO_VACIO);
             setGastos([]);
             setChoferes([]);
@@ -107,10 +136,20 @@ export function CajaDataProvider({ children }) {
             setYapeRechazados([]);
             setMovimientos([]);
             setClientesCaja([]);
+            setContextoDespacho(DESPACHO_CONTEXTO_VACIO);
+            setReportesPorPeriodo({});
+            setErrorDespacho(null);
+            setErrorReportes(null);
             setTabActiva('digitales');
             setCargandoCaja(false);
             setCargandoClientes(false);
-            setCargandoInicialCaja(Boolean(token && userIdActual));
+            setCargandoDespacho(false);
+            setCargandoReportes(false);
+            const haySesion = Boolean(token && userIdActual);
+            setCargandoInicialCaja(haySesion);
+            setCargandoInicialClientes(haySesion);
+            setCargandoInicialDespacho(haySesion);
+            setCargandoInicialReportes(haySesion);
         }
     }, [token, userIdActual]);
 
@@ -277,9 +316,11 @@ export function CajaDataProvider({ children }) {
 
                     metaRef.current.sidebarAt = Date.now();
                     if (metaRef.current.sidebarFirma && metaRef.current.sidebarFirma !== firmaNueva) {
-                        // Algo cambió en BD (p. ej. nuevo pedido Yape o cambio de turno): invalidar snapshot completo
+                        // Algo cambió en BD: invalidar cachés dependientes
                         metaRef.current.cajaAt = 0;
                         metaRef.current.clientesAt = 0;
+                        metaRef.current.despachoAt = 0;
+                        metaRef.current.reportesAt = {};
                     }
                     metaRef.current.sidebarFirma = firmaNueva;
                     return { turno: turnoNext, pagos: pagosNext };
@@ -304,14 +345,19 @@ export function CajaDataProvider({ children }) {
             silencioso = false,
             ttlMs = CAJA_TTL_MS,
         } = {}) => {
-            if (!token || !userIdActual) return null;
+            if (!token || !userIdActual) {
+                setCargandoInicialClientes(false);
+                return null;
+            }
 
             const edad = Date.now() - metaRef.current.clientesAt;
             if (!force) {
                 if (soloSiFaltaOExpira && metaRef.current.clientesAt > 0 && edad < ttlMs) {
+                    setCargandoInicialClientes(false);
                     return null;
                 }
                 if (!soloSiFaltaOExpira && metaRef.current.clientesAt > 0 && edad < MIN_REVALIDATE_MS) {
+                    setCargandoInicialClientes(false);
                     return null;
                 }
             }
@@ -321,6 +367,7 @@ export function CajaDataProvider({ children }) {
             }
 
             const esPrimeraCarga = metaRef.current.clientesAt === 0;
+            if (esPrimeraCarga) setCargandoInicialClientes(true);
             if (!silencioso || esPrimeraCarga) {
                 setCargandoClientes(true);
             }
@@ -346,10 +393,149 @@ export function CajaDataProvider({ children }) {
                     }
                     if (userIdRef.current === reqUserId) {
                         setCargandoClientes(false);
+                        setCargandoInicialClientes(false);
                     }
                 });
 
             inflightRef.current.clientes = promesa;
+            return promesa;
+        },
+        [token, userIdActual]
+    );
+
+    const cargarContextoDespacho = useCallback(
+        async ({
+            force = false,
+            soloSiFaltaOExpira = false,
+            silencioso = false,
+            ttlMs = CAJA_TTL_MS,
+        } = {}) => {
+            if (!token || !userIdActual) {
+                setCargandoInicialDespacho(false);
+                return null;
+            }
+
+            const edad = Date.now() - metaRef.current.despachoAt;
+            if (!force) {
+                if (soloSiFaltaOExpira && metaRef.current.despachoAt > 0 && edad < ttlMs) {
+                    setCargandoInicialDespacho(false);
+                    return null;
+                }
+                if (!soloSiFaltaOExpira && metaRef.current.despachoAt > 0 && edad < MIN_REVALIDATE_MS) {
+                    setCargandoInicialDespacho(false);
+                    return null;
+                }
+            }
+
+            if (inflightRef.current.despacho) {
+                return inflightRef.current.despacho;
+            }
+
+            const esPrimeraCarga = metaRef.current.despachoAt === 0;
+            if (esPrimeraCarga) setCargandoInicialDespacho(true);
+            if (!silencioso || esPrimeraCarga) setCargandoDespacho(true);
+            setErrorDespacho(null);
+
+            const reqUserId = userIdActual;
+            const promesa = getDespachoContextoApi(token)
+                .then((resp) => {
+                    if (userIdRef.current !== reqUserId) return null;
+                    const data = resp?.data || {};
+                    const nextCtx = {
+                        fechaHoyPeru: data.fechaHoyPeru || '',
+                        vehiculos: Array.isArray(data.vehiculos) ? data.vehiculos : [],
+                        choferes: Array.isArray(data.choferes) ? data.choferes : [],
+                        pedidosDisponibles: Array.isArray(data.pedidosDisponibles) ? data.pedidosDisponibles : [],
+                        rutas: Array.isArray(data.rutas) ? data.rutas : [],
+                    };
+                    metaRef.current.despachoAt = Date.now();
+                    setContextoDespacho(nextCtx);
+                    return nextCtx;
+                })
+                .catch((err) => {
+                    if (userIdRef.current === reqUserId && !silencioso) {
+                        setErrorDespacho(err?.message || 'No se pudo cargar el contexto real de Despacho.');
+                    }
+                    return null;
+                })
+                .finally(() => {
+                    if (inflightRef.current.despacho === promesa) {
+                        inflightRef.current.despacho = null;
+                    }
+                    if (userIdRef.current === reqUserId) {
+                        setCargandoDespacho(false);
+                        setCargandoInicialDespacho(false);
+                    }
+                });
+
+            inflightRef.current.despacho = promesa;
+            return promesa;
+        },
+        [token, userIdActual]
+    );
+
+    const cargarReportePeriodo = useCallback(
+        async (
+            periodoClave = 'mes',
+            { force = false, soloSiFaltaOExpira = false, silencioso = false, ttlMs = CAJA_TTL_MS } = {}
+        ) => {
+            if (!token || !userIdActual) {
+                setCargandoInicialReportes(false);
+                return null;
+            }
+
+            const clave = String(periodoClave || 'mes').toLowerCase();
+            const fetchedAt = metaRef.current.reportesAt?.[clave] || 0;
+            const edad = Date.now() - fetchedAt;
+
+            if (!force) {
+                if (soloSiFaltaOExpira && fetchedAt > 0 && edad < ttlMs) {
+                    setCargandoInicialReportes(false);
+                    return null;
+                }
+                if (!soloSiFaltaOExpira && fetchedAt > 0 && edad < MIN_REVALIDATE_MS) {
+                    setCargandoInicialReportes(false);
+                    return null;
+                }
+            }
+
+            if (inflightRef.current.reportes[clave]) {
+                return inflightRef.current.reportes[clave];
+            }
+
+            const tieneAlgunReporte = Object.keys(metaRef.current.reportesAt || {}).length > 0;
+            if (!tieneAlgunReporte) setCargandoInicialReportes(true);
+            if (!silencioso || !tieneAlgunReporte) setCargandoReportes(true);
+            setErrorReportes(null);
+
+            const reqUserId = userIdActual;
+            const promesa = getResumenReportesApi(token, clave)
+                .then((data) => {
+                    if (userIdRef.current !== reqUserId) return null;
+                    metaRef.current.reportesAt[clave] = Date.now();
+                    setReportesPorPeriodo((prev) => ({
+                        ...prev,
+                        [clave]: data,
+                    }));
+                    return data;
+                })
+                .catch((err) => {
+                    if (userIdRef.current === reqUserId && !silencioso) {
+                        setErrorReportes(err?.message || 'No se pudo cargar el reporte real.');
+                    }
+                    return null;
+                })
+                .finally(() => {
+                    if (inflightRef.current.reportes[clave] === promesa) {
+                        delete inflightRef.current.reportes[clave];
+                    }
+                    if (userIdRef.current === reqUserId) {
+                        setCargandoReportes(false);
+                        setCargandoInicialReportes(false);
+                    }
+                });
+
+            inflightRef.current.reportes[clave] = promesa;
             return promesa;
         },
         [token, userIdActual]
@@ -362,6 +548,7 @@ export function CajaDataProvider({ children }) {
         setGastos([]);
         metaRef.current.cajaAt = ts;
         metaRef.current.sidebarAt = ts;
+        metaRef.current.reportesAt = {};
         metaRef.current.sidebarFirma = construirFirmaSidebar(turnoCreado, {
             pendientes: latestStateRef.current.yapePendientes,
             validados: latestStateRef.current.yapeValidados,
@@ -373,6 +560,8 @@ export function CajaDataProvider({ children }) {
         metaRef.current.cajaAt = 0;
         metaRef.current.sidebarAt = 0;
         metaRef.current.clientesAt = 0;
+        metaRef.current.despachoAt = 0;
+        metaRef.current.reportesAt = {};
     }, []);
 
     const prefetchPorRuta = useCallback(
@@ -382,17 +571,35 @@ export function CajaDataProvider({ children }) {
                 cargarEstadoCaja({ soloSiFaltaOExpira: true, silencioso: true });
             } else if (ruta.startsWith('/planta/clientes')) {
                 cargarClientesCaja({ soloSiFaltaOExpira: true, silencioso: true });
+            } else if (ruta.startsWith('/planta/despacho')) {
+                cargarContextoDespacho({ soloSiFaltaOExpira: true, silencioso: true });
+            } else if (ruta.startsWith('/planta/reportes')) {
+                cargarReportePeriodo('mes', { soloSiFaltaOExpira: true, silencioso: true });
             }
         },
-        [token, userIdActual, cargarEstadoCaja, cargarClientesCaja]
+        [token, userIdActual, cargarEstadoCaja, cargarClientesCaja, cargarContextoDespacho, cargarReportePeriodo]
     );
 
-    // Sincronización periódica y escucha de eventos de otros módulos (Despacho, etc.)
+    // Sincronización periódica y escucha de eventos de otros módulos
     useEffect(() => {
         if (!token || !userIdActual) return undefined;
 
         const handleEventoCaja = (event) => {
-            if (event?.detail?.origen === 'caja-local') return;
+            const origen = event?.detail?.origen;
+            if (origen === 'caja-local') {
+                metaRef.current.clientesAt = 0;
+                metaRef.current.despachoAt = 0;
+                metaRef.current.reportesAt = {};
+                return;
+            }
+            if (origen === 'despacho') {
+                metaRef.current.cajaAt = 0;
+                metaRef.current.sidebarAt = 0;
+                metaRef.current.clientesAt = 0;
+                metaRef.current.reportesAt = {};
+                sincronizarSidebarCaja({ force: true });
+                return;
+            }
             invalidarCacheCaja();
             sincronizarSidebarCaja({ force: true });
         };
@@ -429,9 +636,20 @@ export function CajaDataProvider({ children }) {
             cargandoInicialCaja,
             clientesCaja,
             cargandoClientes,
+            cargandoInicialClientes,
+            contextoDespacho,
+            cargandoDespacho,
+            cargandoInicialDespacho,
+            errorDespacho,
+            reportesPorPeriodo,
+            cargandoReportes,
+            cargandoInicialReportes,
+            errorReportes,
             cargarEstadoCaja,
             sincronizarSidebarCaja,
             cargarClientesCaja,
+            cargarContextoDespacho,
+            cargarReportePeriodo,
             aplicarTurnoAbiertoLocal,
             invalidarCacheCaja,
             prefetchPorRuta,
@@ -450,9 +668,20 @@ export function CajaDataProvider({ children }) {
             cargandoInicialCaja,
             clientesCaja,
             cargandoClientes,
+            cargandoInicialClientes,
+            contextoDespacho,
+            cargandoDespacho,
+            cargandoInicialDespacho,
+            errorDespacho,
+            reportesPorPeriodo,
+            cargandoReportes,
+            cargandoInicialReportes,
+            errorReportes,
             cargarEstadoCaja,
             sincronizarSidebarCaja,
             cargarClientesCaja,
+            cargarContextoDespacho,
+            cargarReportePeriodo,
             aplicarTurnoAbiertoLocal,
             invalidarCacheCaja,
             prefetchPorRuta,

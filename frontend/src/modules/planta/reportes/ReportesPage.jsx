@@ -3,8 +3,9 @@ import { toast } from 'sonner';
 import { RefreshCw, AlertTriangle } from 'lucide-react';
 import { obtenerPedidos, obtenerGastos } from '../../../utils/mockPedidos';
 import { useAuth } from '../../../context/AuthContext';
-import { getResumenReportesApi } from '../../../api/reportes.api';
+import { useCajaData } from '../../../context/CajaDataContext';
 import ReportesMetricsStrip from './components/ReportesMetricsStrip';
+import ReportesSkeleton from './components/ReportesSkeleton';
 import GraficoFacturacionPlano from './components/GraficoFacturacionPlano';
 import DesgloseGastosPlano from './components/DesgloseGastosPlano';
 import TablaTopClientes from './components/TablaTopClientes';
@@ -29,36 +30,31 @@ function parsearFechaRegistro(fechaStr) {
 
 export default function ReportesPage() {
     const { token, user, loading: authLoading } = useAuth();
+    const cajaData = useCajaData();
     const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
     const tieneRolReportes = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'].includes(rolUsuario));
 
     const [periodo, setPeriodo] = useState('MES'); // 'HOY' | 'SEMANA' | 'MES' | 'TODO'
-    const [reporteBackend, setReporteBackend] = useState(null);
-    const [cargando, setCargando] = useState(false);
-    const [errorBackend, setErrorBackend] = useState(null);
+    const periodoClave = PERIODO_MAP[periodo] || 'mes';
+    const reporteBackend = cajaData?.reportesPorPeriodo?.[periodoClave] || null;
+    const cargando = Boolean(cajaData?.cargandoReportes);
+    const cargandoInicial = Boolean(tieneRolReportes && cajaData?.cargandoInicialReportes);
+    const errorBackend = cajaData?.errorReportes || null;
+    const cargarReportePeriodo = cajaData?.cargarReportePeriodo;
 
     // Fallback preview local SOLO cuando no hay sesión autenticada
     const [pedidosLocal, setPedidosLocal] = useState(() => obtenerPedidos());
     const [gastosLocal, setGastosLocal] = useState(() => obtenerGastos());
 
     const cargarReporteBackend = useCallback(async () => {
-        if (!token || !tieneRolReportes) return;
-        setCargando(true);
-        setErrorBackend(null);
-        try {
-            const data = await getResumenReportesApi(token, PERIODO_MAP[periodo] || 'mes');
-            setReporteBackend(data);
-        } catch (err) {
-            setErrorBackend(err.message || 'No se pudo cargar el reporte real.');
-        } finally {
-            setCargando(false);
-        }
-    }, [token, tieneRolReportes, periodo]);
+        if (!token || !tieneRolReportes || !cargarReportePeriodo) return;
+        await cargarReportePeriodo(periodoClave, { force: true });
+    }, [token, tieneRolReportes, cargarReportePeriodo, periodoClave]);
 
     useEffect(() => {
         if (authLoading) return;
         if (tieneRolReportes) {
-            cargarReporteBackend();
+            cargarReportePeriodo?.(periodoClave, { soloSiFaltaOExpira: true, silencioso: true });
             return undefined;
         }
         if (token) return undefined;
@@ -72,7 +68,7 @@ export default function ReportesPage() {
             window.removeEventListener('starlife_pedidos_updated', cargar);
             window.removeEventListener('starlife_gastos_updated', cargar);
         };
-    }, [authLoading, tieneRolReportes, token, cargarReporteBackend]);
+    }, [authLoading, tieneRolReportes, token, cargarReportePeriodo, periodoClave]);
 
     const pedidosFiltradosLocal = useMemo(() => {
         if (token) return [];
@@ -172,6 +168,10 @@ export default function ReportesPage() {
         URL.revokeObjectURL(url);
         toast.success('Reporte consolidado descargado en formato CSV.');
     };
+
+    if (cargandoInicial) {
+        return <ReportesSkeleton />;
+    }
 
     return (
         <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">

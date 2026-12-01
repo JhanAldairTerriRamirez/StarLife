@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { toast } from 'sonner';
 import { RefreshCw, AlertTriangle, Eye } from 'lucide-react';
 import DespachoMetricsStrip from './components/DespachoMetricsStrip';
+import DespachoSkeleton from './components/DespachoSkeleton';
 import SubpanelLiquidacionRuta from './components/SubpanelLiquidacionRuta';
 import ModalNuevaRuta from './components/ModalNuevaRuta';
 import StatusBadge from '../../../components/ui/StatusBadge';
@@ -9,7 +10,8 @@ import Button from '../../../components/ui/Button';
 import { formatearSoles, formatearFechaCorta } from '../../../utils/formatters';
 import { FIGMA_ICONS } from '../../../assets/figma';
 import { useAuth } from '../../../context/AuthContext';
-import { getDespachoContextoApi, crearRutaDespachoApi } from '../../../api/logistica.api';
+import { useCajaData } from '../../../context/CajaDataContext';
+import { crearRutaDespachoApi } from '../../../api/logistica.api';
 import { liquidarRutaApi } from '../../../api/caja.api';
 import { normalizarRutaDespacho } from './utils/despachoHelpers';
 
@@ -75,20 +77,24 @@ function leerRutasPreviewLocal() {
 
 export default function DespachoPage() {
     const { token, user, loading: authLoading } = useAuth();
+    const cajaData = useCajaData();
     const rolUsuario = user?.rol?.nombre_rol || user?.rol || '';
     const tieneRolDespacho = Boolean(token && ['ADMINISTRADOR', 'SUPERVISOR_PLANTA', 'CAJERO'].includes(rolUsuario));
     const sesionSinPermiso = Boolean(token && !tieneRolDespacho);
 
     const [rutasLocal, setRutasLocal] = useState(leerRutasPreviewLocal);
-    const [contextoBackend, setContextoBackend] = useState({
+    const contextoBackend = cajaData?.contextoDespacho || {
         fechaHoyPeru: '',
         vehiculos: [],
         choferes: [],
         pedidosDisponibles: [],
         rutas: [],
-    });
-    const [cargandoBackend, setCargandoBackend] = useState(false);
-    const [errorBackend, setErrorBackend] = useState(null);
+    };
+    const cargandoBackend = Boolean(cajaData?.cargandoDespacho);
+    const cargandoInicial = Boolean(tieneRolDespacho && cajaData?.cargandoInicialDespacho);
+    const errorBackend = cajaData?.errorDespacho || null;
+    const cargarContextoDespacho = cajaData?.cargarContextoDespacho;
+
     const [guardandoRuta, setGuardandoRuta] = useState(false);
     const operacionActivaRef = useRef(false);
 
@@ -97,38 +103,26 @@ export default function DespachoPage() {
     const [modalNuevaRutaOpen, setModalNuevaRutaOpen] = useState(false);
 
     const cargarDespachoBackend = useCallback(async () => {
-        if (!token || !tieneRolDespacho) return;
-        setCargandoBackend(true);
-        setErrorBackend(null);
-        try {
-            const resp = await getDespachoContextoApi(token);
-            const data = resp?.data || {};
-            const listaRutas = Array.isArray(data.rutas) ? data.rutas : [];
-            setContextoBackend({
-                fechaHoyPeru: data.fechaHoyPeru || '',
-                vehiculos: Array.isArray(data.vehiculos) ? data.vehiculos : [],
-                choferes: Array.isArray(data.choferes) ? data.choferes : [],
-                pedidosDisponibles: Array.isArray(data.pedidosDisponibles) ? data.pedidosDisponibles : [],
-                rutas: listaRutas,
-            });
-            setFilaExpandidaId((prev) =>
-                prev && listaRutas.some((r) => r.idHojaRuta === prev) ? prev : listaRutas[0]?.idHojaRuta || null
-            );
-        } catch (err) {
-            setErrorBackend(err?.message || 'No se pudo cargar el contexto real de Despacho.');
-        } finally {
-            setCargandoBackend(false);
-        }
-    }, [token, tieneRolDespacho]);
+        if (!token || !tieneRolDespacho || !cargarContextoDespacho) return;
+        await cargarContextoDespacho({ force: true });
+    }, [token, tieneRolDespacho, cargarContextoDespacho]);
 
     useEffect(() => {
         if (authLoading) return;
         if (tieneRolDespacho) {
-            cargarDespachoBackend();
+            cargarContextoDespacho?.({ soloSiFaltaOExpira: true, silencioso: true });
         } else if (!token) {
             setFilaExpandidaId((prev) => prev ?? rutasLocal[0]?.id ?? null);
         }
-    }, [authLoading, tieneRolDespacho, token, cargarDespachoBackend]);
+    }, [authLoading, tieneRolDespacho, token, cargarContextoDespacho]);
+
+    useEffect(() => {
+        if (!tieneRolDespacho) return;
+        const lista = contextoBackend.rutas || [];
+        setFilaExpandidaId((prev) =>
+            prev && lista.some((r) => r.idHojaRuta === prev) ? prev : lista[0]?.idHojaRuta || null
+        );
+    }, [tieneRolDespacho, contextoBackend.rutas]);
 
     // Persistir localStorage SOLO en modo vista previa local (sin sesión conectada); nunca sobrescribir al autenticar
     useEffect(() => {
@@ -275,6 +269,10 @@ export default function DespachoPage() {
     const etiquetaFechaJornada = tieneRolDespacho && contextoBackend.fechaHoyPeru
         ? `Jornada: ${formatearFechaCorta(`${contextoBackend.fechaHoyPeru}T12:00:00`)}`
         : 'Vista previa local';
+
+    if (cargandoInicial) {
+        return <DespachoSkeleton />;
+    }
 
     return (
         <div className="w-full space-y-[20px] animate-in fade-in duration-150 pb-[48px]">
