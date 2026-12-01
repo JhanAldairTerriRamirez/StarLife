@@ -317,7 +317,7 @@ export default function DetallePedidoDrawer({
         <>
             {createPortal(
                 <div
-                    className="fixed inset-0 z-50 overflow-hidden"
+                    className="fixed inset-0 z-[100] overflow-hidden"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="detalle-pedido-drawer-titulo"

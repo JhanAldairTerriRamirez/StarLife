@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, AlertCircle, Maximize2 } from 'lucide-react';
 import { esYapePagado } from '../../../../utils/mockPedidos';
 import { formatearSoles } from '../../../../utils/formatters';
@@ -500,74 +501,78 @@ export default function BandejaValidacionYape({
             </div>
 
             {/* Modal de Rechazo */}
-            {mostrarRechazoModal && (
-                <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-[8px] border border-[#e2e8f0] max-w-sm w-full p-4 space-y-3">
-                        <div className="flex items-center gap-2 text-rose-700 font-semibold text-sm">
-                            <AlertCircle className="w-4 h-4" />
-                            <span>Rechazar comprobante</span>
-                        </div>
-                        <p className="text-xs text-slate-600">
-                            Indica el motivo por el cual no se valida el pago del pedido{' '}
-                            <strong>{pedidoSeleccionado?.codigo}</strong>:
-                        </p>
-                        <select
-                            value={motivoRechazo}
-                            onChange={(e) => setMotivoRechazo(e.target.value)}
-                            className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs text-slate-900 bg-white"
-                        >
-                            <option value="Comprobante ilegible o no recibido">Comprobante ilegible o no recibido</option>
-                            <option value="Monto del voucher no coincide con el pedido">Monto no coincide con el total</option>
-                            <option value="Destinatario del pago incorrecto">Destinatario del pago incorrecto</option>
-                            <option value="Código de operación duplicado o falso">Operación duplicada o falsa</option>
-                        </select>
-                        <div className="flex justify-end gap-2 pt-2">
-                            <button
-                                type="button"
-                                onClick={() => setMostrarRechazoModal(false)}
-                                className="h-8 px-3 rounded-[8px] border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+            {mostrarRechazoModal &&
+                createPortal(
+                    <div className="fixed inset-0 z-[100] bg-[rgba(15,23,42,0.45)] backdrop-blur-[2px] flex items-center justify-center p-4">
+                        <div className="bg-white rounded-[8px] border border-[#e2e8f0] max-w-sm w-full p-4 space-y-3 shadow-xl">
+                            <div className="flex items-center gap-2 text-rose-700 font-semibold text-sm">
+                                <AlertCircle className="w-4 h-4" />
+                                <span>Rechazar comprobante</span>
+                            </div>
+                            <p className="text-xs text-slate-600">
+                                Indica el motivo por el cual no se valida el pago del pedido{' '}
+                                <strong>{pedidoSeleccionado?.codigo}</strong>:
+                            </p>
+                            <select
+                                value={motivoRechazo}
+                                onChange={(e) => setMotivoRechazo(e.target.value)}
+                                className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs text-slate-900 bg-white"
                             >
-                                Cancelar
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleConfirmarRechazo}
-                                className="h-8 px-3 rounded-[8px] bg-rose-700 hover:bg-rose-600 active:bg-rose-800 text-white text-xs font-semibold shadow-2xs active:scale-[0.98] transition-all cursor-pointer"
-                            >
-                                Confirmar rechazo
-                            </button>
+                                <option value="Comprobante ilegible o no recibido">Comprobante ilegible o no recibido</option>
+                                <option value="Monto del voucher no coincide con el pedido">Monto no coincide con el total</option>
+                                <option value="Destinatario del pago incorrecto">Destinatario del pago incorrecto</option>
+                                <option value="Código de operación duplicado o falso">Operación duplicada o falsa</option>
+                            </select>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setMostrarRechazoModal(false)}
+                                    className="h-8 px-3 rounded-[8px] border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleConfirmarRechazo}
+                                    className="h-8 px-3 rounded-[8px] bg-rose-700 hover:bg-rose-600 active:bg-rose-800 text-white text-xs font-semibold shadow-2xs active:scale-[0.98] transition-all cursor-pointer"
+                                >
+                                    Confirmar rechazo
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
 
             {/* Modal de Zoom de Imagen */}
-            {modalZoomFoto && (
-                <div
-                    onClick={() => setModalZoomFoto(null)}
-                    className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
-                >
+            {modalZoomFoto &&
+                createPortal(
                     <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="bg-white rounded-[8px] p-3 max-w-xl w-full space-y-2 border border-slate-200"
+                        onClick={() => setModalZoomFoto(null)}
+                        className="fixed inset-0 z-[100] bg-[rgba(15,23,42,0.55)] backdrop-blur-[2px] flex items-center justify-center p-4"
                     >
-                        <div className="flex justify-between items-center text-xs font-semibold text-slate-800">
-                            <span>Comprobante {pedidoSeleccionado?.codigo}</span>
-                            <button
-                                onClick={() => setModalZoomFoto(null)}
-                                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="bg-white rounded-[8px] p-3 max-w-xl w-full space-y-2 border border-slate-200 shadow-xl"
+                        >
+                            <div className="flex justify-between items-center text-xs font-semibold text-slate-800">
+                                <span>Comprobante {pedidoSeleccionado?.codigo}</span>
+                                <button
+                                    onClick={() => setModalZoomFoto(null)}
+                                    className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                            <img
+                                src={modalZoomFoto}
+                                alt="Comprobante ampliado"
+                                className="max-h-[70vh] w-auto mx-auto object-contain rounded"
+                            />
                         </div>
-                        <img
-                            src={modalZoomFoto}
-                            alt="Comprobante ampliado"
-                            className="max-h-[70vh] w-auto mx-auto object-contain rounded"
-                        />
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 }

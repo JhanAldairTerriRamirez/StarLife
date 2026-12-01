@@ -1,19 +1,33 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { formatearSoles } from '../../../../utils/formatters';
 import StatusBadge from '../../../../components/ui/StatusBadge';
 import { FIGMA_ICONS } from '../../../../assets/figma';
 
 export default function FichaClienteFlyout({ cliente, onClose }) {
+    useEffect(() => {
+        if (!cliente) return undefined;
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') onClose?.();
+        };
+        document.body.style.overflow = 'hidden';
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.body.style.overflow = 'unset';
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [cliente, onClose]);
+
     if (!cliente) return null;
 
     const custodia = Number(cliente.envasesCustodia) || 0;
     const bonificaciones = Number(cliente.saldoRecargasBonificacion) || 0;
     const historial = Array.isArray(cliente.historialPedidos) ? cliente.historialPedidos : [];
 
-    return (
+    const flyout = (
         <div
-            className="fixed inset-0 z-50 overflow-hidden bg-[rgba(15,23,42,0.4)] backdrop-blur-[2px] flex justify-end"
+            className="fixed inset-0 z-[100] overflow-hidden bg-[rgba(15,23,42,0.45)] backdrop-blur-[2px] flex justify-end"
             onClick={onClose}
         >
             <aside
@@ -189,4 +203,10 @@ export default function FichaClienteFlyout({ cliente, onClose }) {
             </aside>
         </div>
     );
+
+    if (typeof document !== 'undefined') {
+        return createPortal(flyout, document.body);
+    }
+
+    return flyout;
 }

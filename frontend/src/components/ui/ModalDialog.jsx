@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import useFocusTrap from '../../hooks/useFocusTrap';
 import { FIGMA_ICONS } from '../../assets/figma';
 
@@ -42,9 +43,9 @@ export default function ModalDialog({
 
     if (!isOpen) return null;
 
-    return (
+    const modalContent = (
         <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[rgba(15,23,42,0.4)] backdrop-blur-[2px] transition-opacity duration-140"
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[rgba(15,23,42,0.45)] backdrop-blur-[2px] transition-opacity duration-140"
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-title"
@@ -85,4 +86,10 @@ export default function ModalDialog({
             </div>
         </div>
     );
+
+    if (typeof document !== 'undefined') {
+        return createPortal(modalContent, document.body);
+    }
+
+    return modalContent;
 }
