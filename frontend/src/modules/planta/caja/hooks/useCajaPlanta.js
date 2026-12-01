@@ -92,9 +92,9 @@ export function useCajaPlanta() {
 
     const todosPagosDigitales = useMemo(() => [...yapePendientes, ...yapeValidados], [yapePendientes, yapeValidados]);
     const pedidoSeleccionado = useMemo(() => {
-        if (!pedidoSeleccionadoId) return yapePendientes[0] || yapeValidados[0] || null;
-        return todosPagosDigitales.find((p) => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId) || yapePendientes[0] || null;
-    }, [todosPagosDigitales, pedidoSeleccionadoId, yapePendientes, yapeValidados]);
+        if (!pedidoSeleccionadoId) return null;
+        return todosPagosDigitales.find((p) => p.id === pedidoSeleccionadoId || p.codigo === pedidoSeleccionadoId) || null;
+    }, [todosPagosDigitales, pedidoSeleccionadoId]);
 
     // Acciones reales Parte 2 (Apertura, Gasto con requestId, Anulación)
     const abrirNuevoTurno = useCallback(

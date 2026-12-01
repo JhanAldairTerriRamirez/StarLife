@@ -33,6 +33,12 @@ export default function BandejaValidacionYape({
 
     const listaActiva = subTab === 'pendientes' ? pedidosPendientes : pedidosValidados;
 
+    const pedidoDetalle =
+        pedidoSeleccionado &&
+        listaActiva.some((p) => p.id === pedidoSeleccionado.id || (p.codigo && p.codigo === pedidoSeleccionado.codigo))
+            ? pedidoSeleccionado
+            : null;
+
     const listaFiltrada = listaActiva.filter((p) => {
         if (!filtroTexto.trim()) return true;
         const q = filtroTexto.toLowerCase().trim();
@@ -45,26 +51,31 @@ export default function BandejaValidacionYape({
         );
     });
 
-    const fotoActual = pedidoSeleccionado
-        ? voucherFotoLocal[pedidoSeleccionado.id || pedidoSeleccionado.codigo] || pedidoSeleccionado.voucherUrl || null
+    const fotoActual = pedidoDetalle
+        ? voucherFotoLocal[pedidoDetalle.id || pedidoDetalle.codigo] || pedidoDetalle.voucherUrl || null
         : null;
 
     useEffect(() => {
-        if (pedidoSeleccionado && !estaValidadoDigital(pedidoSeleccionado)) {
-            setCodigoOperacionInput(pedidoSeleccionado.codigoOperacion || '');
+        if (pedidoDetalle && !estaValidadoDigital(pedidoDetalle)) {
+            setCodigoOperacionInput(pedidoDetalle.codigoOperacion || '');
             setErrorValidacion('');
             inputCodigoRef.current?.focus({ preventScroll: true });
+        } else if (!pedidoDetalle) {
+            setCodigoOperacionInput('');
+            setErrorValidacion('');
+            setMostrarRechazoModal(false);
+            setModalZoomFoto(null);
         }
-    }, [pedidoSeleccionado]);
+    }, [pedidoDetalle]);
 
     const guardarImagenVoucher = (file) => {
-        if (!file || !pedidoSeleccionado) return;
+        if (!file || !pedidoDetalle) return;
         const reader = new FileReader();
         reader.onload = (e) => {
             const base64 = e.target.result;
             setVoucherFotoLocal((prev) => ({
                 ...prev,
-                [pedidoSeleccionado.id || pedidoSeleccionado.codigo]: base64
+                [pedidoDetalle.id || pedidoDetalle.codigo]: base64
             }));
         };
         reader.readAsDataURL(file);
@@ -89,7 +100,7 @@ export default function BandejaValidacionYape({
 
     const handleConfirmar = async (e) => {
         e?.preventDefault();
-        if (!pedidoSeleccionado || !turnoAbierto || guardando) return;
+        if (!pedidoDetalle || !turnoAbierto || guardando) return;
         const opFinal = (codigoOperacionInputRef.current || codigoOperacionInput).trim();
         if (!/^[A-Za-z0-9-]{6,}$/.test(opFinal) || ['undefined', 'null', 'nullnull'].includes(opFinal.toLowerCase())) {
             setErrorValidacion('El código de operación debe ser estrictamente alfanumérico y tener al menos 6 caracteres.');
@@ -97,7 +108,7 @@ export default function BandejaValidacionYape({
         }
         setErrorValidacion('');
         try {
-            const ok = await onValidarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, opFinal);
+            const ok = await onValidarPago(pedidoDetalle.id || pedidoDetalle.codigo, opFinal);
             if (ok !== false) {
                 setCodigoOperacionInput('');
             }
@@ -112,7 +123,7 @@ export default function BandejaValidacionYape({
     // Atajos de teclado de planta: [Ctrl+Enter] Aprobar / [Alt+R] Rechazar
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (pedidoSeleccionado && !estaValidadoDigital(pedidoSeleccionado)) {
+            if (pedidoDetalle && !estaValidadoDigital(pedidoDetalle)) {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();
                     handleConfirmarRef.current();
@@ -124,11 +135,11 @@ export default function BandejaValidacionYape({
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [pedidoSeleccionado]);
+    }, [pedidoDetalle]);
 
     const handleConfirmarRechazo = async () => {
-        if (!pedidoSeleccionado || guardando) return;
-        await onRechazarPago(pedidoSeleccionado.id || pedidoSeleccionado.codigo, motivoRechazo);
+        if (!pedidoDetalle || guardando) return;
+        await onRechazarPago(pedidoDetalle.id || pedidoDetalle.codigo, motivoRechazo);
         setMostrarRechazoModal(false);
     };
 
@@ -150,7 +161,10 @@ export default function BandejaValidacionYape({
                     <div className="flex items-center gap-[4px] bg-[#f1f5f9] p-[4px] rounded-[999px] text-[12px] leading-[16px] border border-[rgba(226,232,240,0.8)] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.03)]">
                         <button
                             type="button"
-                            onClick={() => setSubTab('pendientes')}
+                            onClick={() => {
+                                setSubTab('pendientes');
+                                onSeleccionarPedido?.(null);
+                            }}
                             className={`flex-1 py-[6px] px-[12px] rounded-[999px] transition-all text-center cursor-pointer ${
                                 subTab === 'pendientes'
                                     ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
@@ -161,7 +175,10 @@ export default function BandejaValidacionYape({
                         </button>
                         <button
                             type="button"
-                            onClick={() => setSubTab('validados')}
+                            onClick={() => {
+                                setSubTab('validados');
+                                onSeleccionarPedido?.(null);
+                            }}
                             className={`flex-1 py-[6px] px-[12px] rounded-[999px] transition-all text-center cursor-pointer ${
                                 subTab === 'validados'
                                     ? 'bg-white text-[#0f172a] font-semibold shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] border border-[rgba(226,232,240,0.8)]'
@@ -205,8 +222,8 @@ export default function BandejaValidacionYape({
                     ) : (
                         listaFiltrada.map((item) => {
                             const isSelected =
-                                pedidoSeleccionado &&
-                                (pedidoSeleccionado.id === item.id || pedidoSeleccionado.codigo === item.codigo);
+                                pedidoDetalle &&
+                                (pedidoDetalle.id === item.id || pedidoDetalle.codigo === item.codigo);
                             const esPagado = estaValidadoDigital(item);
 
                             return (
@@ -271,7 +288,7 @@ export default function BandejaValidacionYape({
 
             {/* PANEL DETALLE (7 cols) */}
             <div className="md:col-span-7 flex flex-col justify-between bg-white min-h-[560px]">
-                {pedidoSeleccionado ? (
+                {pedidoDetalle ? (
                     <>
                         {/* Cabecera del detalle */}
                         <div className="p-[16px] border-b border-[#e2e8f0]">
@@ -279,34 +296,34 @@ export default function BandejaValidacionYape({
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-[8px]">
                                         <span className="text-[14px] leading-[20px] font-bold text-[#0f172a]">
-                                            {pedidoSeleccionado.codigo}
+                                            {pedidoDetalle.codigo}
                                         </span>
                                         <span className="text-[#cbd5e1] text-[16px] leading-[24px]">·</span>
                                         <span className="text-[12px] leading-[16px] text-[#475569]">
-                                            Turno: {pedidoSeleccionado.turno || 'Mañana'}
+                                            Turno: {pedidoDetalle.turno || 'Mañana'}
                                         </span>
                                     </div>
                                     <h2
                                         className="font-heading text-[16px] leading-[24px] tracking-[-0.4px] font-semibold text-[#0f172a] mt-[2px] break-words"
-                                        title={pedidoSeleccionado.negocio || 'Cliente'}
+                                        title={pedidoDetalle.negocio || 'Cliente'}
                                     >
-                                        {pedidoSeleccionado.negocio || 'Cliente'}
+                                        {pedidoDetalle.negocio || 'Cliente'}
                                     </h2>
                                     <p
                                         className="text-[14px] leading-[20px] text-[#64748b] truncate"
-                                        title={pedidoSeleccionado.direccion || 'Entrega en planta / ruta'}
+                                        title={pedidoDetalle.direccion || 'Entrega en planta / ruta'}
                                     >
-                                        {pedidoSeleccionado.direccion || 'Entrega en planta / ruta'}
+                                        {pedidoDetalle.direccion || 'Entrega en planta / ruta'}
                                     </p>
                                 </div>
 
                                 <div className="text-right shrink-0">
                                     <span className="text-[12px] leading-[16px] text-[#64748b] block">Total a validar</span>
                                     <span className="font-sans font-bold tabular-nums text-right text-[20px] leading-[28px] text-[#0f172a] block">
-                                        {formatearSoles(pedidoSeleccionado.total || 0)}
+                                        {formatearSoles(pedidoDetalle.total || 0)}
                                     </span>
                                     <span className="text-[12px] leading-[16px] text-[#64748b] block">
-                                        {pedidoSeleccionado.cantidad} bidones de 20L
+                                        {pedidoDetalle.cantidad} bidones de 20L
                                     </span>
                                 </div>
                             </div>
@@ -322,13 +339,13 @@ export default function BandejaValidacionYape({
                                     <div className="flex justify-between pt-[2px]">
                                         <span className="text-[#64748b]">Contacto:</span>
                                         <span className="font-medium text-[#1e293b]">
-                                            {pedidoSeleccionado.encargado || 'Titular'}
+                                            {pedidoDetalle.encargado || 'Titular'}
                                         </span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="text-[#64748b]">Teléfono:</span>
                                         <span className="font-medium text-[#1e293b] tabular-nums">
-                                            {pedidoSeleccionado.telefono || 'Sin teléfono'}
+                                            {pedidoDetalle.telefono || 'Sin teléfono'}
                                         </span>
                                     </div>
                                     <div className="flex justify-between">
@@ -350,8 +367,8 @@ export default function BandejaValidacionYape({
                                         </p>
                                     </div>
                                     <a
-                                        href={`https://wa.me/51${(pedidoSeleccionado.telefono || '942909367').replace(/\D/g, '')}?text=${encodeURIComponent(
-                                            `Hola ${pedidoSeleccionado.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar tu pedido ${pedidoSeleccionado.codigo} por S/ ${(Number(pedidoSeleccionado.total) || 0).toFixed(2)}, confírmanos tu constancia de pago o N° de operación.`
+                                        href={`https://wa.me/51${(pedidoDetalle.telefono || '942909367').replace(/\D/g, '')}?text=${encodeURIComponent(
+                                            `Hola ${pedidoDetalle.negocio || 'Cliente'}, te saludamos de Planta StarLife. Para autorizar tu pedido ${pedidoDetalle.codigo} por S/ ${(Number(pedidoDetalle.total) || 0).toFixed(2)}, confírmanos tu constancia de pago o N° de operación.`
                                         )}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
@@ -425,7 +442,7 @@ export default function BandejaValidacionYape({
 
                         {/* Pie de acciones principales */}
                         <div className="p-[12px] border-t border-[#e2e8f0] bg-[#f8fafc] space-y-[8px]">
-                            {!estaValidadoDigital(pedidoSeleccionado) ? (
+                            {!estaValidadoDigital(pedidoDetalle) ? (
                                 <form onSubmit={handleConfirmar} className="space-y-[8px]">
                                     <div className="flex flex-col sm:flex-row gap-[8px]">
                                         <div className="flex-1">
@@ -482,7 +499,7 @@ export default function BandejaValidacionYape({
                                     <span className="font-medium">
                                         Pago validado · N° Operación:{' '}
                                         <strong className="tabular-nums">
-                                            #{pedidoSeleccionado.codigoOperacion || 'S/N'}
+                                            #{pedidoDetalle.codigoOperacion || 'S/N'}
                                         </strong>
                                     </span>
                                     <span className="font-semibold text-emerald-900">Despacho autorizado</span>
@@ -511,7 +528,7 @@ export default function BandejaValidacionYape({
                             </div>
                             <p className="text-xs text-slate-600">
                                 Indica el motivo por el cual no se valida el pago del pedido{' '}
-                                <strong>{pedidoSeleccionado?.codigo}</strong>:
+                                <strong>{pedidoDetalle?.codigo}</strong>:
                             </p>
                             <select
                                 value={motivoRechazo}
@@ -556,7 +573,7 @@ export default function BandejaValidacionYape({
                             className="bg-white rounded-[8px] p-3 max-w-xl w-full space-y-2 border border-slate-200 shadow-xl"
                         >
                             <div className="flex justify-between items-center text-xs font-semibold text-slate-800">
-                                <span>Comprobante {pedidoSeleccionado?.codigo}</span>
+                                <span>Comprobante {pedidoDetalle?.codigo}</span>
                                 <button
                                     onClick={() => setModalZoomFoto(null)}
                                     className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
