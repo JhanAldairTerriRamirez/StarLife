@@ -23,15 +23,8 @@ function pluralizar(n, singular, plural) {
 
 function describirPedidoCorto(ped) {
     if (!ped) return '0 bidones';
-    const recargas = Number(ped.llenosRecargas || 0);
-    const nuevos = Number(ped.envasesNuevosComprados || 0);
-    if (recargas > 0 && nuevos > 0) {
-        return `${pluralizar(recargas, 'recarga', 'recargas')} y ${pluralizar(nuevos, 'envase nuevo', 'envases nuevos')}`;
-    }
-    if (nuevos > 0) {
-        return pluralizar(nuevos, 'bidón nuevo', 'bidones nuevos');
-    }
-    return pluralizar(recargas, 'bidón', 'bidones');
+    const totalBidones = Number(ped.llenosRecargas || 0) || Number(ped.envasesNuevosComprados || 0);
+    return pluralizar(totalBidones, 'bidón', 'bidones');
 }
 
 function obtenerEtiquetaEstadoPedido(ped) {
