@@ -203,77 +203,85 @@ export default function BandejaValidacionYape({
                 </div>
 
                 {/* Lista de comprobantes o Estado Vacío */}
-                <div className="flex-1 overflow-y-auto max-h-[460px] px-[12px] pb-[14px] space-y-[8px] flex flex-col">
+                <div className="flex-1 overflow-y-auto max-h-[460px] px-[14px] pb-[14px] space-y-[10px] flex flex-col">
                     {listaFiltrada.length === 0 ? (
-                        <div className="flex-1 rounded-[12px] bg-[#f8fafc]/80 border border-[#e2e8f0]/70 flex items-center justify-center p-[24px]">
-                            <EmptyState
-                                variant="complete"
-                                title={subTab === 'pendientes' ? '¡No hay pagos pendientes por validar!' : 'Sin comprobantes validados'}
-                                description={
-                                    subTab === 'pendientes'
-                                        ? 'No hay comprobantes pendientes de validación.'
-                                        : 'No se encontraron comprobantes validados.'
-                                }
-                            />
-                        </div>
+                        <EmptyState
+                            variant="complete"
+                            title={subTab === 'pendientes' ? '¡No hay pagos pendientes por validar!' : 'Sin comprobantes validados'}
+                            description={
+                                subTab === 'pendientes'
+                                    ? 'No hay comprobantes pendientes de validación.'
+                                    : 'No se encontraron comprobantes validados.'
+                            }
+                            className="flex-1 px-[20px] py-[40px]"
+                        />
                     ) : (
                         listaFiltrada.map((item) => {
                             const isSelected =
                                 pedidoDetalle &&
                                 (pedidoDetalle.id === item.id || pedidoDetalle.codigo === item.codigo);
                             const esPagado = estaValidadoDigital(item);
+                            const metaSecundaria =
+                                (item.telefono && item.telefono.trim()) ||
+                                (item.metodoPago ? `Pago por ${item.metodoPago}` : 'Pago digital');
 
                             return (
                                 <button
                                     key={item.id || item.codigo}
                                     type="button"
                                     onClick={() => onSeleccionarPedido(item.id || item.codigo)}
-                                    className={`w-full text-left p-[12px] rounded-[10px] border transition-all cursor-pointer block ${
+                                    className={`w-full text-left p-[14px] rounded-[12px] border transition-all duration-150 cursor-pointer block space-y-[8px] ${
                                         isSelected
-                                            ? 'bg-[#f0f9ff] border-[#7dd3fc] shadow-[0px_1px_3px_0px_rgba(3,105,161,0.08)]'
-                                            : 'bg-[#f8fafc]/80 border-[#e2e8f0]/80 hover:bg-white hover:border-[#cbd5e1] hover:shadow-[0px_1px_2px_0px_rgba(15,23,42,0.04)]'
+                                            ? 'bg-[#f0f9ff]/90 border-[#0369a1] ring-1 ring-[#0369a1]/20 shadow-[0px_2px_8px_0px_rgba(3,105,161,0.10)]'
+                                            : 'bg-white border-[#dce5ef] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.05)] hover:border-[#94a3b8] hover:shadow-[0px_3px_10px_0px_rgba(15,23,42,0.07)]'
                                     }`}
                                 >
-                                    <div className="flex items-start justify-between gap-[8px]">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-[6px]">
-                                                <span className="font-semibold text-[12px] leading-[16px] text-[#0f172a]">
-                                                    {item.codigo}
-                                                </span>
-                                                <span className="text-[12px] leading-[16px] text-[#64748b]">
-                                                    {item.fecha || 'Hoy'}
-                                                </span>
-                                            </div>
-                                            <p
-                                                className="text-[14px] leading-[20px] font-medium text-[#1e293b] truncate mt-[2px]"
-                                                title={item.negocio || item.encargado || 'Cliente'}
-                                            >
-                                                {item.negocio || item.encargado || 'Cliente'}
-                                            </p>
+                                    <div className="flex items-center justify-between gap-[8px]">
+                                        <div className="flex items-center gap-[6px] min-w-0">
+                                            <span className="font-bold text-[13px] leading-[18px] text-[#0f172a] tracking-[-0.1px]">
+                                                {item.codigo}
+                                            </span>
+                                            <span className="text-[#cbd5e1] text-[12px]" aria-hidden="true">·</span>
+                                            <span className="text-[12px] leading-[16px] text-[#64748b] truncate">
+                                                {item.fecha || 'Hoy'}
+                                            </span>
                                         </div>
 
-                                        <div className="text-right shrink-0">
-                                            <span className="font-sans font-semibold tabular-nums text-right text-[14px] leading-[20px] text-[#0f172a] block">
-                                                {formatearSoles(item.total || 0)}
-                                            </span>
-                                            <span className="text-[12px] leading-[16px] text-[#64748b] block">
-                                                {item.cantidad} {Number(item.cantidad) === 1 ? 'bidón' : 'bidones'}
-                                            </span>
-                                        </div>
+                                        <span className="font-sans font-bold tabular-nums text-[15px] leading-[20px] text-[#0f172a] shrink-0">
+                                            {formatearSoles(item.total || 0)}
+                                        </span>
                                     </div>
 
-                                    <div className="mt-[6px] flex items-center justify-between text-[12px] leading-[16px]">
-                                        <span className="text-[#64748b] truncate max-w-[170px]">
-                                            {item.telefono}
+                                    <div className="flex items-center justify-between gap-[12px]">
+                                        <p
+                                            className="text-[14px] leading-[20px] font-semibold text-[#1e293b] truncate min-w-0"
+                                            title={item.negocio || item.encargado || 'Cliente'}
+                                        >
+                                            {item.negocio || item.encargado || 'Cliente'}
+                                        </p>
+                                        <span className="text-[12px] leading-[16px] text-[#64748b] tabular-nums shrink-0">
+                                            {item.cantidad} {Number(item.cantidad) === 1 ? 'bidón' : 'bidones'}
+                                        </span>
+                                    </div>
+
+                                    <div className="pt-[8px] border-t border-[#f1f5f9] flex items-center justify-between gap-[8px] text-[12px] leading-[16px]">
+                                        <span className="text-[#64748b] truncate min-w-0 tabular-nums">
+                                            {metaSecundaria}
                                         </span>
                                         <span
-                                            className={`px-[8px] py-[2px] rounded-[6px] text-[12px] leading-[16px] font-medium border ${
+                                            className={`inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-[6px] text-[12px] leading-[16px] font-semibold border shrink-0 tabular-nums ${
                                                 esPagado
-                                                    ? 'bg-white text-[#334155] border-[#e2e8f0]'
-                                                    : 'bg-[#fffbeb] text-[#92400e] border-[#fde68a]'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : 'bg-amber-50 text-amber-800 border-amber-200'
                                             }`}
                                         >
-                                            {esPagado ? `Op #${item.codigoOperacion || 'OK'}` : 'Por validar'}
+                                            <span
+                                                className={`size-[6px] rounded-full ${
+                                                    esPagado ? 'bg-emerald-500' : 'bg-amber-500'
+                                                }`}
+                                                aria-hidden="true"
+                                            />
+                                            <span>{esPagado ? `Op #${item.codigoOperacion || 'OK'}` : 'Por validar'}</span>
                                         </span>
                                     </div>
                                 </button>
@@ -505,15 +513,12 @@ export default function BandejaValidacionYape({
                         </div>
                     </>
                 ) : (
-                    <div className="p-[16px] flex-1 flex flex-col">
-                        <div className="flex-1 rounded-[12px] bg-[#f8fafc]/80 border border-[#e2e8f0]/70 flex items-center justify-center p-[24px]">
-                            <EmptyState
-                                variant="guide"
-                                title="Bandeja de Validación de Comprobantes"
-                                description="Selecciona un pedido de la lista para inspeccionar y validar."
-                            />
-                        </div>
-                    </div>
+                    <EmptyState
+                        variant="guide"
+                        title="Bandeja de Validación de Comprobantes"
+                        description="Selecciona un pedido de la lista para inspeccionar y validar."
+                        className="flex-1 px-[32px] py-[40px]"
+                    />
                 )}
             </div>
 
