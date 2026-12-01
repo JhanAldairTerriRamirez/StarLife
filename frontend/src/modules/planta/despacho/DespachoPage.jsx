@@ -262,10 +262,6 @@ export default function DespachoPage() {
         [tieneRolDespacho, token, cargarDespachoBackend]
     );
 
-    const handleDescargarHojaRuta = (ruta) => {
-        toast.info(`Manifiesto ${ruta.codigo}: revisa el detalle expandido de paradas y totales en esta vista.`);
-    };
-
     const etiquetaFechaJornada = tieneRolDespacho && contextoBackend.fechaHoyPeru
         ? `Jornada: ${formatearFechaCorta(`${contextoBackend.fechaHoyPeru}T12:00:00`)}`
         : 'Vista previa local';
@@ -385,14 +381,16 @@ export default function DespachoPage() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-[#f8fafc] border-b border-[#e2e8f0] text-[12px] leading-[16px] font-bold uppercase tracking-[0.6px] text-[#475569] h-[44px]">
-                                <th className="px-[12px] py-[10px] w-[52px] text-center">Exp.</th>
-                                <th className="px-[16px] py-[10px]">Vehículo / Capacidad</th>
-                                <th className="px-[16px] py-[10px]">Chofer</th>
-                                <th className="px-[16px] py-[10px]">Hoja de Ruta</th>
-                                <th className="px-[16px] py-[10px]">Avance Entregas</th>
-                                <th className="px-[16px] py-[10px] text-right">Efectivo</th>
+                                <th className="px-[12px] py-[10px] w-[44px] text-center">
+                                    <span className="sr-only">Expandir</span>
+                                </th>
+                                <th className="px-[16px] py-[10px]">Vehículo y carga</th>
+                                <th className="px-[16px] py-[10px]">Repartidor</th>
+                                <th className="px-[16px] py-[10px]">Hoja de ruta</th>
+                                <th className="px-[16px] py-[10px]">Progreso</th>
+                                <th className="px-[16px] py-[10px] text-right">Cobranza</th>
                                 <th className="px-[16px] py-[10px] text-center">Estado</th>
-                                <th className="px-[16px] py-[10px] text-right">Acción</th>
+                                <th className="px-[16px] py-[10px] text-right">Acciones</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-[#e2e8f0]">
@@ -444,7 +442,7 @@ export default function DespachoPage() {
                                                         {ruta.vehiculo}
                                                     </span>
                                                     <span className="text-[12px] leading-[18px] block font-medium text-[#64748b] tabular-nums">
-                                                        Carga: {ruta.bidonesCargados} / {ruta.capacidadMax || 0} bidones
+                                                        {ruta.bidonesCargados} de {ruta.capacidadMax || 0} bidones cargados
                                                     </span>
                                                 </td>
 
@@ -462,15 +460,18 @@ export default function DespachoPage() {
                                                     <span className="font-semibold text-[#0f172a] block text-[14px] leading-[20px]">
                                                         {ruta.codigo}
                                                     </span>
-                                                    <span className="text-[#64748b] text-[12px] leading-[16px] max-w-[170px] block truncate">
-                                                        {ruta.zona}{ruta.fecha ? ` · ${ruta.fecha}` : ''}
+                                                    <span className="text-[#64748b] text-[12px] leading-[16px] max-w-[190px] block truncate">
+                                                        {ruta.zona}
+                                                        {ruta.fecha
+                                                            ? ` · ${/^\d{4}-\d{2}-\d{2}$/.test(ruta.fecha) ? formatearFechaCorta(`${ruta.fecha}T12:00:00`) : ruta.fecha}`
+                                                            : ''}
                                                     </span>
                                                 </td>
 
-                                                <td className="px-[16px] py-[12px] min-w-[172px]">
+                                                <td className="px-[16px] py-[12px] min-w-[180px]">
                                                     <div className="flex items-center justify-between mb-[4px]">
                                                         <span className="font-sans font-semibold text-[#0f172a] tabular-nums text-[14px] leading-[20px]">
-                                                            {atendidas}/{totalParadas} paradas
+                                                            {atendidas} de {totalParadas} {totalParadas === 1 ? 'entrega' : 'entregas'}
                                                         </span>
                                                         <span className="font-sans font-semibold text-[#475569] tabular-nums text-[12px] leading-[16px]">
                                                             {porcentaje}%
@@ -499,24 +500,14 @@ export default function DespachoPage() {
                                                     </StatusBadge>
                                                 </td>
 
-                                                <td className="px-[16px] py-[12px] text-right" onClick={(e) => e.stopPropagation()}>
-                                                    <div className="flex items-center justify-end gap-[6px]">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDescargarHojaRuta(ruta)}
-                                                            className="p-[6px] rounded-[8px] text-[#64748b] hover:bg-slate-100 transition cursor-pointer"
-                                                            title="Ver información de manifiesto"
-                                                        >
-                                                            <img src={FIGMA_ICONS.downloadSlate} alt="" className="size-[16px]" aria-hidden="true" />
-                                                        </button>
-
-                                                        <Button
-                                                            variant={ruta.estadoOficial === 'En Despacho' || ruta.estadoOficial === 'Completada' ? 'primary' : 'secondary'}
-                                                            onClick={() => toggleExpand(ruta.id)}
-                                                        >
-                                                            {meta.accionLabel}
-                                                        </Button>
-                                                    </div>
+                                                <td className="px-[16px] py-[12px] text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                    <Button
+                                                        variant={ruta.estadoOficial === 'En Despacho' || ruta.estadoOficial === 'Completada' ? 'primary' : 'secondary'}
+                                                        onClick={() => toggleExpand(ruta.id)}
+                                                        className="whitespace-nowrap"
+                                                    >
+                                                        {isExpanded ? 'Ocultar detalle' : meta.accionLabel}
+                                                    </Button>
                                                 </td>
                                             </tr>
 
