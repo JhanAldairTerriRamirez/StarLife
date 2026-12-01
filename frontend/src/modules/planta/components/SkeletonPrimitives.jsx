@@ -37,7 +37,7 @@ export function SkeletonMetricStrip({ count = 4 }) {
             {Array.from({ length: count }).map((_, idx) => (
                 <div
                     key={idx}
-                    className="bg-white border border-[#dfeafc] rounded-[22px] shadow-[0px_3px_12px_0px_rgba(96,151,227,0.08)] flex flex-col justify-between overflow-hidden h-[140px]"
+                    className="bg-white border border-[#dce5ef] rounded-[16px] shadow-[0px_1px_3px_0px_rgba(15,23,42,0.04)] flex flex-col justify-between overflow-hidden h-[140px]"
                 >
                     <div className="flex items-center justify-between gap-[12px] h-[100px] px-[18px] py-[12px]">
                         <div className="flex flex-col gap-[10px] flex-1 min-w-0">
