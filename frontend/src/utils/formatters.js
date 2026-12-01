@@ -142,3 +142,20 @@ export const formatearHora = (fecha) => {
         minute: '2-digit'
     });
 };
+
+/**
+ * Convierte una hora base HH:mm en un rango horario aproximado (ej. "08:00" -> "08:00 a 10:00").
+ * @param {string|null|undefined} horaHHmm
+ * @param {number} ventanaHoras
+ * @returns {string}
+ */
+export const formatearRangoHorarioAproximado = (horaHHmm, ventanaHoras = 2) => {
+    if (!horaHHmm) return '';
+    const match = String(horaHHmm).trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return String(horaHHmm);
+    const hInicio = Number(match[1]);
+    const min = match[2];
+    const hFin = Math.min(23, hInicio + ventanaHoras);
+    const fmt = (h) => `${String(h).padStart(2, '0')}:${min}`;
+    return `${fmt(hInicio)} a ${fmt(hFin)}`;
+};

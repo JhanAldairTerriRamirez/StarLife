@@ -13,6 +13,36 @@ import {
 
 export const MAX_PEDIDOS_PENDIENTES_CLIENTE = 2;
 
+const DIAS_CORTO_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MESES_CORTO_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+function formatearRangoAproximadoLlegada(horaDate, ventanaHoras = 2) {
+    if (!horaDate) return null;
+    let h = null;
+    let m = null;
+    if (horaDate instanceof Date && !Number.isNaN(horaDate.getTime())) {
+        h = horaDate.getUTCHours();
+        m = horaDate.getUTCMinutes();
+    } else if (typeof horaDate === 'string') {
+        const match = horaDate.trim().match(/^(\d{1,2}):(\d{2})/);
+        if (match) {
+            h = Number(match[1]);
+            m = Number(match[2]);
+        }
+    }
+    if (h === null || m === null || Number.isNaN(h) || Number.isNaN(m)) return null;
+    const hFin = Math.min(23, h + ventanaHoras);
+    const mm = String(m).padStart(2, '0');
+    return `${String(h).padStart(2, '0')}:${mm} a ${String(hFin).padStart(2, '0')}:${mm}`;
+}
+
+function formatearFechaRutaCorta(fecha) {
+    if (!fecha) return '';
+    const d = fecha instanceof Date ? fecha : new Date(fecha);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${DIAS_CORTO_ES[d.getUTCDay()]}, ${d.getUTCDate()} ${MESES_CORTO_ES[d.getUTCMonth()]}`;
+}
+
 export const METODOS_DIGITALES = [
     'Yape',
     'Plin',
@@ -84,6 +114,15 @@ class PedidosService {
             }
         }
 
+        const paradaActiva = Array.isArray(p.parada_ruta) && p.parada_ruta.length > 0 ? p.parada_ruta[0] : null;
+        const rangoHoraLlegada = paradaActiva
+            ? formatearRangoAproximadoLlegada(paradaActiva.hora_estimada_llegada)
+            : null;
+        const fechaRutaTexto = paradaActiva
+            ? formatearFechaRutaCorta(paradaActiva.hoja_ruta?.fecha_despacho || p.fecha_programada)
+            : '';
+        const turnoDespachoRuta = paradaActiva?.hoja_ruta?.turno_despacho || '';
+
         return {
             id: p.id_pedido,
             id_pedido: p.id_pedido,
@@ -94,6 +133,15 @@ class PedidosService {
             fechaProgramada: p.fecha_programada,
             turno: p.turno_entrega || 'Mañana, 8:00 a 13:00',
             turno_entrega: p.turno_entrega || 'Mañana, 8:00 a 13:00',
+            entrega: paradaActiva
+                ? {
+                      fecha: fechaRutaTexto,
+                      franja: rangoHoraLlegada || (turnoDespachoRuta ? `Turno ${turnoDespachoRuta.toLowerCase()}` : p.turno_entrega || 'Horario coordinado'),
+                      rutaAsignada: true,
+                      rangoAproximado: Boolean(rangoHoraLlegada),
+                      turnoDespacho: turnoDespachoRuta,
+                  }
+                : null,
             total: Number(p.monto_total),
             monto_total: Number(p.monto_total),
             estado: estadoNormalizado,
@@ -179,6 +227,24 @@ class PedidosService {
                 intercambio_envases: true,
                 detalle_pedido: {
                     include: { producto: true }
+                },
+                parada_ruta: {
+                    where: {
+                        hoja_ruta: {
+                            estado_ruta: { in: ['Planificada', 'En Despacho', 'Completada'] }
+                        }
+                    },
+                    include: {
+                        hoja_ruta: {
+                            select: {
+                                fecha_despacho: true,
+                                turno_despacho: true,
+                                estado_ruta: true
+                            }
+                        }
+                    },
+                    orderBy: { id_parada: 'desc' },
+                    take: 1
                 }
             },
             orderBy: { fecha_emision: 'desc' }
@@ -295,6 +361,24 @@ class PedidosService {
             intercambio_envases: true,
             detalle_pedido: {
                 include: { producto: true }
+            },
+            parada_ruta: {
+                where: {
+                    hoja_ruta: {
+                        estado_ruta: { in: ['Planificada', 'En Despacho', 'Completada'] }
+                    }
+                },
+                include: {
+                    hoja_ruta: {
+                        select: {
+                            fecha_despacho: true,
+                            turno_despacho: true,
+                            estado_ruta: true
+                        }
+                    }
+                },
+                orderBy: { id_parada: 'desc' },
+                take: 1
             }
         };
 
@@ -408,6 +492,24 @@ class PedidosService {
                 intercambio_envases: true,
                 detalle_pedido: {
                     include: { producto: true }
+                },
+                parada_ruta: {
+                    where: {
+                        hoja_ruta: {
+                            estado_ruta: { in: ['Planificada', 'En Despacho', 'Completada'] }
+                        }
+                    },
+                    include: {
+                        hoja_ruta: {
+                            select: {
+                                fecha_despacho: true,
+                                turno_despacho: true,
+                                estado_ruta: true
+                            }
+                        }
+                    },
+                    orderBy: { id_parada: 'desc' },
+                    take: 1
                 }
             },
             orderBy: { fecha_emision: 'desc' }
@@ -1204,6 +1306,24 @@ class PedidosService {
                 intercambio_envases: true,
                 detalle_pedido: {
                     include: { producto: true }
+                },
+                parada_ruta: {
+                    where: {
+                        hoja_ruta: {
+                            estado_ruta: { in: ['Planificada', 'En Despacho', 'Completada'] }
+                        }
+                    },
+                    include: {
+                        hoja_ruta: {
+                            select: {
+                                fecha_despacho: true,
+                                turno_despacho: true,
+                                estado_ruta: true
+                            }
+                        }
+                    },
+                    orderBy: { id_parada: 'desc' },
+                    take: 1
                 }
             },
             orderBy: { fecha_emision: 'desc' },

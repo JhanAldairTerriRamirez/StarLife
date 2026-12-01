@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import StatusBadge from '../../../components/ui/StatusBadge';
-import { formatearSoles, formatearBidones } from '../../../utils/formatters';
+import { formatearSoles, formatearBidones, formatearRangoHorarioAproximado } from '../../../utils/formatters';
 import {
     construirUrlMaps,
     construirUrlWaze,
@@ -72,7 +72,7 @@ export default function TarjetaParadaRuta({
                                 <Clock className="size-3.5 text-slate-400" aria-hidden="true" />
                                 {parada.horaVisitaReal
                                     ? `Atendido ${parada.horaVisitaReal}`
-                                    : `Est. ${parada.horaEstimadaLlegada}`}
+                                    : `Aprox. ${formatearRangoHorarioAproximado(parada.horaEstimadaLlegada)}`}
                             </span>
                         )}
                     </div>

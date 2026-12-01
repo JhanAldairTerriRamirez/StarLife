@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { Lock, AlertTriangle } from 'lucide-react';
-import { formatearSoles } from '../../../../utils/formatters';
+import { formatearSoles, formatearRangoHorarioAproximado } from '../../../../utils/formatters';
 import { FIGMA_ICONS } from '../../../../assets/figma';
 import { normalizarRutaDespacho } from '../utils/despachoHelpers';
 
@@ -419,7 +419,7 @@ export default function SubpanelLiquidacionRuta({
                                             </div>
                                             <span className="text-[#64748b] text-[12px] leading-[18px] block truncate">
                                                 {parada.direccion}
-                                                {parada.horaEstimadaLlegada ? ` · Est. ${parada.horaEstimadaLlegada}` : ''}
+                                                {parada.horaEstimadaLlegada ? ` · Aprox. ${formatearRangoHorarioAproximado(parada.horaEstimadaLlegada)}` : ''}
                                             </span>
                                             {totalMermasParada > 0 && (
                                                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">

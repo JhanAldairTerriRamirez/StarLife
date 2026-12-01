@@ -337,6 +337,7 @@ function textoExplicacionEstado(estadoNorm, pedido) {
         case 'por_coordinar':
             return 'Tu pago ya fue acreditado. La planta programará tu entrega en su próxima hoja de ruta.';
         case 'programada':
+            return 'Tu pedido ya está programado dentro de un rango horario aproximado. La planta se comunicará contigo cuando estemos por llegar.';
         case 'en_camino':
         default:
             return null;
@@ -1260,9 +1261,14 @@ export default function PanelClientePage() {
                                             : (pedidoActivo.turno || 'Mañana, 8:00 a 13:00');
                                         return (
                                             <div className="w-full flex flex-col items-start">
-                                                <span className="text-[14px] font-normal text-[var(--texto-banda-suave)]">Turno asignado</span>
-                                                <p className="text-[26px] font-semibold leading-tight mt-1 text-white">
+                                                <span className="text-[14px] font-normal text-[var(--texto-banda-suave)]">
+                                                    {pedidoActivo.entrega?.rangoAproximado ? 'Rango horario aproximado' : 'Turno asignado'}
+                                                </span>
+                                                <p className="text-[24px] sm:text-[26px] font-semibold leading-tight mt-1 text-white">
                                                     {llegadaTexto}
+                                                </p>
+                                                <p className="text-[13.5px] font-normal text-[var(--texto-banda-suave)] mt-1.5 leading-snug">
+                                                    Tu pedido puede llegar en este rango de hora aproximado. La planta se comunicará contigo cuando estemos por llegar.
                                                 </p>
                                             </div>
                                         );
@@ -1274,9 +1280,12 @@ export default function PanelClientePage() {
                                             ?? Math.max(0, (pedidoActivo.totalBidonesEntregar ?? pedidoActivo.cantidad) - (pedidoActivo.envasesComprados || 0));
                                         return (
                                             <div className="w-full flex flex-col items-start">
-                                                <span className="text-[14px] font-normal text-[var(--texto-banda-suave)]">Llegada estimada</span>
+                                                <span className="text-[14px] font-normal text-[var(--texto-banda-suave)]">Llegada aproximada</span>
                                                 <p className="text-[24px] font-semibold leading-tight mt-1 text-white">
                                                     {franja}
+                                                </p>
+                                                <p className="text-[13.5px] font-normal text-[var(--texto-banda-suave)] mt-1 leading-snug">
+                                                    Tu pedido puede llegar en este rango de hora. La planta se comunicará contigo cuando estemos por llegar.
                                                 </p>
                                                 <p className="text-[14px] font-normal text-[var(--texto-banda-suave)] mt-1">
                                                     {vaciosHero > 0
@@ -1669,9 +1678,14 @@ export default function PanelClientePage() {
                                                                 );
                                                             }
                                                             return (
-                                                                <span className="text-[16px] font-semibold text-[var(--texto)]">
-                                                                    {turnoReal}
-                                                                </span>
+                                                                <>
+                                                                    <span className="text-[16px] font-semibold text-[var(--texto)]">
+                                                                        {turnoReal}
+                                                                    </span>
+                                                                    <span className="text-[13px] text-[var(--texto-secundario)] font-normal mt-0.5">
+                                                                        Rango horario aproximado · La planta se comunicará contigo antes de llegar.
+                                                                    </span>
+                                                                </>
                                                             );
                                                         })()}
                                                     </div>
