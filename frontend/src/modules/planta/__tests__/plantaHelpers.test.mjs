@@ -62,6 +62,14 @@ test('normalizarRutaDespacho adapta DTO backend manteniendo todos los estados of
     assert.equal(rutaNorm.paradasAtendidas, 1);
     assert.equal(rutaNorm.mermas, 1);
     assert.equal(rutaNorm.paradas[0].horaEstimadaLlegada, '09:30');
+
+    // Idempotencia: re-normalizar en SubpanelLiquidacionRuta no debe corromper chofer/vehiculo/paradas
+    const rutaReNorm = normalizarRutaDespacho(rutaNorm);
+    assert.equal(rutaReNorm.chofer, 'Carlos Mendoza');
+    assert.equal(rutaReNorm.capacidadMax, 60);
+    assert.equal(rutaReNorm.paradas[0].codigo, '#SL-103');
+    assert.equal(rutaReNorm.paradas[0].negocio, 'HOTEL COSTA AZUL');
+    assert.equal(rutaReNorm.paradas[0].monto, 168);
 });
 
 test('normalizarMovimientoInventario mapea tipos CHECK de BD sin inventar campos', () => {

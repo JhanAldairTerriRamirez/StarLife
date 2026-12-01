@@ -58,6 +58,7 @@ export function obtenerMetaEstadoRuta(estadoCrudo) {
  */
 export function normalizarRutaDespacho(ruta) {
     if (!ruta) return null;
+    if (ruta.__normalizada) return ruta;
 
     if (ruta.idHojaRuta !== undefined) {
         const meta = obtenerMetaEstadoRuta(ruta.estadoRuta);
@@ -91,13 +92,14 @@ export function normalizarRutaDespacho(ruta) {
 
         return {
             ...ruta,
+            __normalizada: true,
             esBackend: true,
             id: ruta.idHojaRuta,
             codigo: ruta.codigoRuta,
             chofer: ruta.chofer?.nombreCompleto || 'Sin chofer',
             telefono: ruta.chofer?.telefono || 'Sin teléfono',
             vehiculo: ruta.vehiculo
-                ? `${ruta.vehiculo.marcaModelo} (${ruta.vehiculo.placaRodaje})`
+                ? `${ruta.vehiculo.marcaModelo} · ${ruta.vehiculo.placaRodaje}`
                 : 'Unidad asignada',
             capacidadMax: Number(ruta.vehiculo?.capacidadBidones || 0),
             zona: ruta.zonaDistritos || 'Chimbote',
@@ -135,6 +137,7 @@ export function normalizarRutaDespacho(ruta) {
 
     return {
         ...ruta,
+        __normalizada: true,
         esBackend: false,
         estadoOficial: meta.estadoOficial,
         estadoMeta: meta,
